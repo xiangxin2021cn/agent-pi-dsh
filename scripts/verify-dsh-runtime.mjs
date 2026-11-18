@@ -1,4 +1,4 @@
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -22,11 +22,6 @@ export function verifyDshRuntime(dshRoot, productRoot) {
     throw new Error(`staged DSH version is ${dshPackage.version}; expected ${expectedDshVersion}`)
   }
 
-  const removedSqlitePackage = join(dsh, 'packages', 'session', 'session-persistence-sqlite')
-  if (existsSync(removedSqlitePackage)) {
-    throw new Error(`staged DSH contains removed SQLite persistence package: ${removedSqlitePackage}`)
-  }
-
   for (const bundle of ['base', 'sdk-minimal']) {
     const manifestPath = join(dsh, 'packages', 'bundle', bundle, 'package.json')
     const dependencies = readJson(manifestPath).dependencies ?? {}
@@ -34,7 +29,7 @@ export function verifyDshRuntime(dshRoot, productRoot) {
       throw new Error(`${bundle} does not use JSONL session persistence`)
     }
     if (dependencies['@deepseek-ai/dsh-session-persistence-sqlite']) {
-      throw new Error(`${bundle} still references removed SQLite session persistence`)
+      throw new Error(`${bundle} must use JSONL without SQLite session persistence`)
     }
   }
 

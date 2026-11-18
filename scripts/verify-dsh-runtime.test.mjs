@@ -65,13 +65,26 @@ test('accepts the pinned JSONL runtime', () => {
   assert.doesNotThrow(() => verifyDshRuntime(dsh, product))
 })
 
-test('rejects a stale removed SQLite persistence package', () => {
-  const { dsh, product } = fixture()
-  mkdirSync(join(dsh, 'packages', 'session', 'session-persistence-sqlite'), { recursive: true })
-  assert.throws(
-    () => verifyDshRuntime(dsh, product),
-    /removed SQLite persistence package/,
-  )
+test('accepts optional SQLite while the default bundles still only use JSONL', (t) => {
+  const { root, dsh, product } = fixture()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const sqlite = join(dsh, 'packages', 'session', 'session-persistence-sqlite')
+  mkdirSync(sqlite, { recursive: true })
+  writeFileSync(join(sqlite, 'package.json'), JSON.stringify({
+    name: '@deepseek-ai/dsh-session-persistence-sqlite', version: expectedDshVersion,
+  }))
+  assert.doesNotThrow(() => verifyDshRuntime(dsh, product))
+})
+
+test('rejects SQLite as a dependency of either default JSONL bundle', (t) => {
+  const { root, dsh, product } = fixture()
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const bundle of ['base', 'sdk-minimal']) {
+    const manifest = join(dsh, 'packages', 'bundle', bundle, 'package.json')
+    writeFileSync(manifest, '{"dependencies":{"@deepseek-ai/dsh-session-persistence-jsonl":"workspace:*","@deepseek-ai/dsh-session-persistence-sqlite":"workspace:*"}}\n')
+    assert.throws(() => verifyDshRuntime(dsh, product), new RegExp(bundle + '.*SQLite session persistence'))
+    writeFileSync(manifest, '{"dependencies":{"@deepseek-ai/dsh-session-persistence-jsonl":"workspace:*"}}\n')
+  }
 })
 
 test('rejects a mismatched DSH version or product pin', () => {
