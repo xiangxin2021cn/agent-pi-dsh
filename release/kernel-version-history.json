@@ -203,18 +203,46 @@
   {
     "version": "3.9.0",
     "edition": "mainline",
-    "releaseTag": "v3.9.0",
-    "dshVersion": "0.2.2-rc.3",
-    "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
-    "reason": "Upgrade to the official rc.3 master sync while preserving the mainline product workflows",
-    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/39163dd30f703a79079e2d2446545cff3c453738"
-  },
-  {
-    "version": "3.9.1",
-    "edition": "mainline",
-    "releaseTag": "v3.9.1",
-    "dshVersion": "0.2.2-rc.3",
-    "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
-    "reason": "Windows workspace selection and strict contract lifetime repair, removal of retired Codex history UI, compatible plugin updates and production package cleanup"
+    "buildRevision": "rebuild.1",
+    "releaseTag": "v3.9.0-rebuild.1",
+    "dshVersion": "0.2.2-rc.4",
+    "dshPin": "ca33fd6843b205e279c7ccb6cb73a472c78f5760",
+    "sourceChannel": "official release-to-master sync",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/ca33fd6843b205e279c7ccb6cb73a472c78f5760",
+    "upstreamReleaseTag": "dsh-v0.2.2-rc.4",
+    "upstreamReleasePin": "3f321d32bfe382212a8ed8785c1d47a5a300aa23",
+    "upstreamSyncParent": "1e8b233abcf432932511c271ac0d1fc9fc1b931d",
+    "stableReleaseTag": "v3.8.9",
+    "reason": "Use 3.8.9 as the stable compatibility baseline for the mainline rebuild and verify workspaces on upgraded Windows profiles.",
+    "supersedes": [
+      {
+        "version": "3.9.0",
+        "edition": "mainline",
+        "releaseTag": "v3.9.0",
+        "dshVersion": "0.2.2-rc.3",
+        "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
+        "reason": "Upgrade to the official rc.3 master sync while preserving the mainline product workflows",
+        "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/39163dd30f703a79079e2d2446545cff3c453738",
+        "sourceCommit": "13869160f0863b26de66aa7fc02a53617408f498"
+      },
+      {
+        "version": "3.9.0",
+        "edition": "mainline",
+        "buildRevision": "hotfix.1",
+        "releaseTag": "v3.9.0-hotfix.1",
+        "dshVersion": "0.2.2-rc.3",
+        "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
+        "sourceCommit": "847a856382b238c644adacbfd67c30d3ca108ed4"
+      },
+      {
+        "version": "3.9.1",
+        "edition": "mainline",
+        "releaseTag": "v3.9.1",
+        "dshVersion": "0.2.2-rc.3",
+        "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
+        "reason": "Windows workspace selection and strict contract lifetime repair, removal of retired Codex history UI, compatible plugin updates and production package cleanup",
+        "sourceCommit": "b0f9e1020020e411937570ff1f6c409bd5a54bd3"
+      }
+    ]
   }
 ]

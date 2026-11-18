@@ -59,9 +59,23 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
   for (const path of sourcePaths) write(join(payloadDsh, path), path === 'package.json' ? JSON.stringify({ version: expectedDshVersion }) : `new manifest ${path}\n`)
   for (const path of artifactPaths) write(join(payloadDsh, path), `new artifact ${path}\n`)
   write(join(payloadProduct, 'DSH_PIN'), expectedDshCommit)
-  for (const name of ['installer-remove-univer-tree.mjs', 'installer-stage-runtime.mjs', 'repair-dsh-links.mjs', 'dsh-build-receipt.mjs', 'dsh-runtime-file-policy.json', 'verify-dsh-runtime.mjs']) {
+  for (const name of ['installer-remove-univer-tree.mjs', 'installer-stage-runtime.mjs', 'repair-dsh-links.mjs', 'dsh-build-receipt.mjs', 'dsh-runtime-file-policy.json']) {
     write(join(payloadProduct, 'scripts', name), readFileSync(join(repository, 'scripts', name)))
   }
+  // The receipt runs against real bytes. The probe supplies a small stand-in
+  // for the separate facade import check, whose runtime is tested independently.
+  write(join(payloadProduct, 'scripts/verify-dsh-runtime.mjs'), `
+import { existsSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
+export const expectedDshCommit = ${JSON.stringify(expectedDshCommit)}
+export const expectedDshVersion = ${JSON.stringify(expectedDshVersion)}
+if (process.argv[4] === '--workspace-typert') {
+  const dsh = process.argv[2]
+  if (!existsSync(join(dsh, 'node_modules/tools')) ||
+      realpathSync(join(dsh, 'node_modules/tools')) !== realpathSync(join(dsh, 'packages/core/tools')) ||
+      existsSync(join(dsh, '.fixture-workspace-typert-failure'))) process.exit(1)
+}
+`)
   write(join(source, 'resources/runtime/node/node.exe'), readFileSync(process.execPath))
   write(join(source, 'agent-pi-DSH.exe'), 'new app executable')
   write(join(source, 'resources/app.asar'), 'new app archive')
@@ -80,7 +94,7 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
   assert.equal(removed.status, 0, removed.stderr)
 
   const setup = readFileSync(new URL('./nsis/setup.nsi', import.meta.url), 'utf8')
-  const identityDefines = ['PRODUCT_NAME', 'PRODUCT_EXE', 'PRODUCT_ID', 'INSTALL_ROOT_RECEIPT', 'INSTALL_ROOT_RECEIPT_SECTION'].map(name => {
+  const identityDefines = ['PRODUCT_NAME', 'PRODUCT_EXE', 'PRODUCT_ID', 'PRODUCT_EDITION', 'INSTALL_ROOT_RECEIPT', 'INSTALL_ROOT_RECEIPT_SECTION'].map(name => {
     const line = setup.match(new RegExp(`^[ \\t]*!define ${name} [^\\r\\n]+$`, 'm'))?.[0]
     assert.ok(line, `missing production define ${name}`)
     return line
@@ -93,6 +107,7 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
   const gate = setup.match(/  DetailPrint "Verifying installed DeepSeek Harness build receipt\.\.\."[\s\S]*?  installed_runtime_verified:\r?\n  SetOutPath "\$INSTDIR"/)?.[0]
   assert.ok(gate, 'missing production final receipt gate')
   assert.match(gate, /verify-installed/)
+  assert.match(gate, /--workspace-typert/)
   const cases = [
     { name: 'normal-upgrade', interrupted: false, fault: false, missingHelper: false, exitCode: 0 },
     { name: 'interrupted-upgrade', interrupted: true, fault: false, missingHelper: false, exitCode: 0 },
@@ -101,6 +116,7 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
     { name: 'interrupted-runtime-upgrade', interruptedRuntime: true, interrupted: false, fault: false, missingHelper: false, exitCode: 0 },
     ...['marker', 'partial-dependencies', 'Office', 'archive'].map(resumeCommit => ({ name: `resume-verified-${resumeCommit}`, resumeCommit, interrupted: false, fault: false, missingHelper: false, exitCode: 0 })),
     { name: 'damaged-after-cleanup', interrupted: false, fault: true, missingHelper: false, exitCode: 10 },
+    { name: 'workspace-definition-dependency-failure', typertFault: true, exitCode: 10 },
     { name: 'missing-trusted-helper', interrupted: false, fault: false, missingHelper: true, exitCode: 9 },
   ]
   for (const item of cases) await t.test(item.name, () => {
@@ -112,6 +128,7 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
     const previous = join(product, 'vendor/.agent-pi-univer-previous')
     const plugins = join(area, 'probe-plugins')
     mkdirSync(plugins, { recursive: true })
+    if (item.typertFault) write(join(dsh, '.fixture-workspace-typert-failure'), 'fixture')
     write(join(install, 'agent-pi-DSH.exe'), 'old app executable')
     write(join(install, 'resources/app.asar'), 'old app archive')
     if (!item.legacy) write(join(install, '.agent-pi-install-root.ini'), `[AgentPiDSH]\nSchema=1\nProduct=do.agentpi.dsh\nInstallLocation=${resolve(install)}\n`)
@@ -216,12 +233,12 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
         assert.equal(resumed.previous, false)
         assert.equal(resumed.journal, false)
       }
-      assert.deepEqual(stages.map(stage => stage.phase), item.fault ? ['after-stage', 'after-overlay'] : ['after-stage', 'after-overlay', 'after-cleanup'])
+      assert.deepEqual(stages.map(stage => stage.phase), item.fault || item.typertFault ? ['after-stage', 'after-overlay'] : ['after-stage', 'after-overlay', 'after-cleanup'])
       assert.deepEqual(stages[0].hashes, oldHashes, 'staging must preserve old shared peers before overlay')
       assert.equal(stages[0].current, false)
       assert.equal(stages[0].previous, true)
       assert.deepEqual(stages[1].hashes, newHashes, 'the real archive overlay must install the declared current bytes')
-      if (!item.fault) {
+      if (!(item.fault || item.typertFault)) {
         assert.deepEqual(stages[2].hashes, newHashes, 'production backup cleanup must preserve newly overlaid shared peers')
         assert.equal(stages[2].previous, false)
       }
@@ -239,7 +256,7 @@ test('production NSIS upgrade stages preserve shared peers and gate the final in
       assert.equal(existsSync(join(install, 'resources/runtime/.agent-pi-previous-project-plan-target')), false)
       assert.equal(readFileSync(join(product, 'vendor/dsh-univer-office/lib/client.js'), 'utf8'), 'new Office client')
       assert.equal(realpathSync(join(dsh, 'node_modules/tools')), realpathSync(join(dsh, 'packages/core/tools')))
-    } else if (item.fault) {
+    } else if (item.fault || item.typertFault) {
       assert.equal(readFileSync(oldDev, 'utf8'), 'old dev dependency')
       assert.equal(readFileSync(oldBuild, 'utf8'), 'old redundant JAR')
       assert.equal(readFileSync(join(install, 'resources/app.asar'), 'utf8'), 'old app archive')

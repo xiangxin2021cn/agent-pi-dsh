@@ -21,7 +21,9 @@ export function compareVersions(left, right) {
   return 0
 }
 
-export function assertKernelVersionBump({ basePin, baseVersion, currentPin, currentVersion }) {
+const buildRevisionPattern = /^(?:hotfix\.[1-9]\d*|rebuild\.1)$/
+
+export function assertKernelVersionBump({ basePin, baseVersion, currentPin, currentVersion, edition = 'mainline', buildRevision }) {
   // The user explicitly kept this reviewed alpha.4 -> alpha.5 rebuild in 3.8.3.
   if (baseVersion === '3.8.3' && currentVersion === '3.8.3'
     && basePin === 'f2235d6c023a81d86b202db5e472167ad2307ddb'
@@ -30,12 +32,17 @@ export function assertKernelVersionBump({ basePin, baseVersion, currentPin, curr
   if (baseVersion === '3.8.9' && currentVersion === '3.8.9'
     && basePin === '05b1cae8db6e674c5685101494d4eec24652424a'
     && currentPin === '66491b05e3f05ad35bcdd4f6cd7ed26041d9e3db') return
+  // The withdrawn rc.3 releases are replaced by a distinct 3.9.0 build.
+  if ((baseVersion === '3.9.0' || baseVersion === '3.9.1') && currentVersion === '3.9.0'
+    && edition === 'mainline' && buildRevision === 'rebuild.1'
+    && basePin === '39163dd30f703a79079e2d2446545cff3c453738'
+    && currentPin === 'ca33fd6843b205e279c7ccb6cb73a472c78f5760') return
   if (basePin !== currentPin && compareVersions(currentVersion, baseVersion) <= 0) {
     throw new Error(`DSH_PIN changed but application version did not increase: ${baseVersion} -> ${currentVersion}`)
   }
 }
 
-export function assertKernelVersionHistory(history, currentPin, currentVersion, edition = 'mainline') {
+export function assertKernelVersionHistory(history, currentPin, currentVersion, edition = 'mainline', buildRevision) {
   if (edition !== 'mainline' && edition !== 'tender') throw new Error(`unknown product edition: ${edition}`)
   if (!Array.isArray(history) || history.length === 0) throw new Error('kernel version history is empty')
   const versions = new Set()
@@ -43,8 +50,13 @@ export function assertKernelVersionHistory(history, currentPin, currentVersion, 
     const entry = history[index]
     if (versions.has(entry.version)) throw new Error(`duplicate release version: ${entry.version}`)
     versions.add(entry.version)
-    if (entry.releaseTag !== `v${entry.version}`
-      && (edition !== 'tender' || entry.releaseTag !== `tender-v${entry.version}`)) {
+    if (entry.buildRevision !== undefined && (typeof entry.buildRevision !== 'string'
+      || entry.buildRevision !== entry.buildRevision.trim() || !buildRevisionPattern.test(entry.buildRevision))) {
+      throw new Error(`invalid build revision for ${entry.version}`)
+    }
+    const versionTag = entry.version + (entry.buildRevision ? '-' + entry.buildRevision : '')
+    if (entry.releaseTag !== `v${versionTag}`
+      && (edition !== 'tender' || entry.releaseTag !== `tender-v${versionTag}`)) {
       throw new Error(`release tag mismatch for ${entry.version}`)
     }
     if (index > 0 && compareVersions(entry.version, history[index - 1].version) <= 0) {
@@ -55,8 +67,10 @@ export function assertKernelVersionHistory(history, currentPin, currentVersion, 
   if (latest.version !== currentVersion || latest.dshPin !== currentPin) {
     throw new Error(`latest kernel history entry must match ${currentVersion} / ${currentPin}`)
   }
-  const currentTag = `${edition === 'tender' ? 'tender-v' : 'v'}${currentVersion}`
-  if (latest.releaseTag !== currentTag) throw new Error(`release tag mismatch for current ${edition} ${currentVersion}`)
+  const currentTag = `${edition === 'tender' ? 'tender-v' : 'v'}${currentVersion}${buildRevision ? '-' + buildRevision : ''}`
+  if (latest.releaseTag !== currentTag || latest.buildRevision !== buildRevision) {
+    throw new Error(`release tag mismatch for current ${edition} ${currentVersion}`)
+  }
 }
 
 function readJson(...parts) {
@@ -76,9 +90,12 @@ function currentIdentity() {
     compactionPackage.version,
   ]
   if (new Set(versions).size !== 1) throw new Error(`release manifests disagree: ${versions.join(', ')}`)
+  const buildRevision = rootPackage.agentPiProduct?.buildRevision
+  if (buildRevision !== desktopPackage.agentPiProduct?.buildRevision) throw new Error('release build revisions disagree')
   return {
     version: versions[0],
     edition: rootPackage.agentPiProduct?.edition ?? 'mainline',
+    buildRevision,
     pin: readFileSync(join(root, 'DSH_PIN'), 'utf8').trim(),
   }
 }
@@ -90,7 +107,7 @@ function readAt(ref, path) {
 export function main(args = process.argv.slice(2)) {
   const current = currentIdentity()
   if (args[0] === '--history') {
-    assertKernelVersionHistory(readJson('release', 'kernel-version-history.json'), current.pin, current.version, current.edition)
+    assertKernelVersionHistory(readJson('release', 'kernel-version-history.json'), current.pin, current.version, current.edition, current.buildRevision)
     console.log(`kernel release history verified: ${current.version} / ${current.pin}`)
     return
   }
@@ -101,6 +118,8 @@ export function main(args = process.argv.slice(2)) {
     baseVersion: JSON.parse(readAt(baseRef, 'apps/desktop/package.json')).version,
     currentPin: current.pin,
     currentVersion: current.version,
+    edition: current.edition,
+    buildRevision: current.buildRevision,
   })
   console.log(`kernel version policy verified against ${baseRef}`)
 }

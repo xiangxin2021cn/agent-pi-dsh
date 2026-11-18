@@ -510,7 +510,19 @@ Section "Install"
   SetOutPath "$INSTDIR\resources\runtime"
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\dsh-build-receipt.mjs" verify-installed --dsh "deepseek-harness" --product "product" --receipt "deepseek-harness\DSH-BUILD-RECEIPT.json"'
   Pop $0
-  StrCmp $0 "0" installed_runtime_verified
+  StrCmp $0 "0" installed_receipt_verified
+  Goto installed_runtime_failed
+  installed_receipt_verified:
+  !if "${PRODUCT_EDITION}" == "mainline"
+    DetailPrint "Checking installed workspace interfaces..."
+    nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\verify-dsh-runtime.mjs" "deepseek-harness" "product" --workspace-typert'
+    Pop $0
+    StrCmp $0 "0" installed_runtime_verified
+    Goto installed_runtime_failed
+  !else
+    Goto installed_runtime_verified
+  !endif
+  installed_runtime_failed:
     Call RollbackUniverVendor
     Call RollbackAppAsar
     SetErrorLevel 10

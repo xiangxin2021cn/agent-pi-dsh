@@ -73,6 +73,29 @@ test('release history is increasing, unique, and matches the current identity', 
   assert.throws(() => assertKernelVersionHistory([...history, history[1]], 'pin-b', '3.5.2'), /duplicate/)
 })
 
+test('the 3.9.0 rebuild has its own tag and uses only the reviewed rc.4 sync pin', () => {
+  const transition = {
+    basePin: '39163dd30f703a79079e2d2446545cff3c453738',
+    baseVersion: '3.9.1',
+    currentPin: 'ca33fd6843b205e279c7ccb6cb73a472c78f5760',
+    currentVersion: '3.9.0',
+    buildRevision: 'rebuild.1',
+  }
+  assert.doesNotThrow(() => assertKernelVersionBump(transition))
+  assert.throws(() => assertKernelVersionBump({ ...transition, buildRevision: undefined }), /did not increase/)
+  assert.throws(() => assertKernelVersionBump({ ...transition, edition: 'tender' }), /did not increase/)
+  assert.throws(() => assertKernelVersionBump({ ...transition, currentPin: 'unreviewed' }), /did not increase/)
+  const history = [
+    { version: '3.8.9', dshPin: 'stable-pin', releaseTag: 'v3.8.9' },
+    { version: '3.9.0', buildRevision: 'rebuild.1', dshPin: transition.currentPin, releaseTag: 'v3.9.0-rebuild.1' },
+  ]
+  assert.doesNotThrow(() => assertKernelVersionHistory(history, transition.currentPin, '3.9.0', 'mainline', 'rebuild.1'))
+  assert.throws(() => assertKernelVersionHistory(history, transition.currentPin, '3.9.0'), /release tag mismatch/)
+  assert.throws(() => assertKernelVersionHistory([
+    history[0], { ...history[1], releaseTag: 'v3.9.0' },
+  ], transition.currentPin, '3.9.0', 'mainline', 'rebuild.1'), /release tag mismatch/)
+})
+
 test('Tender retains inherited mainline and edition tags but requires its own current tag', () => {
   const history = [
     { version: '3.8.3', dshPin: 'pin-a', releaseTag: 'v3.8.3' },

@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { deriveDistributionInputs, distributionPolicy, distributionReceipt, installedPackageInventory, prepareDistributionWorkspace, projectDistributionModules, stageDistributionManifests, verifyDistributionRuntime, verifySelectedProfile, verifySelectedProfileFile } from './dsh-distribution-policy.mjs'
+import { deriveDistributionInputs, distributionPolicy, distributionReceipt, installedPackageInventory, prepareDistributionWorkspace, projectDistributionModules, stageDistributionManifests, verifyDistributionRuntime, verifySelectedProfile, verifySelectedProfileFile, verifyWorkspaceTypertImports } from './dsh-distribution-policy.mjs'
 import { verifyDependencyClosure } from './verify-runtime-dependencies.mjs'
+import { repairLinks } from './repair-dsh-links.mjs'
 
 const sourceRequire = createRequire(new URL('../bundles/tender-host/package.json', import.meta.url))
 const yaml = sourceRequire('js-yaml')
@@ -15,6 +16,13 @@ const hash = path => createHash('sha256').update(readFileSync(path)).digest('hex
 function write(path, content) { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, content) }
 function json(path, value) { write(path, JSON.stringify(value) + '\n') }
 function link(target, path) { mkdirSync(dirname(path), { recursive: true }); symlinkSync(process.platform === 'win32' ? target : relative(dirname(path), target), path, process.platform === 'win32' ? 'junction' : 'dir') }
+function installProtocolZod(install) {
+  const target = join(install, 'node_modules/.pnpm/zod@4.6.6/node_modules/zod')
+  json(join(target, 'package.json'), { name: 'zod', version: '4.6.6', type: 'module', exports: { '.': './index.js', './package.json': './package.json' } })
+  write(join(target, 'index.js'), 'export const z = 1\n')
+  link(target, join(install, 'packages/typert/protocol/node_modules/zod'))
+  return target
+}
 function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'dsh-selected-production-'))
   t.after(() => rmSync(home, { recursive: true, force: true }))
@@ -68,6 +76,7 @@ test('actual projected node_modules resolve inside the final runtime and seal re
   const protectedFiles = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'DSH-BUILD-RECEIPT.json']
   const before = protectedFiles.map(path => hash(join(dsh, path)))
   prepareDistributionWorkspace(dsh, product, install)
+  installProtocolZod(install)
   json(join(install, 'node_modules/.pnpm/oar-js@1/node_modules/oar-js/package.json'), { name: 'oar-js', version: '1' })
   write(join(install, 'node_modules/.pnpm/oar-js@1/node_modules/oar-js/index.js'), 'module.exports = 7\n')
   const oar = distributionPolicy.requiredWorkspaces[0]
@@ -92,6 +101,7 @@ test('projection refuses stale dependencies, changed frozen inputs and dependenc
   for (const mutation of ['stale', 'changed-lock', 'external-link']) await t.test(mutation, t => {
     const { home, dsh, product, install } = fixture(t)
     prepareDistributionWorkspace(dsh, product, install)
+    installProtocolZod(install)
     json(join(install, 'node_modules/valid/package.json'), { name: 'valid', version: '1' })
     if (mutation === 'stale') mkdirSync(join(dsh, 'node_modules'))
     if (mutation === 'changed-lock') write(join(install, 'pnpm-lock.yaml'), 'changed')
@@ -103,6 +113,7 @@ test('projection refuses stale dependencies, changed frozen inputs and dependenc
 test('source, policy and package inventory are bound to the sealed distribution receipt', t => {
   const { dsh, product, install } = fixture(t)
   prepareDistributionWorkspace(dsh, product, install)
+  installProtocolZod(install)
   json(join(install, 'node_modules/oar-js/package.json'), { name: 'oar-js', version: '1' })
   projectDistributionModules(install, dsh)
   verifyDistributionRuntime(dsh, product, { seal: true })
@@ -110,6 +121,34 @@ test('source, policy and package inventory are bound to the sealed distribution 
   assert.throws(() => verifyDistributionRuntime(dsh, product), /inventory differs/)
   write(join(dsh, 'DSH-BUILD-RECEIPT.json'), 'changed upstream receipt')
   assert.throws(() => verifyDistributionRuntime(dsh, product), /receipt mismatch: source/)
+})
+
+test('the generated Web Typert import uses bundled Zod after the installer repairs links', async t => {
+  const { home, dsh, product, install } = fixture(t)
+  const web = 'packages/web/web', workspace = 'packages/api/workspace-controller'
+  for (const [path, name, namespace, method] of [
+    [web, '@deepseek-ai/dsh-web', 'web', 'listProviders'],
+    [workspace, '@deepseek-ai/dsh-api-workspace-controller', 'workspace', 'create'],
+  ]) {
+    json(join(dsh, path, 'package.json'), { name, type: 'module' })
+    write(join(dsh, path, 'lib/typert.host.js'), `import { z } from 'zod'\nexport const TYPERT = { package: '${name}', face: 'host', invocations: [{ namespace: '${namespace}', method: '${method}', z }] }\n`)
+  }
+  const original = hash(join(dsh, web, 'package.json'))
+  prepareDistributionWorkspace(dsh, product, install)
+  const zod = installProtocolZod(install)
+  link(zod, join(install, workspace, 'node_modules/zod'))
+  projectDistributionModules(install, dsh)
+  assert.equal(hash(join(dsh, web, 'package.json')), original)
+
+  // Simulate the extracted package awaiting its installer repair. Even an
+  // available ancestor package cannot satisfy the packaged-runtime check.
+  const webLink = join(dsh, web, 'node_modules/zod')
+  rmSync(webLink)
+  json(join(home, 'node_modules/zod/package.json'), { name: 'zod', version: '4.6.6' })
+  await assert.rejects(verifyWorkspaceTypertImports(dsh), /direct link to bundled Zod/)
+  repairLinks(dsh)
+  await verifyWorkspaceTypertImports(dsh)
+  assert.equal(realpathSync(webLink), realpathSync(join(dsh, 'packages/typert/protocol/node_modules/zod')))
 })
 
 test('generic OpenAI/Anthropic client libraries remain permitted; active legacy providers fail profile gate', t => {
@@ -170,13 +209,13 @@ test('curated runtime restores only omitted lock-importer manifests from the act
       return
     }
     const result = stageDistributionManifests(dsh, product, source)
-    assert.equal(result.checked, 407)
+    assert.equal(result.checked, Object.keys(lock.importers).length)
     assert.deepEqual(result.added.map(row => row.path), ['website/package.json'])
     assert.equal(hash(join(dsh, 'website/package.json')), hash(join(source, 'website/package.json')))
     assert.equal(hash(join(dsh, 'pnpm-lock.yaml')), hash(join(source, 'pnpm-lock.yaml')))
     assert.equal(hash(join(dsh, 'DSH-BUILD-RECEIPT.json')), receiptHash)
     assert.deepEqual(stageDistributionManifests(dsh, product, source).added, [])
     const derived = deriveDistributionInputs(dsh, product)
-    assert.equal(Object.keys(yaml.load(derived.lock).importers).length, 405)
+    assert.equal(Object.keys(yaml.load(derived.lock).importers).length, result.checked - Object.keys(distributionPolicy.excludedWorkspaces).length)
   })
 })

@@ -4,10 +4,10 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isSelectedMainline, verifyDistributionRuntime } from './dsh-distribution-policy.mjs'
+import { isSelectedMainline, verifyDistributionRuntime, verifyWorkspaceTypertImports } from './dsh-distribution-policy.mjs'
 
-export const expectedDshCommit = '39163dd30f703a79079e2d2446545cff3c453738'
-export const expectedDshVersion = '0.2.2-rc.3'
+export const expectedDshCommit = 'ca33fd6843b205e279c7ccb6cb73a472c78f5760'
+export const expectedDshVersion = '0.2.2-rc.4'
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))
@@ -83,11 +83,19 @@ export function verifyOfficeRuntime(dshRoot) {
 
 export async function main(args = process.argv.slice(2)) {
   const checkNative = args.at(-1) === '--native'
-  const paths = checkNative ? args.slice(0, -1) : args
+  const checkWorkspaceTypert = args.at(-1) === '--workspace-typert'
+  const paths = checkNative || checkWorkspaceTypert ? args.slice(0, -1) : args
   if (paths.length < 1 || paths.length > 2) {
-    throw new Error('Usage: verify-dsh-runtime.mjs <dsh-root> [product-root] [--native]')
+    throw new Error('Usage: verify-dsh-runtime.mjs <dsh-root> [product-root] [--native|--workspace-typert]')
   }
   const verified = verifyDshRuntime(paths[0], paths[1])
+  const selected = isSelectedMainline(verified.product)
+  if (checkWorkspaceTypert && !selected) throw new Error('Workspace Typert verification requires the selected mainline runtime')
+  if ((checkNative || checkWorkspaceTypert) && selected) {
+    await verifyWorkspaceTypertImports(verified.dsh)
+    process.stdout.write('Bundled Web and Workspace Typert facades verified\n')
+  }
+  if (checkWorkspaceTypert) return verified
   if (checkNative) {
     const { verifyProductDependencyClosure } = await import('./verify-runtime-dependencies.mjs')
     const closure = verifyProductDependencyClosure(verified.dsh, verified.product)
@@ -107,9 +115,9 @@ export async function main(args = process.argv.slice(2)) {
     }
     require('koffi')
     verifyOfficeRuntime(verified.dsh)
-    if (isSelectedMainline(verified.product)) {
-      const selected = verifyDistributionRuntime(verified.dsh, verified.product)
-      process.stdout.write(`Selected production runtime verified: ${selected.policy} (${selected.packages} packages); Codex/Claude executables are supplied by the local machine\n`)
+    if (selected) {
+      const distribution = verifyDistributionRuntime(verified.dsh, verified.product)
+      process.stdout.write(`Selected production runtime verified: ${distribution.policy} (${distribution.packages} packages); Codex/Claude executables are supplied by the local machine\n`)
     } else if (verified.product) verifyCodexRuntime(verified.product)
   }
   process.stdout.write(`DSH ${expectedDshVersion} runtime verified: ${verified.dsh}\n`)

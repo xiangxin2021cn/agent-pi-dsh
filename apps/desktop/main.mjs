@@ -18,7 +18,8 @@ import {
 import { desktopProductIdentity, editionUserDataPath, matchingProductRelease } from './product-identity.mjs'
 import { createDshWebUrlTracker, isAuthenticatedDshWebUrl } from './dsh-web-url.mjs'
 
-const product = desktopProductIdentity(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')))
+const desktopManifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+const product = desktopProductIdentity(desktopManifest)
 const APP_NAME = product.executableName
 app.setPath('userData', editionUserDataPath(product, app.getPath('appData'), app.commandLine.getSwitchValue('user-data-dir')))
 if (process.platform === 'win32') app.setAppUserModelId(product.appId)
@@ -293,6 +294,30 @@ function repairPackedLinks() {
   if (result.status !== 0) {
     throw new Error(`dsh link repair failed: ${result.stderr || result.status}`)
   }
+}
+
+function logStartupVersion() {
+  const component = JSON.parse(readFileSync(join(dshRoot, 'package.json'), 'utf8'))
+  const revision = desktopManifest.agentPiProduct?.buildRevision
+  const version = app.getVersion() + (revision ? '-' + revision : '')
+  mkdirSync(dirname(launchLog()), { recursive: true })
+  appendFileSync(launchLog(), `[${new Date().toISOString()}] Agent Pi DSH ${version} · DSH ${component.version} · ${process.platform}/${process.arch}\n`)
+}
+
+function verifyPackagedWorkspaceRuntime() {
+  if (!packaged || process.platform !== 'win32' || product.edition !== 'mainline') return
+  const script = join(productRoot, 'scripts/verify-dsh-runtime.mjs')
+  const result = spawnSync(resolveNode(), [script, dshRoot, productRoot, '--workspace-typert'], {
+    cwd: productRoot,
+    env: runtimeEnv(),
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 20000,
+  })
+  if (result.status === 0) return
+  startupOutput = sanitizeStartupLog([result.stdout, result.stderr, result.error?.message].filter(Boolean).join('\n'))
+  appendFileSync(launchLog(), `[${new Date().toISOString()}] workspace interface check failed\n${startupOutput}\n`)
+  throw new Error('工作区接口运行时校验未通过。请重新安装已验证的 Windows 版本。')
 }
 
 function ensureProfile() {
@@ -1312,7 +1337,9 @@ if (!gotLock) {
     if (packaged) scheduleStartupUpdateCheck(win)
     try {
       assertDshRuntime()
+      logStartupVersion()
       repairPackedLinks()
+      verifyPackagedWorkspaceRuntime()
       if (!await prepareTenderEditionData(win)) return
       ensureProfile()
       let launchedDsh = false

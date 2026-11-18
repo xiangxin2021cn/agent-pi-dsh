@@ -1,6 +1,6 @@
 {
   "name": "agent-pi-dsh",
-  "version": "3.9.1",
+  "version": "3.9.0",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -26,6 +26,7 @@
   },
   "agentPiProduct": {
     "edition": "mainline",
+    "buildRevision": "rebuild.1",
     "artifactStem": "Agent-Pi-DSH",
     "releaseTagPrefix": "v"
   }

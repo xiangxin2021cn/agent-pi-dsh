@@ -10,6 +10,8 @@ const policyFile = fileURLToPath(new URL('./dsh-distribution-policy.json', impor
 export const distributionPolicy = JSON.parse(readFileSync(policyFile, 'utf8'))
 export const distributionReceipt = 'node_modules/.agent-pi-selected-production.json'
 const inputReceipt = '.agent-pi-distribution-input.json'
+const webTypert = 'packages/web/web/lib/typert.host.js'
+const webTypertZodLink = 'packages/web/web/node_modules/zod'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 const slash = path => path.split(sep).join('/')
@@ -19,6 +21,37 @@ const writeJson = (path, value) => { mkdirSync(dirname(path), { recursive: true 
 function inside(root, path) {
   const child = relative(root, path)
   return child === '' || (!isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep))
+}
+
+function bundledProtocolZod(root) {
+  const dependency = join(root, 'packages/typert/protocol/node_modules/zod')
+  if (!existsSync(dependency)) throw new Error('Official Typert protocol Zod dependency is missing')
+  const target = realpathSync(dependency)
+  if (!inside(join(root, 'node_modules/.pnpm'), target)) throw new Error('Typert Zod resolved outside the bundled dependency store')
+  const manifest = readJson(join(target, 'package.json'))
+  if (manifest.name !== 'zod' || manifest.version !== '4.6.6') throw new Error('Unexpected bundled Typert Zod dependency')
+  return target
+}
+
+export async function verifyWorkspaceTypertImports(dshRoot) {
+  const dsh = realpathSync(dshRoot)
+  const zod = bundledProtocolZod(dsh)
+  if (!existsSync(join(dsh, webTypertZodLink)) || realpathSync(join(dsh, webTypertZodLink)) !== zod) {
+    throw new Error('Web Typert requires a direct link to bundled Zod')
+  }
+  for (const [path, name, namespace, method] of [
+    [webTypert, '@deepseek-ai/dsh-web', 'web', 'listProviders'],
+    ['packages/api/workspace-controller/lib/typert.host.js', '@deepseek-ai/dsh-api-workspace-controller', 'workspace', 'create'],
+  ]) {
+    const entry = realpathSync(join(dsh, path))
+    if (!inside(dsh, entry) || realpathSync(createRequire(entry).resolve('zod/package.json')) !== join(zod, 'package.json')) {
+      throw new Error(`Typert facade resolves outside its bundled runtime: ${name}`)
+    }
+    const { TYPERT } = await import(pathToFileURL(entry).href)
+    if (TYPERT?.package !== name || TYPERT.face !== 'host' || !TYPERT.invocations?.some(entry => entry.namespace === namespace && entry.method === method)) {
+      throw new Error(`Generated host Typert facade is missing ${namespace}/${method}: ${name}`)
+    }
+  }
 }
 
 export function isSelectedMainline(product) {
@@ -177,6 +210,14 @@ export function projectDistributionModules(installRoot, dshRoot) {
     links.push({ from: slash(relative(source, path)), to: slash(relative(dirname(path), to)) })
   })
   if (!modules.some(path => path === join(source, 'node_modules'))) throw new Error('Distribution dependencies have not been installed')
+  // The upstream Web manifest omits the direct Zod import emitted in its host
+  // facade. Link the exact already-installed protocol dependency without changing
+  // upstream source, its lockfile, build outputs, or the packed package inventory.
+  const zod = bundledProtocolZod(source)
+  const webLink = links.find(({ from }) => from === webTypertZodLink)
+  const linkTarget = slash(relative(dirname(join(source, webTypertZodLink)), zod))
+  if (webLink ? webLink.to !== linkTarget : existsSync(join(source, webTypertZodLink))) throw new Error('Unexpected existing Web Typert Zod link')
+  if (!webLink) links.push({ from: webTypertZodLink, to: linkTarget })
   for (const path of modules) {
     const dest = join(target, relative(source, path))
     if (existsSync(dest)) throw new Error(`Refusing to merge stale runtime dependencies: ${dest}`)

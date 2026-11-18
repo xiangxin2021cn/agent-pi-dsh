@@ -52,7 +52,7 @@ function releaseIdentity(root) {
   const desktopPackage = existsSync(desktopPackagePath) ? JSON.parse(readFileSync(desktopPackagePath, 'utf8')) : undefined
   const desktopRevision = desktopPackage?.agentPiProduct?.buildRevision
   for (const revision of [buildRevision, desktopRevision]) {
-    if (revision !== undefined && (typeof revision !== 'string' || revision !== revision.trim() || !/^hotfix\.[1-9]\d*$/.test(revision))) throw new Error('invalid Windows build revision')
+    if (revision !== undefined && (typeof revision !== 'string' || revision !== revision.trim() || !/^(?:hotfix\.[1-9]\d*|rebuild\.1)$/.test(revision))) throw new Error('invalid Windows build revision')
   }
   if (buildRevision !== desktopRevision) throw new Error('Windows product and desktop build revision mismatch')
   const releaseTag = tagPrefix + appVersion + (buildRevision ? '-' + buildRevision : '')
