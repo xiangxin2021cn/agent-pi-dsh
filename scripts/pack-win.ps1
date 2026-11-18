@@ -22,7 +22,7 @@ $HasBuildRevision = $ProductConfig.agentPiProduct -and ($ProductConfig.agentPiPr
 $DesktopHasBuildRevision = $DesktopConfig.agentPiProduct -and ($DesktopConfig.agentPiProduct.PSObject.Properties.Name -contains "buildRevision")
 if ($HasBuildRevision -or $DesktopHasBuildRevision) {
   if (-not $HasBuildRevision -or -not $DesktopHasBuildRevision -or $BuildRevision -cne $DesktopBuildRevision) { throw "Product and desktop build revision mismatch" }
-  if ($BuildRevision -isnot [string] -or $BuildRevision -cnotmatch '^(?:hotfix\.[1-9][0-9]*|rebuild\.1)\z') { throw "Invalid Windows build revision" }
+  if ($BuildRevision -isnot [string] -or $BuildRevision -cnotmatch '^(?:hotfix\.[1-9][0-9]*|rebuild\.[12])\z') { throw "Invalid Windows build revision" }
 }
 $ExecutableName = $DesktopConfig.build.win.executableName
 $ProductName = $DesktopConfig.build.productName

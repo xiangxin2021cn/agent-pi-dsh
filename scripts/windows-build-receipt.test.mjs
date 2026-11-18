@@ -118,22 +118,28 @@ test('both manifests must agree on the hotfix revision', t => {
   }
 })
 
-test('build revisions accept only numbered hotfixes or the reviewed rebuild revision', t => {
-  for (const revision of ['rebuild.2', 'hotfix.0', 'hotfix.01', 'hotfix.-1', 'Hotfix.1', 'hotfix.1/escape', 'hotfix.1\n', '', null, 1]) {
+test('build revisions accept only numbered hotfixes or the reviewed rebuild revisions', t => {
+  for (const revision of ['rebuild.3', 'rebuild.02', 'hotfix.0', 'hotfix.01', 'hotfix.-1', 'Hotfix.1', 'hotfix.1/escape', 'hotfix.1\n', '', null, 1]) {
     const value = hotfixFixture(t, { revision })
     assert.throws(() => createWindowsBuildReceipt(value), /invalid Windows build revision/)
   }
 })
 
 test('a rebuilt installer has a separate tag and filename while retaining the app version', t => {
-  const value = hotfixFixture(t, { revision: 'rebuild.1', tag: 'v3.8.7-rebuild.1' })
-  value.installerPath = join(value.root, 'release', 'Agent-Pi-DSH-3.8.7-rebuild.1-x64.exe')
-  write(value.installerPath, 'rebuilt installer fixture')
-  const receipt = createWindowsBuildReceipt(value)
-  assert.equal(receipt.appVersion, '3.8.7')
-  assert.equal(receipt.buildRevision, 'rebuild.1')
-  assert.equal(receipt.releaseTag, 'v3.8.7-rebuild.1')
-  assert.equal(receipt.installer.name, 'Agent-Pi-DSH-3.8.7-rebuild.1-x64.exe')
+  for (const revision of ['rebuild.1', 'rebuild.2']) {
+    const tag = 'v3.8.7-' + revision
+    const installer = 'Agent-Pi-DSH-3.8.7-' + revision + '-x64.exe'
+    const value = hotfixFixture(t, { revision, tag })
+    value.installerPath = join(value.root, 'release', installer)
+    value.receiptPath = value.installerPath + '.build.json'
+    write(value.installerPath, 'rebuilt installer fixture')
+    const receipt = createWindowsBuildReceipt(value)
+    assert.equal(receipt.appVersion, '3.8.7')
+    assert.equal(receipt.buildRevision, revision)
+    assert.equal(receipt.releaseTag, tag)
+    assert.equal(receipt.installer.name, installer)
+    assert.deepEqual(verifyWindowsBuildReceipt(value), receipt)
+  }
 })
 
 test('hotfix builds still require a completely clean checkout', t => {
@@ -181,7 +187,8 @@ test('the actual Windows packaging metadata prefix generates the matching filena
   for (const [revision, desktopRevision, expected] of [
     ['hotfix.1', 'hotfix.1', 'Agent-Pi-DSH-3.8.7-hotfix.1-x64.exe'],
     ['rebuild.1', 'rebuild.1', 'Agent-Pi-DSH-3.8.7-rebuild.1-x64.exe'],
-    ['rebuild.2', 'rebuild.2', null],
+    ['rebuild.2', 'rebuild.2', 'Agent-Pi-DSH-3.8.7-rebuild.2-x64.exe'],
+    ['rebuild.3', 'rebuild.3', null],
     ['hotfix.0', 'hotfix.0', null],
     ['hotfix.1\n', 'hotfix.1\n', null],
     ['hotfix.1', 'hotfix.2', null],
@@ -208,7 +215,7 @@ test('the actual Windows packaging metadata prefix generates the matching filena
 const nsisCompiler = process.env['ProgramFiles(x86)'] && join(process.env['ProgramFiles(x86)'], 'NSIS/makensis.exe')
 test('NSIS preprocessing retains default and controlled revision filenames', { skip: !nsisCompiler || !existsSync(nsisCompiler) }, () => {
   const script = join(dirname(fileURLToPath(import.meta.url)), 'nsis/setup.nsi')
-  for (const name of [undefined, 'Agent-Pi-DSH-3.8.7-hotfix.1-x64.exe', 'Agent-Pi-DSH-3.8.7-rebuild.1-x64.exe']) {
+  for (const name of [undefined, 'Agent-Pi-DSH-3.8.7-hotfix.1-x64.exe', 'Agent-Pi-DSH-3.8.7-rebuild.1-x64.exe', 'Agent-Pi-DSH-3.8.7-rebuild.2-x64.exe']) {
     const args = ['/PPO', '/DAPP_VERSION=3.8.7', '/DPRODUCT_ARTIFACT=Agent-Pi-DSH']
     if (name) args.push('/DINSTALLER_NAME=' + name)
     args.push(script)

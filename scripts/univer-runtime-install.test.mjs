@@ -51,12 +51,12 @@ test('profile startup uses preinstalled Office while platform builds prepare and
   assert.match(workflow, /univer-public-release\.mjs assert-tree/)
 })
 
-test('tracked Univer production lock matches Office 0.4.0 without the retired libsql driver', () => {
+test('tracked Univer production lock matches Office 0.5.0 without the retired libsql driver', () => {
   assert.deepEqual(pinnedDependencies, {
     '@puppeteer/browsers': '^3.2.0',
     '@univerjs-pro/cli-assets': '0.1.0',
-    '@univerjs-pro/engine-formula-rust-binding': '1.0.3',
-    '@univerjs-pro/exchange-node-binding': '1.0.4',
+    '@univerjs-pro/engine-formula-rust-binding': '1.2.0',
+    '@univerjs-pro/exchange-node-binding': '1.2.0',
     'puppeteer-core': '^25.7.0',
   })
   assert.equal(validateUniverRuntimeLock({ dependencies: pinnedDependencies }, lock), lock)

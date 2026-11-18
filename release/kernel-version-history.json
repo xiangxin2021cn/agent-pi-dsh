@@ -203,8 +203,8 @@
   {
     "version": "3.9.0",
     "edition": "mainline",
-    "buildRevision": "rebuild.1",
-    "releaseTag": "v3.9.0-rebuild.1",
+    "buildRevision": "rebuild.2",
+    "releaseTag": "v3.9.0-rebuild.2",
     "dshVersion": "0.2.2-rc.4",
     "dshPin": "ca33fd6843b205e279c7ccb6cb73a472c78f5760",
     "sourceChannel": "official release-to-master sync",
@@ -213,7 +213,7 @@
     "upstreamReleasePin": "3f321d32bfe382212a8ed8785c1d47a5a300aa23",
     "upstreamSyncParent": "1e8b233abcf432932511c271ac0d1fc9fc1b931d",
     "stableReleaseTag": "v3.8.9",
-    "reason": "Use 3.8.9 as the stable compatibility baseline for the mainline rebuild and verify workspaces on upgraded Windows profiles.",
+    "reason": "Update the bundled Univer Office plugin in a separate local candidate on the same reviewed DSH rc.4 pin.",
     "supersedes": [
       {
         "version": "3.9.0",
@@ -242,6 +242,21 @@
         "dshPin": "39163dd30f703a79079e2d2446545cff3c453738",
         "reason": "Windows workspace selection and strict contract lifetime repair, removal of retired Codex history UI, compatible plugin updates and production package cleanup",
         "sourceCommit": "b0f9e1020020e411937570ff1f6c409bd5a54bd3"
+      },
+      {
+        "version": "3.9.0",
+        "edition": "mainline",
+        "buildRevision": "rebuild.1",
+        "releaseTag": "v3.9.0-rebuild.1",
+        "dshVersion": "0.2.2-rc.4",
+        "dshPin": "ca33fd6843b205e279c7ccb6cb73a472c78f5760",
+        "reason": "Use 3.8.9 as the stable compatibility baseline for the mainline rebuild and verify workspaces on upgraded Windows profiles.",
+        "sourceCommit": "b2b7d3f3f181392094d7c4a2807a5116e3a3dc91",
+        "installer": {
+          "name": "Agent-Pi-DSH-3.9.0-rebuild.1-x64.exe",
+          "bytes": 716627585,
+          "sha256": "80abc54884af24857aa4779ab5e0a688ae73ec21c6442d612529e0ad61ca310c"
+        }
       }
     ]
   }

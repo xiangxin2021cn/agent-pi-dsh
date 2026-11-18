@@ -21,7 +21,7 @@ export function compareVersions(left, right) {
   return 0
 }
 
-const buildRevisionPattern = /^(?:hotfix\.[1-9]\d*|rebuild\.1)$/
+const buildRevisionPattern = /^(?:hotfix\.[1-9]\d*|rebuild\.[12])$/
 
 export function assertKernelVersionBump({ basePin, baseVersion, currentPin, currentVersion, edition = 'mainline', buildRevision }) {
   // The user explicitly kept this reviewed alpha.4 -> alpha.5 rebuild in 3.8.3.

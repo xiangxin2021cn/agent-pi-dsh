@@ -378,13 +378,16 @@ function buildManagedPatch(deps) {
   const searchProvider = anysearchManifest && (!anysearchIssue || anysearchIssue.exempted)
     ? 'anysearch'
     : 'deepseek-official'
-  const univerConfig = activeBundles.includes(UNIVER_NAME)
+  const hasUniver = activeBundles.includes(UNIVER_NAME)
+  const univerVersion = hasUniver
+    ? JSON.parse(readFileSync(join(moduleDest(UNIVER_NAME), 'package.json'), 'utf8')).version : null
+  const univerConfig = hasUniver
     ? `# Product privacy default for the licensed Office workbench. The plugin
 # still owns its other defaults; saved profile settings override this bundle.
 - id: univer
   config:
     telemetry: false
-
+${univerVersion === '0.5.0' ? '    activationSkills: []\n' : ''}
 `
     : ''
   return `${PATCH_MANAGED_MARK}

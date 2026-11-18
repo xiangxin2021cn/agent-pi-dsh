@@ -83,6 +83,10 @@ test('the 3.9.0 rebuild has its own tag and uses only the reviewed rc.4 sync pin
   }
   assert.doesNotThrow(() => assertKernelVersionBump(transition))
   assert.throws(() => assertKernelVersionBump({ ...transition, buildRevision: undefined }), /did not increase/)
+  assert.throws(() => assertKernelVersionBump({ ...transition, buildRevision: 'rebuild.2' }), /did not increase/)
+  assert.doesNotThrow(() => assertKernelVersionBump({
+    ...transition, baseVersion: '3.9.0', basePin: transition.currentPin, buildRevision: 'rebuild.2',
+  }))
   assert.throws(() => assertKernelVersionBump({ ...transition, edition: 'tender' }), /did not increase/)
   assert.throws(() => assertKernelVersionBump({ ...transition, currentPin: 'unreviewed' }), /did not increase/)
   const history = [
@@ -94,6 +98,8 @@ test('the 3.9.0 rebuild has its own tag and uses only the reviewed rc.4 sync pin
   assert.throws(() => assertKernelVersionHistory([
     history[0], { ...history[1], releaseTag: 'v3.9.0' },
   ], transition.currentPin, '3.9.0', 'mainline', 'rebuild.1'), /release tag mismatch/)
+  const nextBuild = { ...history[1], buildRevision: 'rebuild.2', releaseTag: 'v3.9.0-rebuild.2', supersedes: [history[1]] }
+  assert.doesNotThrow(() => assertKernelVersionHistory([history[0], nextBuild], transition.currentPin, '3.9.0', 'mainline', 'rebuild.2'))
 })
 
 test('Tender retains inherited mainline and edition tags but requires its own current tag', () => {

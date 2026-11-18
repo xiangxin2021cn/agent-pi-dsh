@@ -1,6 +1,6 @@
 {
   "schema": "agent-pi-dsh/market-adaptation/v1",
-  "checkedAt": "2026-11-17",
+  "checkedAt": "2026-11-18",
   "source": {
     "name": "dshmarket",
     "version": "1.73.20",
@@ -20,7 +20,7 @@
   "adaptations": [
     "Preserve Agent Pi host peer compatibility and managed Team/compaction boundaries, including the new drain entrypoint",
     "Delegate desktop restart to Electron",
-    "Retain complete Office 0.4.0 integration and exact reviewed IM/email compatibility gates",
+    "Retain complete Office 0.5.0 integration and exact reviewed IM/email compatibility gates",
     "Retain Intel optional-native capability exclusions",
     "Retain upstream drain barriers, release-age and profile-policy preservation",
     "Rebuild adapted source with the pinned DSH toolchain",
@@ -190,7 +190,7 @@
     {
       "file": "lib/registry.js",
       "upstreamSha256": "9964959c8cdc22b5eac88b1bd551b682adec361511e0b9a30124ae955fd32071",
-      "adaptedSha256": "1d19265778261be051209ef17c4f8157b3b455e239e8f93ab9844eef5257d7c8"
+      "adaptedSha256": "9e1bd9ac795a45d620a901be3344ae603b6bf975c806a43e7800e314d20085c3"
     },
     {
       "file": "lib/release-updates.js",
@@ -315,7 +315,7 @@
     {
       "file": "src/registry.ts",
       "upstreamSha256": "cd2d634d7d1326fc7fbd950e69de779a830a509af325a8d407c69768eb9da472",
-      "adaptedSha256": "14a16ff26e26ae125c62c3a7f9f7913c268ba8018c1c7fa12085d0a020f0cd26"
+      "adaptedSha256": "8616fc6194e66a7032114393d83ff6ea78a74f3e91fa65f81dfba462b4c30646"
     },
     {
       "file": "src/restart.ts",
