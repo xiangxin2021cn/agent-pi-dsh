@@ -24,10 +24,12 @@
  * - host infrastructure rows (transport / hot-reload / storage / settings
  *   chains) are protected and refuse to toggle.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { accessSync, constants, lstatSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { logEvent } from "./log.js";
+import { packageOfEntryName } from "./entry-identity.js";
 import { parsePatchFile, parsePatchText } from "./check.js";
 import { bundleOptOutRowIds, bundlePatchInsertedIds, declaredBundlePatchFiles, parsePatchRows } from "./profile.js";
 import { NPM_NAME_RE } from "./sources.js";
@@ -394,7 +396,9 @@ export function userPatchPackageReferences(patchPath, packageName) {
  * @returns the id as a string, '' when absent or not a string/number.
  */
 export function loaderEntryId(entry) {
-    const id = entry?.options?.id;
+    return normalizeRowId(entry?.options?.id);
+}
+function normalizeRowId(id) {
     if (typeof id === 'string')
         return id;
     if (typeof id === 'number' && Number.isFinite(id))
@@ -635,6 +639,15 @@ function escapeRegExp(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 const MARKET_ROW_MARKER = '# dsh-market';
+const COMPONENT_MODULE_RE = /^@?[A-Za-z0-9_.~-]+(?:\/[A-Za-z0-9_.~-]+)*$/u;
+/** Named switch rows can point at an export inside their owning package
+ * (#1242). Keep the full module identity for the host's exact-name match;
+ * cleanup may own the package, but not a similarly prefixed package. */
+function isNamedSwitchModule(name, owner) {
+    const packageName = NPM_NAME_RE.test(name) ? name : packageOfEntryName(name);
+    return COMPONENT_MODULE_RE.test(name) && packageName !== null && NPM_NAME_RE.test(packageName)
+        && (owner === null || name === owner || packageName === owner);
+}
 function moduleNameLine(name) {
     return `  name: '${name}' ${MARKET_ROW_MARKER}`;
 }
@@ -647,7 +660,7 @@ function rowBlock(rowId, disabled, name = null) {
  * Also accept the module name market adds to its own rows (#1196). Any
  * other key makes the entry a user configuration to preserve (#821).
  */
-function rewriteRowBlocks(text, rowId, disabled, replace, expected = null, owner = expected) {
+function rewriteRowBlocks(text, rowId, disabled, replace, expected = null, owner = expected, componentsOnly = false) {
     const id = escapeRegExp(rowId);
     const idLine = new RegExp(`^- id: (?:${id}|'${id}'|"${id}")[ \t]*$`, 'u');
     const lines = text.match(/[^\n]*(?:\n|$)/gu)?.filter(Boolean) ?? [];
@@ -659,8 +672,13 @@ function rewriteRowBlocks(text, rowId, disabled, replace, expected = null, owner
         if (!idLine.test(lines[index].replace(/\r?\n$/u, '')))
             continue;
         const flagIndex = nextPatchContentLine(lines, index + 1);
-        const flag = /^ {2}disabled: (true|false)[ \t]*(?:\r?\n)?$/u.exec(lines[flagIndex] ?? '');
+        const flag = /^ {2}disabled: (true|false)(?:[ \t]+# dsh-market package-switch (\S+))?[ \t]*(?:\r?\n)?$/u.exec(lines[flagIndex] ?? '');
         if (flag === null || (disabled !== 'any' && flag[1] !== disabled))
+            continue;
+        const componentOwner = flag[2];
+        if (componentsOnly && componentOwner === undefined)
+            continue;
+        if (componentOwner !== undefined && componentOwner !== owner)
             continue;
         let lastKey = flagIndex;
         let name = null;
@@ -668,7 +686,9 @@ function rewriteRowBlocks(text, rowId, disabled, replace, expected = null, owner
         const marker = /^ {2}name: (['"])([^'"]+)\1[ \t]+# dsh-market[ \t]*(?:\r?\n)?$/u.exec(lines[following] ?? '');
         if (marker !== null) {
             name = marker[2];
-            if (!NPM_NAME_RE.test(name) || !rowApplies(name, expected) || !rowApplies(name, owner))
+            const validName = componentOwner === undefined
+                ? isNamedSwitchModule(name, owner) : COMPONENT_MODULE_RE.test(name);
+            if (!validName || !rowApplies(name, expected))
                 continue;
             lastKey = following;
             following = nextPatchContentLine(lines, lastKey + 1);
@@ -681,6 +701,177 @@ function rewriteRowBlocks(text, rowId, disabled, replace, expected = null, owner
         index = lastKey;
     }
     return result + text.slice(copied);
+}
+function componentChoices(text, rows) {
+    const parsed = parsePatchText(withPlaceholderRestored(text));
+    if (parsed === null)
+        return null;
+    const choices = new Map();
+    for (const item of parsed) {
+        if (item === null || typeof item !== 'object')
+            continue;
+        const insert = item.insert;
+        for (const row of Array.isArray(insert) ? insert : [item]) {
+            if (row === null || typeof row !== 'object')
+                continue;
+            const { id, name, disabled } = row;
+            const rowId = normalizeRowId(id);
+            if (!rows.has(rowId) || !rowApplies(name, rows.get(rowId) ?? null))
+                continue;
+            if (typeof disabled === 'boolean')
+                choices.set(rowId, disabled);
+            else if (disabled !== null && typeof disabled === 'object' && '__jsExpr' in disabled)
+                choices.set(rowId, 'expression');
+        }
+    }
+    return choices;
+}
+/**
+ * View the user's component choices without the temporary package-wide
+ * disable overrides. A named override the official page changed to false
+ * is a new choice, so only the still-disabled market overrides are removed.
+ */
+export function readComponentSwitchPatch(patchPath, packageName, rows, bundleDecides) {
+    let before = '';
+    try {
+        before = readPatchText(patchPath);
+    }
+    catch (error) {
+        if (error.code !== 'ENOENT')
+            return null;
+    }
+    let resumed = before;
+    for (const [id, expected] of rows) {
+        resumed = rewriteRowBlocks(resumed, id, 'true', () => '', expected, packageName, true);
+    }
+    const choices = componentChoices(resumed, rows);
+    if (choices === null)
+        return null;
+    const keepOff = new Set();
+    const ownOff = new Set();
+    for (const id of rows.keys()) {
+        const choice = choices.get(id);
+        if (choice === true)
+            ownOff.add(id);
+        if (choice === true || choice === 'expression' || (choice !== false && bundleDecides.has(id)))
+            keepOff.add(id);
+    }
+    const customized = [...choices].some(([id, choice]) => choice !== true || !bundleDecides.has(id));
+    const suspended = before !== resumed;
+    // Only the old switch's standalone flags are ambiguous. If any exact
+    // user row still holds a component off without them, preserve that choice.
+    let legacyAllOff = false;
+    if (!suspended && ownOff.size === rows.size) {
+        let legacyCleared = resumed;
+        for (const [id, expected] of rows) {
+            legacyCleared = rewriteRowBlocks(legacyCleared, id, 'true', () => '', expected, packageName);
+        }
+        const remaining = componentChoices(legacyCleared, rows);
+        legacyAllOff = remaining !== null && ![...remaining.values()].includes(true);
+    }
+    return { before, resumed, rows, suspended, customized, keepOff, ownOff, legacyAllOff };
+}
+const PATCH_CHANGED = { ok: false, reason: '组件配置刚刚发生变化。请检查设置后重试 / The component settings changed. Check them and retry.' };
+function readComponentPatchFile(patchPath) {
+    try {
+        return readFileSync(patchPath, 'utf8');
+    }
+    catch (error) {
+        if (error.code !== 'ENOENT')
+            throw error;
+        return null;
+    }
+}
+/** Preserve the original YAML even when the write fails partway through. */
+function replaceComponentPatch(patchPath, expected, contents) {
+    let temporary;
+    try {
+        if (readComponentPatchFile(patchPath) !== expected)
+            return PATCH_CHANGED;
+        const existing = lstatSync(patchPath, { throwIfNoEntry: false });
+        const target = existing === undefined ? patchPath : realpathSync(patchPath);
+        if (existing !== undefined)
+            accessSync(target, constants.W_OK);
+        if (contents === null) {
+            // Only a regular file created by this switch can be removed on rollback.
+            if (existing?.isFile() !== true)
+                return PATCH_CHANGED;
+            unlinkSync(patchPath);
+        }
+        else {
+            temporary = target + '.dsh-market-' + randomUUID();
+            const mode = existing === undefined ? 0o666 : statSync(target).mode & 0o777;
+            writeFileSync(temporary, contents, { flag: 'wx', mode });
+            if (readComponentPatchFile(patchPath) !== expected
+                || (existing !== undefined && realpathSync(patchPath) !== target))
+                return PATCH_CHANGED;
+            renameSync(temporary, target);
+            temporary = undefined;
+        }
+        return { ok: true, reason: null };
+    }
+    catch (error) {
+        return patchWriteError(error);
+    }
+    finally {
+        if (temporary !== undefined) {
+            try {
+                unlinkSync(temporary);
+            }
+            catch { /* retain the original write result */ }
+        }
+    }
+}
+/** Roll back only an unchanged file this switch wrote. */
+export function rollbackComponentSwitchPatch(patchPath, change) {
+    return replaceComponentPatch(patchPath, change.after, change.before);
+}
+/** Only the switch's own overrides are written or removed. Keep the user's
+ * component flags and accompanying configuration in the file verbatim. */
+export function writeComponentSwitchPatch(patchPath, packageName, patch, enabled) {
+    return queuedWrite(async () => commitComponentSwitchPatch(patchPath, packageName, patch, enabled));
+}
+/** The OFF transaction calls this while holding the host profile lock. */
+export function commitComponentSwitchPatch(patchPath, packageName, patch, enabled) {
+    let latest;
+    try {
+        latest = readComponentPatchFile(patchPath);
+    }
+    catch {
+        return { ok: false, reason: '无法读取组件配置 / could not read the component settings' };
+    }
+    if (withoutPatchBom(latest ?? '') !== patch.before)
+        return PATCH_CHANGED;
+    let change;
+    const publish = (file, content) => {
+        if (latest === content)
+            return { ok: true, reason: null };
+        const result = replaceComponentPatch(file, latest, content);
+        if (result.ok)
+            change = { before: latest, after: content };
+        return result;
+    };
+    if (enabled) {
+        return patch.suspended
+            ? publish(patchPath, withPlaceholderRestored(patch.resumed))
+            : { ok: true, reason: null };
+    }
+    const overrides = [];
+    const alreadyOff = patch.ownOff.size === patch.rows.size;
+    for (const [id, name] of patch.rows) {
+        // A carrier can still affect other packages when all its entries are
+        // off. Record the package-level switch without changing that flag.
+        if (patch.ownOff.has(id) && (!alreadyOff || overrides.length > 0))
+            continue;
+        if (!ROW_ID_RE.test(id)) {
+            return { ok: false, reason: '组件编号无法写入。请在官方插件页停用 / A component ID could not be saved. Turn it off on the DSH Plugins page.' };
+        }
+        const marker = MARKET_ROW_MARKER + ' package-switch ' + packageName;
+        const qualifiedName = name !== null && COMPONENT_MODULE_RE.test(name) ? moduleNameLine(name) + '\n' : '';
+        overrides.push('- id: ' + id + '\n  disabled: true ' + marker + '\n' + qualifiedName);
+    }
+    const result = appendPatchEntry(patchPath, overrides.join(''), patch.resumed, publish);
+    return change === undefined ? result : { ...result, change };
 }
 /**
  * What the patch file finally says about one row: the flag of its last
@@ -715,7 +906,7 @@ function composedRowFlag(text, rowId, expected = null) {
         if (row === null || typeof row !== 'object' || Array.isArray(row))
             continue;
         const entry = row;
-        if (entry.id !== rowId)
+        if (normalizeRowId(entry.id) !== rowId)
             continue;
         // A row naming another module never reaches this id's entry (#1113).
         if (!rowApplies(entry.name, expected))
@@ -769,9 +960,11 @@ function lastRowFlag(text, rowId, expected = null) {
  * after it and wrote a second top-level node. The market's own writes drop
  * the BOM from then on. Throws like `readFileSync` when the file is missing.
  */
+function withoutPatchBom(text) {
+    return text.startsWith('\uFEFF') ? text.slice(1) : text;
+}
 function readPatchText(patchPath) {
-    const text = readFileSync(patchPath, 'utf8');
-    return text.startsWith('﻿') ? text.slice(1) : text;
+    return withoutPatchBom(readFileSync(patchPath, 'utf8'));
 }
 function writePatchFile(patchPath, contents) {
     try {
@@ -779,22 +972,26 @@ function writePatchFile(patchPath, contents) {
         return { ok: true, reason: null };
     }
     catch (error) {
-        const code = error !== null && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-        const detail = code === 'EACCES' || code === 'EPERM' || code === 'EROFS'
-            ? '文件不可写（只读或被系统保护）'
-            : code === 'ENOSPC'
-                ? '磁盘空间不足'
-                : error instanceof Error ? error.message : String(error);
-        return {
-            ok: false,
-            reason: `补丁层文件写不进去：${detail} / the patch file could not be written: ${code === 'EACCES' || code === 'EPERM' || code === 'EROFS' ? 'it is read-only' : detail}`,
-        };
+        return patchWriteError(error);
     }
 }
-function appendPatchEntry(patchPath, block, text) {
+function patchWriteError(error) {
+    const code = error !== null && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const readOnly = code === 'EACCES' || code === 'EPERM' || code === 'EROFS';
+    const detail = readOnly
+        ? '文件不可写。解除只读或检查权限后重试'
+        : code === 'ENOSPC'
+            ? '磁盘空间不足。腾出空间后重试'
+            : error instanceof Error ? error.message : String(error);
+    return {
+        ok: false,
+        reason: '补丁层文件写不进去：' + detail + ' / the patch file could not be written: ' + (readOnly ? 'it is read-only. Check permissions and retry.' : code === 'ENOSPC' ? 'free up disk space and retry.' : detail),
+    };
+}
+function appendPatchEntry(patchPath, block, text, publish = writePatchFile) {
     const core = text.trim();
     if (core === '') {
-        return writePatchFile(patchPath, block);
+        return publish(patchPath, block);
     }
     // The dsh profile template ships an empty `[]` placeholder (a valid
     // empty list). Appending after it would create TWO top-level elements in
@@ -804,12 +1001,12 @@ function appendPatchEntry(patchPath, block, text) {
     // Comments only (the user dropped the placeholder): append after them.
     if (withoutComments === '') {
         const next = text.endsWith('\n') ? text : `${text}\n`;
-        return writePatchFile(patchPath, `${next}${block}`);
+        return publish(patchPath, `${next}${block}`);
     }
     if (withoutComments === '[]' || withoutComments === '[ ]') {
         const commented = text.replace(/^[ \t]*\[[ \t]*\][ \t]*(?:#.*)?(?:\r?\n|$)/mu, '# []\n');
         const next = commented.endsWith('\n') ? commented : `${commented}\n`;
-        return writePatchFile(patchPath, `${next}${block}`);
+        return publish(patchPath, `${next}${block}`);
     }
     // A top-level flow LIST (other than the placeholder above) cannot be
     // appended to: `- id: X` after `[1, 2]` would create two top-level
@@ -834,7 +1031,7 @@ function appendPatchEntry(patchPath, block, text) {
         };
     }
     const next = text.endsWith('\n') ? text : `${text}\n`;
-    return writePatchFile(patchPath, `${next}${block}`);
+    return publish(patchPath, `${next}${block}`);
 }
 /**
  * Disable one row: `- id: X` + `disabled: true` (idempotent).
@@ -847,7 +1044,8 @@ function appendPatchEntry(patchPath, block, text) {
  */
 export function disableRow(patchPath, rowId, options = {}) {
     const expected = options.expectedName ?? null;
-    const name = options.recordModuleName === true && expected !== null && NPM_NAME_RE.test(expected) ? expected : null;
+    const name = options.recordModuleName === true && expected !== null
+        && isNamedSwitchModule(expected, options.packageName ?? expected) ? expected : null;
     return queuedWrite(async () => {
         if (!ROW_ID_RE.test(rowId)) {
             return { ok: false, reason: `行 id 含特殊字符,不支持写入补丁层 / row id ${rowId} cannot be written to the patch layer` };
@@ -983,7 +1181,7 @@ export function removeRowBlocks(patchPath, rowIds, packageName = null) {
     } // no file, nothing to remove
     let next = text;
     for (const rowId of rowIds)
-        next = rewriteRowBlocks(next, rowId, 'any', () => '', packageName);
+        next = rewriteRowBlocks(next, rowId, 'any', () => '', null, packageName);
     if (next === text)
         return { ok: true, reason: null };
     const written = writePatchFile(patchPath, withPlaceholderRestored(next));

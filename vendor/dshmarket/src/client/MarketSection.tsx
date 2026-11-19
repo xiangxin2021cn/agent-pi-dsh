@@ -54,18 +54,51 @@ import { dismissedHostIdSet, rememberDismissedHostId } from './dismissed-host.ts
 import type { OperationRecord } from './operations.ts'
 import { Diagnostics } from './Diagnostics.tsx'
 import { exportMarketLog } from './self-check.ts'
+import { readInstalledSort, readSortChoice, rememberInstalledSort, rememberSortChoice } from './sort-preference.ts'
 import type { HostNavigationStore } from './host-navigation.ts'
 import type { SidebarEntry } from './sidebar-entry.ts'
+import { catalogReleaseSourceOf, parseSourceUrl } from '../sources.ts'
 import {
   installCommandFor, hostCompatibilityKey,
   api, applyGithubRouting, avatarColor, catalogEntryForInstalled, entryForDep, failureText, githubRouteCandidates, groupSwitchState, installedForCatalog, isGenerationSpec, isInstalled, localizeBilingual, localizeBilingualList, looksTerminal, matchInstalledName, orderedCategories, pluginCategories,
   formatCount, pageItems, pluginName, blockAliases, pluginScreenshotCandidates, pluginScreenshots, pluginsForFavorites, previewDimensionScore, queuedRowApplies, rankThemeScreenshots, readSession, safeIcon, releaseNotesHttpsImage, rememberGithubRoute, resetScreenshotsCache, resolveCatalogRestore, safeScreenshots, sanitizeReleaseNotesBody, staleFavoriteUrls, themePlugins as themePluginsOf, themeSwatch, TIME_RANGE_DAYS, visiblePlugins, restartHintKey,
-  compareInstalledRows, installedDateText,
+  compareInstalledRows, installedDateText, masonryColumnCount,
 } from './market-data.ts'
 import type {
-ActivationInfo, ActivationState, DrainHistoryWire, DrainOperationWire, GistExportResult, InstalledMap, InstalledRepoHints, InstalledRepoIdentities, InstalledSort, InstallStamp, MarketStatus, Registry, RegistryPlugin,
+ActivationInfo, ActivationState, DrainHistoryWire, DrainOperationWire, GistExportResult, HostCompatibility, InstalledMap, InstalledRepoHints, InstalledRepoIdentities, InstalledSort, InstallStamp, MarketStatus, Registry, RegistryPlugin,
   ScreenshotCandidate, ScreenshotMeasurement, SharedHostPackageDependencyFinding, SortDir, SortField, ThemeSnapshot, TimeRange, Translate, UpdateStatus,
 } from './market-data.ts'
+
+/** Discover + Installed share one chip: same label fallbacks, status tip, bad ink. */
+function hostRequirementChip(
+  compatibility: HostCompatibility | undefined,
+  key: string | null,
+  t: Translate,
+): { label: string; title: string; bad: boolean; status: string } {
+  const label = compatibility?.requirement !== null && compatibility?.requirement !== undefined
+    ? t('hostRequirement').replace('{0}', compatibility.requirement)
+    : key === null
+      ? t('hostRequirementUnavailable')
+      : compatibility === undefined
+        ? t('hostRequirementLoading')
+        : compatibility.basis === 'undeclared'
+          ? t('hostRequirementUndeclared')
+          : t('hostRequirementUnavailable')
+  const detail = compatibility?.declarations.map(declaration =>
+    declaration.kind === 'engine'
+      ? `engines.dsh: ${declaration.range}`
+      : `${declaration.package ?? 'peer'}: ${declaration.range}`,
+  ).join('\n') || label
+  const title = (compatibility?.status === 'compatible' || compatibility?.status === 'incompatible'
+    ? t(compatibility.status === 'compatible' ? 'hostStatusCompatible' : 'hostStatusIncompatible') + '\n'
+    : '') + detail
+  return {
+    label,
+    title,
+    bad: compatibility?.status === 'incompatible',
+    status: compatibility?.status ?? 'unknown',
+  }
+}
 
 function isHostDependencyFinding(value: unknown): value is SharedHostPackageDependencyFinding {
   if (value === null || typeof value !== 'object') return false
@@ -589,6 +622,180 @@ function renderMarkdown(md: string): Array<JSX.Element | string> {
   return out
 }
 
+type NoteRelease = { tag: string | null; name: string | null; publishedAt: string | null; url: string | null; body: string }
+type NoteCommit = { sha: string; message: string; date: string | null }
+type NoteCommits = { items: NoteCommit[]; found: boolean }
+type ResolvedNotes = (
+  | { kind: 'release'; release: NoteRelease; beyondTarget?: string; commits?: NoteCommits }
+  | { kind: 'commits'; commits: NoteCommits }
+  | { kind: 'npm'; npmTimes: Array<{ version: string; date: string }> }
+  | { kind: 'source'; sourceUrl?: string | null; reason?: 'missing' | 'unavailable' | 'unreadable' }
+  | { kind: 'none' }
+) & { history?: { items: Array<NoteRelease & { version: string }>; partial: boolean } }
+
+function notesReleaseBody(release: NoteRelease | null | undefined): string {
+  return typeof release?.body === 'string' && release.body.trim() !== '' ? release.body : ''
+}
+
+/** Bind a supplied release page to the repository and the selected release tag. */
+function notesReleasePage(repo: string | undefined, release?: NoteRelease): string | null {
+  if (repo === undefined) return null
+  const canonicalRepo = repo.replace(/\.git$/iu, '')
+  if (canonicalRepo.split('/').some(segment => segment === '' || segment === '.' || segment === '..')) return null
+  const releasesPath = '/' + canonicalRepo + '/releases'
+  const releasesUrl = 'https://github.com' + releasesPath
+  if (release?.url && release.tag) {
+    try {
+      const page = new URL(release.url)
+      const tagPrefix = releasesPath + '/tag/'
+      if (page.origin === 'https://github.com' && page.username === '' && page.password === ''
+        && page.pathname.slice(0, tagPrefix.length).toLowerCase() === tagPrefix.toLowerCase()
+        && decodeURIComponent(page.pathname.slice(tagPrefix.length)) === release.tag) {
+        return page.origin + page.pathname
+      }
+    } catch { /* Recorded page is unusable; send the reader to the repository's releases. */ }
+  }
+  return releasesUrl
+}
+
+function UpdateNotesContent({ notes, name, target, repoUrl, t, lang }: {
+  notes: ResolvedNotes; name: string; target: string | null; repoUrl: string | null; t: Translate; lang: 'zh' | 'en'
+}) {
+  const items = notes.history?.items ?? []
+  const release = notes.kind === 'release' ? notes.release : null
+  const beyondTarget = notes.kind === 'release' ? notes.beyondTarget : undefined
+  const versionOf = (value: string | null) => value?.replace(/^v(?=\d)/i, '')
+  // Git history is returned only for an exact release match, which is the first item.
+  const expandedVersion = target !== null && /^[0-9a-f]{40}$/i.test(target) ? items[0]?.version : versionOf(target)
+  const snapshotRelease = beyondTarget === undefined ? release : null
+  const matchesSnapshot = (item: typeof items[number]): boolean => snapshotRelease !== null &&
+    ((snapshotRelease.tag !== null && snapshotRelease.tag === item.tag) || versionOf(snapshotRelease.tag) === versionOf(item.version))
+  const legacyRelease = items.some(matchesSnapshot) ? null : snapshotRelease
+  const snapshotBody = notesReleaseBody(snapshotRelease)
+  const history = snapshotBody !== ''
+    ? items.map(item => notesReleaseBody(item) === '' && item.tag !== null && item.tag === snapshotRelease?.tag
+      ? { ...item, body: snapshotBody } : item)
+    : items
+  const commits = notes.kind === 'commits' || (notes.kind === 'release' && (notes.commits?.items.length ?? 0) > 0)
+    ? notes.commits : undefined
+  const sourceUrl = notes.kind === 'source' ? notes.sourceUrl ?? '' : ''
+  const repo = parseSourceUrl(repoUrl ?? '')?.repo ?? parseSourceUrl(sourceUrl)?.repo
+  const targetRelease = history.find(item => versionOf(item.version) === expandedVersion)
+    ?? (expandedVersion !== undefined && versionOf(legacyRelease?.tag ?? null) === expandedVersion
+      ? legacyRelease ?? undefined : undefined)
+  const targetBodyMissing = targetRelease !== undefined && notesReleaseBody(targetRelease) === ''
+  const legacyBody = notesReleaseBody(legacyRelease)
+  const historyIncomplete = notes.history?.partial === true
+    || (history.length === 0 && (notes.history !== undefined || notes.kind === 'none'))
+  const showSourceNotice = notes.kind === 'source' && (!historyIncomplete || notes.reason === 'unreadable')
+  const missingNotes = (message: string, page: string | null) => (
+    <>
+      {message}{lang === 'zh' ? '' : ' '}
+      {page === null ? t('notesHistoryRetry') : (
+        <a className={css.notesSourceLink} href={page} target="_blank" rel="noreferrer">{t('notesHistoryReleasePage')}</a>
+      )}
+    </>
+  )
+  const historyHint = !targetBodyMissing && historyIncomplete && !showSourceNotice
+    ? <div className={css.spec}>{missingNotes(t(history.length === 0 ? 'notesHistoryEmpty' : 'notesHistoryPartial'), notesReleasePage(repo))}</div>
+    : null
+
+  return (
+    <div className={css.notesBody}>
+      {history.length === 0 && historyHint}
+      {history.length > 0 && (
+        <section className={css.notesHistory}>
+          <div className={css.notesMeta}><strong>{t('notesHistory')}</strong></div>
+          {historyHint}
+          {history.map(item => (
+            <details key={item.version} className={css.notesEntry} open={versionOf(item.version) === expandedVersion}>
+              <summary className={css.notesSummary}>
+                <strong>{displayLatest(item.version)}</strong>
+                {item.publishedAt !== null && <span className={css.notesDate}>{' · ' + item.publishedAt.slice(0, 10)}</span>}
+              </summary>
+              <div className={css.notesRendered}>
+                {notesReleaseBody(item) !== '' ? renderMarkdown(item.body)
+                  : item === targetRelease
+                    ? missingNotes(t('notesHistoryVersionMissing'), notesReleasePage(repo, item))
+                    : t('notesHistoryVersionMissing')}
+              </div>
+            </details>
+          ))}
+        </section>
+      )}
+      {legacyRelease !== null && (legacyBody !== '' || historyHint === null) && (
+        <>
+          <div className={css.notesMeta}>
+            <strong>{t('notesRelease')}</strong>
+            {legacyRelease.tag !== null && <span>{legacyRelease.tag}</span>}
+            {legacyRelease.publishedAt !== null && <span>{' · ' + legacyRelease.publishedAt.slice(0, 10)}</span>}
+          </div>
+          <div className={css.notesRendered}>
+            {legacyBody === ''
+              ? missingNotes(t('notesHistoryVersionMissing'), notesReleasePage(repo, legacyRelease))
+              : renderMarkdown(legacyBody)}
+          </div>
+        </>
+      )}
+      {commits !== undefined && (
+        <>
+          <div className={css.notesMeta}><strong>{t('notesCommits')}</strong></div>
+          {!commits.found && <div className={css.notesMeta}>{t('notesCommitsRecent')}</div>}
+          <ul className={css.notesList}>
+            {commits.items.map(c => (
+              <li key={c.sha} className={css.notesRow}>
+                <span className={css.notesDate}>{c.date !== null ? c.date.slice(0, 10) : ''}</span>
+                <span className={css.notesMsg}>{mdInline(c.message)}</span>
+                {repoUrl !== null && (
+                  <a className={css.notesSha} href={repoUrl + '/commit/' + c.sha}
+                    target="_blank" rel="noreferrer" title={c.message}>{c.sha.slice(0, 7)}</a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {notes.kind === 'npm' && (
+        <>
+          <div className={css.notesMeta}><strong>{t('notesNpm')}</strong></div>
+          <ul className={css.notesList}>
+            {notes.npmTimes.map(v => (
+              <li key={v.version} className={css.notesRow}>
+                <span className={css.notesDate}>{v.date.slice(0, 10)}</span>
+                <a className={css.notesVer}
+                  href={`https://www.npmjs.com/package/${encodeURIComponent(name)}/v/${encodeURIComponent(v.version)}`}
+                  target="_blank" rel="noreferrer">{v.version}</a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {notes.kind === 'source' && showSourceNotice && (
+        <div className={css.spec}>
+          {t(notes.reason === 'unavailable'
+            ? 'notesLoadFail'
+            : notes.reason === 'unreadable' ? 'notesSourceUnreadable' : 'notesSource')}
+          {typeof notes.sourceUrl === 'string' && /^https?:\/\//i.test(notes.sourceUrl)
+            ? <>{lang === 'zh' ? '' : ' '}<a className={css.notesSourceLink} href={notes.sourceUrl} target="_blank" rel="noreferrer">{t('notesSourceLink')}</a></>
+            : notes.reason !== 'unavailable' && <>{lang === 'zh' ? '' : ' '}{t('notesSourceNoLink')}</>}
+        </div>
+      )}
+
+      {release !== null && beyondTarget !== undefined && (
+        <section className={css.notesHeld}>
+          <div className={css.notesMeta}>
+            <strong>{t('notesHeldRelease')}</strong>
+            {release.tag !== null && <span>{release.tag}</span>}
+            {release.publishedAt !== null && <span>{' · ' + release.publishedAt.slice(0, 10)}</span>}
+          </div>
+          <div className={css.spec}>{t('notesBeyondTarget').replace('{0}', release.tag ?? '').replace('{1}', beyondTarget)}</div>
+          <div className={css.notesRendered}>{notesReleaseBody(release) === '' ? t('notesHistoryVersionMissing') : renderMarkdown(release.body)}</div>
+        </section>
+      )}
+    </div>
+  )
+}
+
 export function OwnerAvatar({ name, owner, icon, className }: { name: string; owner: string; icon?: string | null; className?: string }) {
   const [failed, setFailed] = useState(false)
   const [routeIndex, setRouteIndex] = useState(0)
@@ -1011,9 +1218,13 @@ function ThemeCover({ plugin, onOpen, t }: {
  * Two columns at the settings dialog's width; the sidebar page is wider and
  * gets a third once each column still has room for a full card.
  */
-function Masonry<T>({ items, render }: {
+function Masonry<T>({ items, render, maxColumns = 3, minColumns = 2, className }: {
   items: T[]
   render: (item: T) => ReactNode
+  maxColumns?: number
+  /** Discover keeps its two-column floor; Installed may collapse to one. */
+  minColumns?: number
+  className?: string
 }) {
   const wide = useMediaWide()
   const ref = useRef<HTMLDivElement>(null)
@@ -1022,18 +1233,19 @@ function Masonry<T>({ items, render }: {
     const el = ref.current
     if (el === null || typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(([entry]) => {
-      if (entry !== undefined) setColumns(Math.min(3, Math.max(2, Math.floor((entry.contentRect.width + 10) / 290))))
+      if (entry !== undefined) setColumns(masonryColumnCount(entry.contentRect.width, maxColumns, 290, minColumns))
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [wide])
+  }, [wide, maxColumns, minColumns])
+  const masonryClass = [css.masonry, className].filter(Boolean).join(' ')
   if (!wide) {
-    return <div className={css.masonry}><div className={css.masonryCol}>{items.map(render)}</div></div>
+    return <div className={masonryClass}><div className={css.masonryCol}>{items.map(render)}</div></div>
   }
   const buckets: T[][] = Array.from({ length: columns }, () => [])
   items.forEach((item, index) => { buckets[index % columns]!.push(item) })
   return (
-    <div ref={ref} className={css.masonry}>
+    <div ref={ref} className={masonryClass}>
       {buckets.map((bucket, index) => (
         <div key={index} className={css.masonryCol}>{bucket.map(render)}</div>
       ))}
@@ -1708,6 +1920,27 @@ function IconPlus({ size = 14 }: { size?: number }) {
   )
 }
 
+/** Clock face for held-wait hints (Lucide `clock` geometry). */
+function IconClock({ size = 12 }: { size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </svg>
+  )
+}
+
 /** Reminders off (Lucide `bell-off` geometry): the body breaks where the slash crosses it. */
 function IconBellOff({ size = 16 }: { size?: number }) {
   return (
@@ -2101,6 +2334,52 @@ function displayLatest(latest: string): string {
   return latest
 }
 
+/** Describe the pending release separately from any version the update button can install. */
+function marketWaitTip(
+  held: NonNullable<UpdateStatus['heldUpdate']>,
+  eligible: string | null,
+  t: Translate,
+): string {
+  const until = new Date(typeof held.until === 'string' ? held.until : NaN)
+  const now = new Date()
+  let pending = displayLatest(held.latest)
+  if (held.estimated !== true && until.getTime() > now.getTime()) {
+    const time = new Intl.DateTimeFormat(undefined, {
+      ...(until.toDateString() === now.toDateString() ? {} : { month: 'short', day: 'numeric' }),
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(until)
+    pending = t('marketVersionAvailableAt').replace('{0}', pending).replace('{1}', time)
+  }
+  if (eligible === null) return pending
+  const ready = t('marketVersionAvailableNow').replace('{0}', displayLatest(eligible))
+  return `${ready} · ${pending}`
+}
+
+/** Compact held-wait for the trailing row (clock + short label); version/reason in title. */
+function heldUpdateBeside(
+  held: { latest: string; until: string; estimated?: true },
+  t: (key: string) => string,
+): { label: string; title: string } {
+  const left = Date.parse(held.until) - Date.now()
+  const estimated = held.estimated === true
+  const known = Number.isFinite(left) && left > 0
+  const amount = known
+    ? String(Math.max(1, Math.ceil(left / (estimated ? 60_000 : 3_600_000))))
+    : ''
+  const label = !known
+    ? t('updateHeldBesideUnknown')
+    : estimated
+      ? t('updateHeldBesideEstimated').replace('{1}', amount)
+      : t('updateHeldBeside').replace('{1}', amount)
+  const reason = !known
+    ? t('updateHeldBesideUnknown')
+    : t(estimated ? 'updateHeldEstimatedHint' : 'updateHeldHint').replace('{1}', amount)
+  const title = `${displayLatest(held.latest)} · ${reason}`
+  return { label, title }
+}
+
 /** The tail of a local checkout path; the full path stays in the title and the copy button. */
 function shortLocalPath(path: string): string {
   const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean)
@@ -2453,6 +2732,27 @@ function isPinned(scroller: HTMLElement, el: HTMLElement, inset: number): boolea
 }
 
 /**
+ * Mirrors "this row is sitting on its sticky line" onto the row itself (#1237).
+ *
+ * A theme may set `--dsw-alias-bg-base` to a transparent colour so the
+ * wallpaper shows through — that is the host's own page-background token, and
+ * the market's sticky rows are the only thing between that transparency and
+ * the cards scrolling underneath them. Such a theme wants no surface while the
+ * row is still in flow and one once it sticks; until now it had no way to tell
+ * the two apart except by matching the CSS modules' hashed class names.
+ *
+ * `data-dshm-stuck` is that state, on a selector that survives the hashes.
+ * The market's own stylesheet reads it only to pick `--dshm-stuck-bg`; with
+ * that hook unset the surface stays exactly `--dsw-alias-bg-base`, so a host
+ * without such a theme is unchanged.
+ */
+function markStuck(el: Element | null, pinned: boolean): void {
+  if (!(el instanceof HTMLElement)) return
+  if (pinned) el.dataset.dshmStuck = 'true'
+  else delete el.dataset.dshmStuck
+}
+
+/**
  * ScrollTop where the market's tab row first sticks under the host chrome.
  * Unsticks for one measurement so a currently-pinned head still reports its
  * in-flow offset. That is the "top" Plugins back-to-top aims for — tabs stay
@@ -2540,6 +2840,9 @@ export function MarketSection(props: MarketSectionProps) {
    * exactly why it owes the user this sentence instead of a spinner.
    */
   const [marketGone, setMarketGone] = useState(false)
+  const [startupRepair, setStartupRepair] = useState<MarketStatus['startupRepair']>()
+  const [checkoutRecovery, setCheckoutRecovery] = useState<MarketStatus['checkoutRecovery']>()
+  const repairStatusRequest = useRef(0)
   // Whether the page is still trying to reach the market again, and how many
   // times the user asked it to start over (#1151).
   const [reconnecting, setReconnecting] = useState(true)
@@ -2614,8 +2917,16 @@ export function MarketSection(props: MarketSectionProps) {
   const recordSeq = useRef(0)
   /** The synthetic install task rebuilt from dshm-pending after a remount. */
   const recoveredInstall = useRef<{ id: string; url: string; name?: string } | null>(null)
-  /** The synthetic task rebuilt from dshm-updating after this section remounts. */
-  const recoveredUpdateRecordId = useRef<string | null>(null)
+  /** The local task tracking dshm-updating, either awaiting its reply or recovering it. */
+  const pendingUpdate = useRef<{ recordId: string; recovering: boolean } | null>(null)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      pendingUpdate.current = null
+    }
+  }, [])
   /**
    * The install queue: agents-busy 409s become `queued` records instead of
    * failures, and drain automatically when agents go idle (see drainQueue).
@@ -2870,23 +3181,6 @@ export function MarketSection(props: MarketSectionProps) {
   const [pluginMenuUrl, setPluginMenuUrl] = useState<string | null>(null)
   const [installedMenuName, setInstalledMenuName] = useState<string | null>(null)
   const [clearingStale, setClearingStale] = useState(false)
-  /** The notes payload the server answers with, verbatim (see /changelog). */
-  type NoteRelease = { tag: string | null; name: string | null; publishedAt: string | null; url: string | null; body: string }
-  type NoteCommit = { sha: string; message: string; date: string | null }
-  interface UpdateNotes {
-    kind: 'release' | 'commits' | 'npm' | 'source' | 'none'
-    release?: NoteRelease
-    commits?: { items: NoteCommit[]; found: boolean }
-    npmTimes?: Array<{ version: string; date: string }>
-    sourceUrl?: string | null
-    reason?: 'missing' | 'unavailable' | 'unreadable'
-  }
-  type ResolvedNotes =
-    | { kind: 'release'; release: NoteRelease; beyondTarget?: string; commits?: { items: NoteCommit[]; found: boolean } }
-    | { kind: 'commits'; commits: { items: NoteCommit[]; found: boolean } }
-    | { kind: 'npm'; npmTimes: Array<{ version: string; date: string }> }
-    | { kind: 'source'; sourceUrl?: string | null; reason?: 'missing' | 'unavailable' | 'unreadable' }
-    | { kind: 'none' }
   interface CompatibilityNotice {
     code: 'soft-incompatible'
     risks: Array<{ plugin: string; peer: string; range: string; resolved: string; direction: string }>
@@ -2933,6 +3227,8 @@ export function MarketSection(props: MarketSectionProps) {
   const [notesFor, setNotesFor] = useState<{ name: string; current: string | null; latest: string | null; target: string | null; repoUrl: string | null } | null>(null)
   const [updateNotes, setUpdateNotes] = useState<ResolvedNotes | null>(null)
   const [notesState, setNotesState] = useState<'loading' | 'ready' | 'fail'>('loading')
+  const notesRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => notesRequest.current?.abort(), [])
   // Plugin blocked by pnpm's fresh-release safety wait; arms the update-now button.
   const [staleName, setStaleName] = useState<string | null>(null)
   // Local link:/file: restore — a modal asks before swapping to the catalog.
@@ -3077,9 +3373,10 @@ export function MarketSection(props: MarketSectionProps) {
    * market's `SortField`: that one is downloads/stars/added, and none of the
    * three exist for an installed package — `added` is the catalog's
    * collection date, which is a different question from when the user
-   * installed it.
+   * installed it. The choice outlives this mount (#1142) — the mirror effect
+   * below keeps it in localStorage.
    */
-  const [installedSort, setInstalledSort] = useState<InstalledSort>('default')
+  const [installedSort, setInstalledSort] = useState<InstalledSort>(() => readInstalledSort())
   /** Catalog URLs bookmarked for later install (#414). */
   const [favoriteUrls, setFavoriteUrlsState] = useState<string[]>(() => cachedFavoriteUrls)
   const setFavoriteUrls = useCallback(cacheState(value => { cachedFavoriteUrls = value }, setFavoriteUrlsState), [])
@@ -3286,8 +3583,8 @@ export function MarketSection(props: MarketSectionProps) {
   const restoringStickRef = useRef(false)
   /** Hidden file input behind the Import button (a Button can't host an <input>). */
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const [sortField, setSortField] = useState<SortField>('downloads')
-  const [sortDir, setSortDir] = useState<SortDir>('desc')
+  const [sortField, setSortField] = useState<SortField>(() => readSortChoice('discover').field)
+  const [sortDir, setSortDir] = useState<SortDir>(() => readSortChoice('discover').dir)
   const [timeRange, setTimeRange] = useState<TimeRange>('all')
   const setCompatibleWithHost = useCallback((next: boolean) => { discoveryScan.setEnabled(next) }, [])
   /** The profile this page is running in, for the manual command's own
@@ -3297,12 +3594,30 @@ export function MarketSection(props: MarketSectionProps) {
   const [catsOpen, setCatsOpen] = useState(false)
   /** Themes tab: independent from Discover's sort/time state above — a
    * search or sort choice in one tab has no business resetting the other. */
-  const [themeSortField, setThemeSortField] = useState<SortField>('downloads')
-  const [themeSortDir, setThemeSortDir] = useState<SortDir>('desc')
+  const [themeSortField, setThemeSortField] = useState<SortField>(() => readSortChoice('themes').field)
+  const [themeSortDir, setThemeSortDir] = useState<SortDir>(() => readSortChoice('themes').dir)
   const [themeTimeRange, setThemeTimeRange] = useState<TimeRange>('all')
-  const [favSortField, setFavSortField] = useState<SortField>('downloads')
-  const [favSortDir, setFavSortDir] = useState<SortDir>('desc')
+  const [favSortField, setFavSortField] = useState<SortField>(() => readSortChoice('favorites').field)
+  const [favSortDir, setFavSortDir] = useState<SortDir>(() => readSortChoice('favorites').dir)
   const [favTimeRange, setFavTimeRange] = useState<TimeRange>('all')
+  /**
+   * Each list's order is a display preference, not a profile setting (#1142):
+   * the choice used to live only in this component's state, so a tab switch or
+   * a reload put every list back on its default. The mirror writes the value
+   * that is on screen, which is why it also runs on the first render — a fresh
+   * profile records the default it started from, a reloaded one records the
+   * choice it restored, and neither can drift from what the user is seeing.
+   *
+   * localStorage rather than state.json: the same line the catalog's
+   * compatibility filter (`dshm-host-filter`) and the "recently added" flags
+   * (#940) take.
+   */
+  useEffect(() => {
+    rememberSortChoice('discover', { field: sortField, dir: sortDir })
+    rememberSortChoice('themes', { field: themeSortField, dir: themeSortDir })
+    rememberSortChoice('favorites', { field: favSortField, dir: favSortDir })
+    rememberInstalledSort(installedSort)
+  }, [sortField, sortDir, themeSortField, themeSortDir, favSortField, favSortDir, installedSort])
   /** WebDAV provider-preset dropdown (primitives Menu). */
   const [presetOpen, setPresetOpen] = useState(false)
   /** Install-command disclosure inside the confirm dialog. */
@@ -3807,12 +4122,17 @@ export function MarketSection(props: MarketSectionProps) {
    * with the user left to guess whether the plugin landed.
    */
   const noteMarketGone = useCallback(() => {
+    if (!mountedRef.current) return
     discoveryScan.setUnavailable()
     refreshRequest.current = 0
+    repairStatusRequest.current += 1
+    setStartupRepair(undefined)
+    setCheckoutRecovery(undefined)
     setCheckingUpdates(false)
     setMarketGone(true)
     setBusyUrl(null)
     setUpdatingName(null)
+    pendingUpdate.current = null
     setRemovingName(null)
     setRecords(list => list.map(record =>
       record.state === 'running' || record.state === 'queued'
@@ -3832,13 +4152,54 @@ export function MarketSection(props: MarketSectionProps) {
    * poll that reads this stops on the null: the market is no longer mounted,
    * so there is no status to read and nothing left to poll for.
    */
-  const readMarketStatus = useCallback(async (res: Response): Promise<MarketStatus | null> => {
+  const readMarketStatus = useCallback(async (res: Response, repairRequest?: number): Promise<MarketStatus | null> => {
     if (res.status === 404) {
-      noteMarketGone()
+      if (repairRequest === undefined || repairRequest === repairStatusRequest.current) noteMarketGone()
       return null
     }
     return await res.json() as MarketStatus
   }, [noteMarketGone])
+
+  const applyRepairStatus = useCallback((status: Pick<MarketStatus, 'startupRepair' | 'checkoutRecovery'>, request: number) => {
+    if (!mounted.current || request !== repairStatusRequest.current) return
+    const report = status.startupRepair
+    setStartupRepair(previous =>
+      report && previous?.id === report.id && previous.revision > report.revision ? previous : report)
+    setCheckoutRecovery(status.checkoutRecovery)
+  }, [])
+
+  const refreshRepairStatus = useCallback(async (signal?: AbortSignal) => {
+    const request = ++repairStatusRequest.current
+    try {
+      const res = await fetch(api('/dsh-market/status'), { cache: 'no-store', signal: signal ?? null })
+      if (!signal?.aborted && (res.ok || res.status === 404)) {
+        const status = await readMarketStatus(res, request)
+        if (!signal?.aborted && status !== null) applyRepairStatus(status, request)
+      }
+    } catch { /* A temporary status failure will be retried while the check is pending. */ }
+  }, [readMarketStatus, applyRepairStatus])
+
+  const checkingRepair = startupRepair?.checking === true || checkoutRecovery?.checking === true
+  useEffect(() => {
+    if (!checkingRepair || marketGone) return
+    const controller = new AbortController()
+    let timer = setTimeout(() => { void poll() }, 2000)
+    async function poll() {
+      await refreshRepairStatus(controller.signal)
+      if (!controller.signal.aborted) timer = setTimeout(() => { void poll() }, 2000)
+    }
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [checkingRepair, marketGone, refreshRepairStatus])
+
+  const wasCheckingCheckout = useRef(false)
+  useEffect(() => {
+    const checking = checkoutRecovery?.checking === true
+    if (wasCheckingCheckout.current && !checking && !marketGone) refreshInstalled()
+    wasCheckingCheckout.current = checking
+  }, [checkoutRecovery, marketGone, refreshInstalled])
 
   const loadCatalog = useCallback(() => {
     setLoadError(null)
@@ -3877,12 +4238,14 @@ export function MarketSection(props: MarketSectionProps) {
     let stopped = false
     const attempt = async (): Promise<void> => {
       const boot = updateCheckBoot
+      const repairRequest = ++repairStatusRequest.current
       inFlight = new AbortController()
       const cutoff = setTimeout(() => inFlight?.abort(), RECONNECT_REQUEST_MS)
       try {
         const res = await fetch(api('/dsh-market/status'), { cache: 'no-store', signal: inFlight.signal })
         const status = res.ok ? await res.json() as Partial<MarketStatus> | null : null
         if (!stopped && status !== null && typeof status === 'object' && typeof status.boot === 'string') {
+          applyRepairStatus(status, repairRequest)
           discoveryScan.setBoot(status.boot)
           observeUpdateCheckBoot(status.boot, boot)
           setMarketGone(false)
@@ -3907,15 +4270,17 @@ export function MarketSection(props: MarketSectionProps) {
       clearTimeout(timer)
       inFlight?.abort()
     }
-  }, [marketGone, reconnectRound, loadCatalog, refreshInstalled])
+  }, [marketGone, reconnectRound, loadCatalog, refreshInstalled, applyRepairStatus])
 
   useEffect(() => {
     void loadCatalog()
     const boot = updateCheckBoot
+    const repairRequest = ++repairStatusRequest.current
     fetch(api('/dsh-market/status'), { cache: 'no-store' })
-      .then(readMarketStatus)
+      .then(res => readMarketStatus(res, repairRequest))
       .then(status => {
         if (status === null) return
+        applyRepairStatus(status, repairRequest)
         statusRef.current = {
           busy: status.busy === true,
           runningAgents: Array.isArray(status.runningAgents) ? status.runningAgents.map(String) : [],
@@ -3953,7 +4318,7 @@ export function MarketSection(props: MarketSectionProps) {
       .catch(() => {})
     refreshInstalled()
     void refreshUpdateNotifications()
-  }, [applyDrainStatus, refreshInstalled, loadCatalog, readMarketStatus, restoreDrainMarkers])
+  }, [applyDrainStatus, refreshInstalled, loadCatalog, readMarketStatus, restoreDrainMarkers, applyRepairStatus])
 
   // Pending-restart flags survive tab switches and page reloads, scoped to
   // one host process: a different boot id means the restart happened and the
@@ -4031,7 +4396,7 @@ export function MarketSection(props: MarketSectionProps) {
     if (updating !== null && typeof updating.name === 'string' && updating.name !== '') {
       setUpdatingName(updating.name)
       const id = `recovered-update:${updating.name}`
-      recoveredUpdateRecordId.current = id
+      pendingUpdate.current = { recordId: id, recovering: true }
       setRecords(list => list.some(record =>
         record.kind === 'update' && record.name === updating.name && record.state === 'running')
         ? list
@@ -4084,13 +4449,16 @@ export function MarketSection(props: MarketSectionProps) {
       return
     }
     const timer = setInterval(() => {
+      const polledUpdate = pendingUpdate.current
+      const repairRequest = polledUpdate === null ? undefined : ++repairStatusRequest.current
       fetch(api('/dsh-market/status'), { cache: 'no-store' })
-        .then(readMarketStatus)
+        .then(res => readMarketStatus(res, repairRequest))
         .then(status => {
           // 404: the host unloaded the market, and this poll is the only
           // witness left of the operation it was tracking — noteMarketGone
           // released the button and settled the row (#962).
           if (status === null) return
+          if (repairRequest !== undefined && typeof status.boot === 'string') applyRepairStatus(status, repairRequest)
           statusRef.current = {
             busy: status.busy === true,
             runningAgents: Array.isArray(status.runningAgents) ? status.runningAgents.map(String) : [],
@@ -4102,6 +4470,7 @@ export function MarketSection(props: MarketSectionProps) {
           setHostBusy(status.busy === true)
           setDebuggerLatch(typeof status.debugger === 'string' ? status.debugger : null)
           if (status.active) {
+            if (pendingUpdate.current === polledUpdate) updateIdleStrikes.current = 0
             setCancelling(status.cancelling === true)
             if (status.phase !== null && status.phase !== undefined) {
               // Structured pnpm progress: stage + current package + count.
@@ -4190,34 +4559,30 @@ export function MarketSection(props: MarketSectionProps) {
                 setInstallError(t('installFail') + ' — ' + t('exportLog'))
               }
             }
-            // An update whose response was lost — the page was closed mid-run
-            // and reopened via the dshm-updating marker — converges the same
-            // way. Once the host reports the operation fully settled (pnpm
-            // exited AND the mutation lock released), hand the running row
-            // back to the refreshed listing instead of showing "updating"
-            // forever. Two idle polls guard the brief window before the host
-            // has actually started the command.
-            if (updatingName !== null && status.busy !== true) {
-              if (++updateIdleStrikes.current >= 2) {
-                updateIdleStrikes.current = 0
-                sessionStorage.removeItem('dshm-updating')
-                const recoveredId = recoveredUpdateRecordId.current
-                if (recoveredId !== null) {
-                  setRecords(list => drop(list, recoveredId))
-                  recoveredUpdateRecordId.current = null
-                }
-                setUpdatingName(null)
-                refreshInstalled()
-              }
-            } else {
+            // An idle sample can precede a POST reaching the host. Only a
+            // lost reply or a remount makes this task eligible for recovery.
+            if (pendingUpdate.current !== polledUpdate) return
+            if (updatingName === null || status.busy === true || polledUpdate?.recovering === false) {
               updateIdleStrikes.current = 0
+              return
             }
+            // Two idle polls allow the host time to begin the command.
+            if (++updateIdleStrikes.current < 2) return
+            updateIdleStrikes.current = 0
+            if (polledUpdate !== null) {
+              sessionStorage.removeItem('dshm-updating')
+              pendingUpdate.current = null
+              setRecords(list => list.filter(record => record.id !== polledUpdate.recordId
+                || record.state !== 'running' || record.hostOperationId !== undefined))
+            }
+            setUpdatingName(null)
+            refreshInstalled()
           }
         })
         .catch(() => {})
     }, 2000)
     return () => clearInterval(timer)
-  }, [applyDrainStatus, busyUrl, updatingName, removingName, data, installed, repoIdentities, repoHints, refreshInstalled, lang, restoreDrainMarkers, t])
+  }, [applyDrainStatus, applyRepairStatus, busyUrl, updatingName, removingName, data, installed, repoIdentities, repoHints, refreshInstalled, lang, restoreDrainMarkers, t])
 
   const scrollToTop = () => {
     const el = listScroller(surface, rootRef.current, bodyRef.current, themesFullscreen)
@@ -4309,10 +4674,16 @@ export function MarketSection(props: MarketSectionProps) {
   // Fullscreen drops the flatten rules and scrolls inside `.body` instead.
   useLayoutEffect(() => {
     const root = rootRef.current
+    /** Drops #1237's stuck marks. Scroll state, so it leaves with the offsets. */
+    const clearStuck = (): void => {
+      markStuck(headRef.current, false)
+      markStuck(root?.querySelector(`.${css.cats}`) ?? null, false)
+    }
     if (surface !== 'plugins' || root === null || themesFullscreen) {
       root?.style.removeProperty('--dshm-host-sticky-top')
       root?.style.removeProperty('--dshm-plugins-head-height')
       root?.style.removeProperty('--dshm-empty-view-height')
+      clearStuck()
       return undefined
     }
     const host = listScroller(surface, root, null, false)
@@ -4320,6 +4691,7 @@ export function MarketSection(props: MarketSectionProps) {
       root.style.removeProperty('--dshm-host-sticky-top')
       root.style.removeProperty('--dshm-plugins-head-height')
       root.style.removeProperty('--dshm-empty-view-height')
+      clearStuck()
       return undefined
     }
     let frame = 0
@@ -4345,6 +4717,12 @@ export function MarketSection(props: MarketSectionProps) {
         const view = Math.max(0, Math.round(hostRect.bottom - top))
         root.style.setProperty('--dshm-empty-view-height', `${String(view)}px`)
       }
+      const cats = root.querySelector(`.${css.cats}`)
+      const catsEl = cats instanceof HTMLElement ? cats : null
+      const headPinned = head !== null && isPinned(host, head, hostTop)
+      const catsPinned = catsEl !== null && isPinned(host, catsEl, hostTop + headHeight)
+      markStuck(head, headPinned)
+      markStuck(catsEl, catsPinned)
       if (restoringStickRef.current) return
       const y = host.scrollTop
       // A clamp-to-0 from a shorter list can fire scroll before the restore
@@ -4352,17 +4730,16 @@ export function MarketSection(props: MarketSectionProps) {
       // not drop them on a one-frame !isPinned — only when the reader has
       // scrolled back above the remembered line.
       if (y > 0) pluginsYRef.current = y
-      if (head !== null && isPinned(host, head, hostTop)) {
+      if (headPinned) {
         headFloorRef.current = headFloorRef.current === null ? y : Math.min(headFloorRef.current, y)
       } else if (headFloorRef.current !== null && y > 0 && y + 4 < headFloorRef.current) {
         // y===0 is often a short-list clamp, not a real scroll to the top —
         // keep the floor so the restore layout effect can still use it.
         headFloorRef.current = null
       }
-      const cats = root.querySelector(`.${css.cats}`)
-      if (cats instanceof HTMLElement && isPinned(host, cats, hostTop + headHeight)) {
+      if (catsPinned) {
         catsFloorRef.current = catsFloorRef.current === null ? y : Math.min(catsFloorRef.current, y)
-      } else if (cats === null) {
+      } else if (catsEl === null) {
         catsFloorRef.current = null
       } else if (catsFloorRef.current !== null && y > 0 && y + 4 < catsFloorRef.current) {
         catsFloorRef.current = null
@@ -4380,6 +4757,7 @@ export function MarketSection(props: MarketSectionProps) {
       root.style.removeProperty('--dshm-host-sticky-top')
       root.style.removeProperty('--dshm-plugins-head-height')
       root.style.removeProperty('--dshm-empty-view-height')
+      clearStuck()
     }
     apply()
     host.addEventListener('scroll', schedule, { passive: true })
@@ -4583,11 +4961,28 @@ export function MarketSection(props: MarketSectionProps) {
     : favoriteThemes.slice(
       (favoriteThemePagination.currentPage - 1) * favoriteThemePagination.pageSize,
       favoriteThemePagination.currentPage * favoriteThemePagination.pageSize)
+  // Installed rows need the same discovery-compatibility scan as Discover /
+  // Favorites so an incompatible plugin can say why it cannot run — without
+  // waiting for the user to open the catalog first.
+  // Only keys DiscoveryScan can describe. A bare installed name is dropped by
+  // the scanner (no catalog entry) — demanding it left the chip on Loading forever.
+  const installedHostPackages = useMemo(
+    () => [...new Set(Object.entries(installed).flatMap(([name, spec]) => {
+      const entry = data === null
+        ? undefined
+        : catalogEntryForInstalled(data.plugins, name, String(spec), repoIdentities[name], repoHints[name])
+      if (entry === undefined) return []
+      const key = hostCompatibilityKey(entry)
+      return key === null ? [] : [key]
+    }))],
+    [installed, data, repoIdentities, repoHints],
+  )
   // Favorites reuse pluginCard (and its host-requirement badge). Discover
   // already loads compatibility for the current page; without the same
   // fetch here the badge stays on "Reading host requirement…" forever.
   const compatibilityKeys = (marketGone ? [] : tab === 'discover' ? pageHostPackages
     : tab === 'favorites' ? favoritePagePlugins.map(hostCompatibilityKey).filter(key => key !== null)
+    : tab === 'installed' ? installedHostPackages
     : []).join('\u0000')
   useEffect(() => {
     discoveryScan.setDemand(compatibilityDemandOwner.current, data, compatibilityKeys === '' ? [] : compatibilityKeys.split('\u0000'))
@@ -5181,6 +5576,8 @@ export function MarketSection(props: MarketSectionProps) {
     // "update all" left the panel empty while several plugins were mid-flight
     // (#295 by @sanyecao88). One record per attempt, like the install flow.
     const updateRecordId = nextRecordId()
+    const attempt = { recordId: updateRecordId, recovering: false }
+    pendingUpdate.current = attempt
     setRecords(list => enqueue(list, { id: updateRecordId, kind: 'update', name, state: 'running', updateOptions }))
     return fetch(api('/dsh-market/update'), {
       method: 'POST',
@@ -5197,13 +5594,20 @@ export function MarketSection(props: MarketSectionProps) {
         ...(!restore && statusRef.current.agentDrain && !preferReject ? { busyPolicy: 'drain' } : {}),
       }),
     })
-      .then(res => res.json().then(body => ({ status: res.status, body })))
+      .then(async res => {
+        const body = await res.json()
+        if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid update response')
+        return { status: res.status, body }
+      })
       .then(({ status, body }) => {
         // A response means the host settled the request (even a 4xx/5xx), so
         // the running row can hand back now. Only a lost response keeps the
         // marker + row for the poll to converge.
-        sessionStorage.removeItem('dshm-updating')
-        setUpdatingName(null)
+        if (pendingUpdate.current === attempt) {
+          pendingUpdate.current = null
+          sessionStorage.removeItem('dshm-updating')
+          setUpdatingName(null)
+        }
         if (status === 202 && typeof body.operationId === 'string') {
           const operation = body.operation as DrainOperationWire | undefined
           setRecords(list => patchRecord(withoutHostProjection(list, body.operationId, updateRecordId), updateRecordId, {
@@ -5381,12 +5785,15 @@ export function MarketSection(props: MarketSectionProps) {
         }
       })
       .catch(() => {
-        // A lost response does not mean the update stopped (the route holds
-        // its reply until pnpm finishes, #100): keep the marker AND the
-        // running row, and let the status poll converge the outcome instead
-        // of declaring a false failure — mirroring the install flow's catch.
+        // The host may still be writing. Keep the row until the status poll
+        // confirms idle, and leave this attempt alone if the page was closed.
+        if (pendingUpdate.current === attempt) pendingUpdate.current = { ...attempt, recovering: true }
       })
-  }, [refreshInstalled, installed, rememberDrainMarker, t, lang, updates])
+      .finally(() => {
+        // A linked source switch can start its own recovery as the update ends.
+        if (restore && mounted.current) void refreshRepairStatus()
+      })
+  }, [refreshInstalled, refreshRepairStatus, installed, rememberDrainMarker, t, lang, updates])
 
 
   const doSourceMigration = useCallback((name: string, confirmAgentsRunning = false, renameTo?: string) => {
@@ -5490,15 +5897,28 @@ export function MarketSection(props: MarketSectionProps) {
       closing the dialog abandons the render — the server side caches the
       payload, so reopening is cheap. */
   const openNotes = useCallback((name: string, current: string | null, latest: string | null, target: string | null, repoUrl: string | null) => {
+    notesRequest.current?.abort()
+    const request = new AbortController()
+    notesRequest.current = request
     setNotesFor({ name, current, latest, target, repoUrl })
     setUpdateNotes(null)
     setNotesState('loading')
     // The Update button may install an older, mature version than the repo's
     // latest; ask for notes relative to that one (#1193).
-    fetch(`${api('/dsh-market/changelog')}?name=${encodeURIComponent(name)}${target !== null ? `&target=${encodeURIComponent(target)}` : ''}`)
+    fetch(`${api('/dsh-market/changelog')}?name=${encodeURIComponent(name)}${target !== null ? `&target=${encodeURIComponent(target)}` : ''}`, { signal: request.signal })
       .then(res => res.json())
-      .then(body => { setUpdateNotes(body as ResolvedNotes); setNotesState('ready') })
-      .catch(() => setNotesState('fail'))
+      .then(body => {
+        if (request.signal.aborted) return
+        setUpdateNotes(body as ResolvedNotes)
+        setNotesState('ready')
+      })
+      .catch(() => { if (!request.signal.aborted) setNotesState('fail') })
+  }, [])
+
+  const closeNotes = useCallback(() => {
+    notesRequest.current?.abort()
+    notesRequest.current = null
+    setNotesFor(null)
   }, [])
 
   const doUseSkin = useCallback((name: string) => {    setInstallError(null)
@@ -6197,6 +6617,10 @@ export function MarketSection(props: MarketSectionProps) {
           return true
         }
         const text = (v: unknown) => typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v)
+        if (body.partial === true) {
+          setGroupPayload(body)
+          refreshInstalled()
+        }
         setInstallError(text(body.error) || t('toggleFail'))
         if (Array.isArray(body.restartMembers) && body.restartMembers.length > 0) {
           setToggleRestart(n => n + body.restartMembers.length)
@@ -6760,6 +7184,34 @@ export function MarketSection(props: MarketSectionProps) {
     />
   )
 
+  /** Bookmarks with no catalog entry have no card, so each gets its own row
+   * and its own remove button; a bulk clear sits beside them when there are several. */
+  const renderStaleFavorites = () => (
+    <div className={css.favoritesStaleBar} data-testid="favorites-stale">
+      <span>{t('favoritesStaleNote').replace('{0}', String(favoriteStale.length))}</span>
+      {favoriteStale.map(url => (
+        <div key={url} className={css.favoritesStaleRow}>
+          <span className={css.favoritesStaleName}>{url.replace(/^https?:\/\/(www\.)?github\.com\//, '')}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={clearingStale}
+            aria-label={`${t('favoriteRemove')} ${url}`}
+            onClick={() => toggleFavorite(url)}
+          >{t('favoriteRemove')}</Button>
+        </div>
+      ))}
+      {favoriteStale.length > 1 && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={clearingStale}
+          onClick={() => clearStaleFavorites()}
+        >{clearingStale ? t('favoritesClearingStale') : t('favoritesClearStale')}</Button>
+      )}
+    </div>
+  )
+
   const renderPluginMenu = (plugin: RegistryPlugin, key = plugin.url) => {
     const aliases = blockAliases(plugin, matchInstalledName(plugin, installed, repoIdentities, data?.plugins, repoHints))
     const hidden = aliases.some(name => blockedNameSet.has(name))
@@ -6769,6 +7221,7 @@ export function MarketSection(props: MarketSectionProps) {
         onClose={() => setPluginMenuUrl(null)}
         onSelect={(id) => {
           setPluginMenuUrl(null)
+          if (id === 'favorite') toggleFavorite(plugin.url)
           if (id === 'block') toggleBlock(blockToggleName(aliases))
         }}
         align="end"
@@ -6782,7 +7235,10 @@ export function MarketSection(props: MarketSectionProps) {
             onClick={() => setPluginMenuUrl(open => open === key ? null : key)}
           >···</button>
         )}
-        items={[{ id: 'block', label: hidden ? t('blockRemove') : t('blockAdd') }]}
+        items={[
+          { id: 'favorite', label: favoriteUrlSet.has(plugin.url) ? t('favoriteRemove') : t('favoriteAdd') },
+          { id: 'block', label: hidden ? t('blockRemove') : t('blockAdd') },
+        ]}
       />
     )
   }
@@ -7163,20 +7619,7 @@ export function MarketSection(props: MarketSectionProps) {
     const blocked = record !== null && (record.state === 'input' || record.state === 'failed')
     const compatibilityKey = hostCompatibilityKey(p)
     const compatibility = compatibilityKey === null ? undefined : hostCompatibility[compatibilityKey]
-    const hostRequirementLabel = compatibility?.requirement !== null && compatibility?.requirement !== undefined
-      ? t('hostRequirement').replace('{0}', compatibility.requirement)
-      : compatibilityKey === null
-        ? t('hostRequirementUnavailable')
-        : compatibility === undefined
-          ? t('hostRequirementLoading')
-          : compatibility.basis === 'undeclared'
-            ? t('hostRequirementUndeclared')
-            : t('hostRequirementUnavailable')
-    const hostRequirementTitle = compatibility?.declarations.map(declaration =>
-      declaration.kind === 'engine'
-        ? `engines.dsh: ${declaration.range}`
-        : `${declaration.package ?? 'peer'}: ${declaration.range}`,
-    ).join('\n') || hostRequirementLabel
+    const hostChip = hostRequirementChip(compatibility, compatibilityKey, t)
     return (
       <div key={p.url} className={blocked ? `${css.card} ${css.cardBlocked}` : css.card}>
         <div className={css.row1}>
@@ -7222,15 +7665,15 @@ export function MarketSection(props: MarketSectionProps) {
         )}
         <div className={css.foot}>
           <div className={css.footTags}>
-            <span
-              className={compatibility?.status === 'incompatible'
-                ? `${css.hostRequirement} ${css.hostRequirementBad}`
-                : css.hostRequirement}
-              data-status={compatibility?.status ?? 'unknown'}
-              title={(compatibility?.status === 'compatible' || compatibility?.status === 'incompatible'
-                ? t(compatibility.status === 'compatible' ? 'hostStatusCompatible' : 'hostStatusIncompatible') + '\n'
-                : '') + hostRequirementTitle}
-            >{hostRequirementLabel}</span>
+            <CardTip label={hostChip.title} maxWidth={320}>
+              <span
+                className={hostChip.bad
+                  ? `${css.hostRequirement} ${css.hostRequirementBad}`
+                  : css.hostRequirement}
+                data-status={hostChip.status}
+                tabIndex={0}
+              >{hostChip.label}</span>
+            </CardTip>
             {pluginCategories(p).map(category => (
               <span key={category} className={css.tag}>
                 {(data!.categories[category] && (data!.categories[category]![lang] || data!.categories[category]!.en)) || category}
@@ -7616,6 +8059,17 @@ export function MarketSection(props: MarketSectionProps) {
     })
   }, [doGroupAction, groups, installedThemeNames])
 
+  const marketUpdateStatus = updates[selfName]
+  const eligibleMarketVersion = marketUpdateStatus?.updateAvailable === true
+    ? marketUpdateStatus.eligibleVersion ?? marketUpdateStatus.latest ?? null
+    : null
+  const heldMarketVersion = marketUpdateStatus?.heldUpdate
+  const showMarketWait = typeof heldMarketVersion?.latest === 'string'
+    && heldMarketVersion.latest !== ''
+    && heldMarketVersion.latest !== eligibleMarketVersion
+    && !updatedNames.includes(selfName)
+    && !quietUpdateSet.has(selfName)
+
   // Update-the-market, update-all, and "don't remind". On the Plugins tab the
   // host already has a page title, so these sit on the market's own tab row.
   // Settings and the sidebar keep them in the heading.
@@ -7671,7 +8125,11 @@ export function MarketSection(props: MarketSectionProps) {
       onClick={doExportLog}
     >{exportState === 'busy' ? t('exportingLog') : t('exportLog')}</Button>
   )
-  const updateCheckFailed = updateCheck.failed === null || updateCheck.failed.size > 0
+  // The header banner means "the check did not complete". One row that can never
+  // answer (a private repo probed anonymously) keeps its own per-row hint; it must
+  // not hold the whole page in a retry state forever (#1227).
+  const updateCheckFailed = updateCheck.failed === null
+    || (updateCheck.failed.size > 0 && updateCheck.failed.size >= Object.keys(updateCheck.updates).length)
 
   return (
     <div
@@ -7711,7 +8169,16 @@ export function MarketSection(props: MarketSectionProps) {
               market through a client that embeds it, with no other way to
               find the repo it came from. */}
           <a className={css.repoLink} href="https://github.com/dsh-market/dsh-market" target="_blank" rel="noreferrer" title="dsh-market · GitHub">dsh-market</a>
-          {version !== null && <span className={css.version} title={t('versionHint')}>v{version}</span>}
+          {version !== null && (
+            <span className={css.marketVersionGroup}>
+              <span className={css.version} title={t('versionHint')}>v{version}</span>
+              {showMarketWait && (
+                <Tooltip label={() => marketWaitTip(heldMarketVersion, eligibleMarketVersion, t)} side="bottom" delayMs={HOVER_TIP_DELAY_MS} portal maxWidth={320}>
+                  <span className={css.marketVersionWait} tabIndex={0}>{t('marketVersionWaiting')}</span>
+                </Tooltip>
+              )}
+            </span>
+          )}
           {marketCheckButton}
           <a className={css.submitLink} href="https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/blob/main/contributing.md" target="_blank" rel="noreferrer">{t('submitPlugin')}</a>
           {exportLogButton}
@@ -7775,6 +8242,8 @@ export function MarketSection(props: MarketSectionProps) {
             describe={describePlugin}
             records={records}
             currentInstalled={operationInstalled}
+            startupRepairEntries={startupRepair?.entries}
+            checkoutRecoveryEntries={checkoutRecovery?.entries}
             open={operationsOpen}
             onOpenChange={setOperationsOpen}
             replacing={replacing}
@@ -7783,7 +8252,6 @@ export function MarketSection(props: MarketSectionProps) {
               for (const record of recordsRef.current) {
                 if (record.hostOperationId !== undefined
                   && (record.state === 'done' || record.state === 'warned' || record.state === 'failed')) {
-                  dismissedHostRef.current.add(record.hostOperationId)
                   rememberDismissedHostId(record.hostOperationId)
                 }
               }
@@ -7792,7 +8260,6 @@ export function MarketSection(props: MarketSectionProps) {
             onCancel={record => doCancel(record)}
             onDismiss={record => {
               if (record.hostOperationId !== undefined) {
-                dismissedHostRef.current.add(record.hostOperationId)
                 rememberDismissedHostId(record.hostOperationId)
               }
               setRecords(list => drop(list, record.id))
@@ -8446,27 +8913,14 @@ export function MarketSection(props: MarketSectionProps) {
                           ? (
                               <div className={css.favoritesStaleOnly}>
                                 <div className={css.empty}>{t('favoritesStaleEmpty')}</div>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={clearingStale}
-                                  onClick={() => clearStaleFavorites()}
-                                >{clearingStale ? t('favoritesClearingStale') : t('favoritesClearStale')}</Button>
+                                {renderStaleFavorites()}
                               </div>
                             )
                           : <div className={css.empty}>{t('empty')}</div>
                         : (
                             <>
                               {favoriteStale.length > 0 && (
-                                <div className={css.favoritesStaleBar}>
-                                  <span>{t('favoritesStaleNote').replace('{0}', String(favoriteStale.length))}</span>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={clearingStale}
-                                    onClick={() => clearStaleFavorites()}
-                                  >{clearingStale ? t('favoritesClearingStale') : t('favoritesClearStale')}</Button>
-                                </div>
+                                renderStaleFavorites()
                               )}
                               <div className={css.themeResultBar}>
                                 <span>{t('favoritesResultCount').replace('{0}', String(favoriteListed.length))}</span>
@@ -8905,6 +9359,9 @@ export function MarketSection(props: MarketSectionProps) {
                         ? <div className={css.empty}>{t('installedEmpty')}</div>
                         : (
                           <Masonry
+                            maxColumns={2}
+                            minColumns={1}
+                            className={css.masonryInstalled}
                             items={orderedInstalledEntries
                             .filter(([name, spec]) => {
                               const needle = qInstalled.trim().toLowerCase()
@@ -8951,6 +9408,7 @@ export function MarketSection(props: MarketSectionProps) {
                             // link:, a tag — is the only place the row says where
                             // the plugin came from, so it stays.
                             const specRedundant = version !== '' && /^[\^~]?\d/.test(specText)
+                            const releaseSource = entry !== undefined && catalogReleaseSourceOf(specText, entry) !== null
                             const localPath = localPathOf(specText)
                             const ghSpec = /^github:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:#|$)/.exec(specText)
                             const repoUrl = entry !== undefined ? entry.url : ghSpec !== null ? 'https://github.com/' + ghSpec[1] : null
@@ -8960,6 +9418,38 @@ export function MarketSection(props: MarketSectionProps) {
                             // states. inert/broken rows keep their diagnosis
                             // without a misleading toggle (#60).
                             const toggleable = act?.library !== true && (off || (act !== undefined && (act.state === 'live' || act.state === 'restart')))
+                            const updatable = isPluginUpdatable(name, String(spec), status, updatedNames)
+                            const metaBits = [
+                              version,
+                              localDev ? t('linkedDev') : '',
+                              // Third segment of the same line (#1142), and only
+                              // when the market knows it. Every package installed
+                              // before this existed, or through the CLI, has no
+                              // date: a dash on all of those rows is a placeholder
+                              // that says nothing, so the row stays quiet and the
+                              // hover text explains why there is no date. The
+                              // label says what the date is: a bare date beside a
+                              // version reads as a release date.
+                              installedOn === null ? '' : `${t('installedAtLabel')} ${installedOn}`,
+                            ].filter(Boolean)
+                            // Same DSH chip as Discover (label / tip / bad ink).
+                            // - No catalog entry: stay quiet (scan cannot settle → never Loading).
+                            // - Activation incompat: status band only — no second red chip.
+                            // - Local-dev / missing: quiet.
+                            const compatibilityKey = entry !== undefined ? hostCompatibilityKey(entry) : null
+                            const compatibility = compatibilityKey === null
+                              ? undefined
+                              : hostCompatibility[compatibilityKey]
+                            const hostChip = hostRequirementChip(compatibility, compatibilityKey, t)
+                            const showIncompat = !localDev && act?.state === 'incompatible'
+                            const showHostRequirement = !missing && !localDev && !showIncompat && entry !== undefined
+                              // Only a known requirement earns a chip. "undeclared" / "unknown" /
+                              // "loading" on every card is noise the user cannot act on.
+                              && compatibility?.requirement != null
+                            const note = notes[name]
+                            const authored = authoredDescription(name, entry)
+                            const theirs = showTheirs.includes(name)
+                            const shown = note !== undefined && !theirs ? note : authored
                             return (
                               <div key={name} className={missing ? `${css.irow} ${css.irowMissing}` : css.irow}>
                                 <div style={{ minWidth: 0 }}>
@@ -8988,21 +9478,30 @@ export function MarketSection(props: MarketSectionProps) {
                                     <span className={css.irowMenu}>{renderInstalledBlockMenu(name)}</span>
                                   )}
                                   </div>
-                                  {(version !== '' || localDev || installedOn !== null) && (
-                                    <div className={css.irowMeta} title={installedWhenTitle}>
-                                      {[
-                                        version,
-                                        localDev ? t('linkedDev') : '',
-                                        // Third segment of the same line (#1142), and only
-                                        // when the market knows it. Every package installed
-                                        // before this existed, or through the CLI, has no
-                                        // date: a dash on all of those rows is a placeholder
-                                        // that says nothing, so the row stays quiet and the
-                                        // hover text explains why there is no date. The
-                                        // label says what the date is: a bare date beside a
-                                        // version reads as a release date.
-                                        installedOn === null ? '' : `${t('installedAtLabel')} ${installedOn}`,
-                                      ].filter(Boolean).join(' · ')}
+                                  {(metaBits.length > 0 || updatable) && (
+                                    <div className={css.irowMeta}>
+                                      {metaBits.length > 0 && (
+                                        <span className={css.irowMetaText} title={installedWhenTitle}>
+                                          {metaBits.join(' · ')}
+                                        </span>
+                                      )}
+                                      {/* Notes sit beside the installed version — the
+                                          update button already says a newer cut exists,
+                                          so a second "有新版本" band is just empty space. */}
+                                      {updatable && (
+                                        <button
+                                          type="button"
+                                          className={css.notesLink}
+                                          onClick={() => openNotes(
+                                            name,
+                                            status?.current ?? null,
+                                            status?.latest ?? null,
+                                            // Prefer the mature install target (#1193); else latest.
+                                            status?.eligibleVersion ?? status?.latest ?? null,
+                                            repoUrl,
+                                          )}
+                                        >{`${t('notesLink')} ›`}</button>
+                                      )}
                                     </div>
                                   )}
                                   {specRedundant
@@ -9019,6 +9518,13 @@ export function MarketSection(props: MarketSectionProps) {
                                             )}
                                           </div>
                                         )
+                                      : releaseSource
+                                        ? (
+                                            <div className={css.irowPath}>
+                                              <span className={css.irowPathIcon}><IconLinkOutline14 size={14} /></span>
+                                              <a className={`${css.spec} ${css.src}`} href={specText} title={specText} target="_blank" rel="noreferrer">GitHub Release</a>
+                                            </div>
+                                          )
                                       : repoUrl !== null
                                         ? (
                                             <div className={css.irowPath}>
@@ -9035,38 +9541,34 @@ export function MarketSection(props: MarketSectionProps) {
                                       which is what someone with forty plugins
                                       is asking. The original stays one click
                                       away rather than being lost. */}
-                                  {notingName === name
-                                    ? (
-                                        <div className={css.noteEdit}>
-                                          <Input
-                                            className={css.noteInput}
-                                            value={noteDraft}
-                                            maxLength={NOTE_MAX}
-                                            autoFocus
-                                            placeholder={t('notePlaceholder')}
-                                            onChange={e => setNoteDraft(e.target.value)}
-                                            onKeyDown={(e) => {
-                                              // Enter while an IME is composing commits the candidate, not the note.
-                                              if (e.nativeEvent.isComposing || e.keyCode === 229) return
-                                              if (e.key === 'Enter') saveNote(name, noteDraft)
-                                              if (e.key === 'Escape') setNotingName(null)
-                                            }}
-                                          />
-                                          <div className={css.noteEditBar}>
-                                            <span className={css.noteCount} aria-hidden="true">{`${noteDraft.length}/${NOTE_MAX}`}</span>
-                                            <Button variant="ghost" size="sm" onClick={() => setNotingName(null)}>{t('cancel')}</Button>
-                                            <Button variant="primary" size="sm" onClick={() => saveNote(name, noteDraft)}>{t('noteSave')}</Button>
+                                  <div className={css.irowDescBand}>
+                                    {notingName === name
+                                      ? (
+                                          <div className={css.noteEdit}>
+                                            <Input
+                                              className={css.noteInput}
+                                              value={noteDraft}
+                                              maxLength={NOTE_MAX}
+                                              autoFocus
+                                              placeholder={t('notePlaceholder')}
+                                              onChange={e => setNoteDraft(e.target.value)}
+                                              onKeyDown={(e) => {
+                                                // Enter while an IME is composing commits the candidate, not the note.
+                                                if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                                                if (e.key === 'Enter') saveNote(name, noteDraft)
+                                                if (e.key === 'Escape') setNotingName(null)
+                                              }}
+                                            />
+                                            <div className={css.noteEditBar}>
+                                              <span className={css.noteCount} aria-hidden="true">{`${noteDraft.length}/${NOTE_MAX}`}</span>
+                                              <Button variant="ghost" size="sm" onClick={() => setNotingName(null)}>{t('cancel')}</Button>
+                                              <Button variant="primary" size="sm" onClick={() => saveNote(name, noteDraft)}>{t('noteSave')}</Button>
+                                            </div>
                                           </div>
-                                        </div>
-                                      )
-                                    : (() => {
-                                        const note = notes[name]
-                                        const authored = authoredDescription(name, entry)
-                                        const theirs = showTheirs.includes(name)
-                                        const shown = note !== undefined && !theirs ? note : authored
-                                        return (
-                                          <div className={`${css.desc} ${css.descTight} ${css.noteRow}`}>
-                                            {shown !== '' && (
+                                        )
+                                      : shown !== ''
+                                        ? (
+                                            <div className={`${css.desc} ${css.descTight} ${css.irowBody}`}>
                                               <CardDesc
                                                 key={shown}
                                                 text={shown}
@@ -9075,7 +9577,27 @@ export function MarketSection(props: MarketSectionProps) {
                                                 className={css.irowDesc}
                                                 textClassName={note !== undefined && !theirs ? css.noteMine : undefined}
                                               />
-                                            )}
+                                            </div>
+                                          )
+                                        : null}
+                                    {/* Foot stays outside the note editor so the DSH chip
+                                        does not vanish while editing. Note actions hide
+                                        during edit (the editor is the action). */}
+                                    {(showHostRequirement || notingName !== name) && (
+                                      <div className={(shown === '' || notingName === name) ? `${css.irowFootRow} ${css.irowNoteActionsSpaced}` : css.irowFootRow}>
+                                        {showHostRequirement && (
+                                          <CardTip label={hostChip.title} maxWidth={320}>
+                                            <span
+                                              className={hostChip.bad
+                                                ? `${css.hostRequirement} ${css.hostRequirementBad}`
+                                                : css.hostRequirement}
+                                              data-status={hostChip.status}
+                                              tabIndex={0}
+                                            >{hostChip.label}</span>
+                                          </CardTip>
+                                        )}
+                                        {notingName !== name && (
+                                          <div className={css.irowNoteActions}>
                                             {note !== undefined && authored !== '' && (
                                               <button
                                                 type="button"
@@ -9094,51 +9616,39 @@ export function MarketSection(props: MarketSectionProps) {
                                               {note === undefined ? t('noteAdd') : t('noteEdit')}
                                             </button>
                                           </div>
-                                        )
-                                      })()}
-                                  {/* Update and reminder lines (#294, #728). An up-to-date row
-                                      with reminders on renders neither. */}
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {/* Incompat / muted-reminder only (#294, #728). Held waits
+                                      sit with the update control. Compatible rows show the
+                                      Discover-parity DSH chip; incompat rows use this band only. */}
                                   {(() => {
-                                    const updatable = isPluginUpdatable(name, String(spec), status, updatedNames)
                                     const exempt = updateExemptSet.has(name)
-                                    if (!updatable && !exempt) return null
+                                    // Activation is the installed fact. Catalog discovery only
+                                    // fills requirement numbers — never lights the band alone
+                                    // (catalog latest can be incompatible while this install runs).
                                     const ignored = !exempt && bootId !== null && ignoredUpdateSet.has(name)
-                                    const sep = <span className={css.irowStatusSep} aria-hidden="true">·</span>
+                                    if (!exempt && !ignored && !showIncompat) return null
                                     return (
-                                      <>
-                                        {/* The fact and the reminder are separate lines: silencing one
-                                            must never read as hiding the other (#728). */}
-                                        {updatable && (
-                                          <div className={css.irowStatus}>
-                                            {/* A generation's newer release is already stated in the action band. */}
-                                            {!generation && (
-                                              <span className={css.irowStatusPart}>
-                                                <span className={css.irowStatusFact}>
-                                                  {status?.eligibleVersion != null
-                                                    ? t('hostUpdateReady').replace('{0}', displayLatest(status.eligibleVersion))
-                                                    : status?.latest != null ? t('hostUpdateReady').replace('{0}', displayLatest(status.latest)) : t('updateAvailableShort')}
-                                                </span>
-                                                {sep}
-                                              </span>
-                                            )}
-                                            <button
-                                              type="button"
-                                              className={css.notesLink}
-                                              onClick={() => openNotes(name, status?.current ?? null, status?.latest ?? null, status?.eligibleVersion ?? null, repoUrl)}
-                                            >{`${t('notesLink')} ›`}</button>
+                                      <div className={css.irowStatusBand}>
+                                        {showIncompat && (
+                                          <div className={css.irowIncompat}>
+                                            <div className={css.irowIncompatTitle}>{t('installedIncompatTitle')}</div>
+                                            <div className={css.irowIncompatBody}>
+                                              {t('installedIncompatWhy')
+                                                .replace('{0}', compatibility?.requirement ?? t('hostIncompatibleUnknown'))
+                                                .replace('{1}', (typeof hostVersion === 'string' ? hostVersion : null) ?? t('hostIncompatibleUnknown'))}
+                                            </div>
+                                            <div className={css.irowIncompatBody}>
+                                              {status?.updateAvailable === true
+                                                ? t('installedIncompatNextUpdate')
+                                                : compatibility?.status === 'incompatible'
+                                                  ? t('installedIncompatNextHost')
+                                                  : t('installedIncompatNextUnknown')}
+                                            </div>
                                           </div>
                                         )}
-                                        {updatable && status?.eligibleVersion !== undefined && status.restoreRequired !== true &&
-                                          status.heldUpdate !== undefined && status.heldUpdate.latest !== status.eligibleVersion && (() => {
-                                            const left = Date.parse(status.heldUpdate.until) - Date.now()
-                                            const known = status.heldUpdate.estimated !== true && Number.isFinite(left) && left > 0
-                                            return <div className={css.irowStatus}><span className={css.metaInline}>{
-                                              t(known ? 'updateHeldTarget' : 'updateHeldTargetUnknown')
-                                                .replace('{0}', displayLatest(status.heldUpdate.latest))
-                                                .replace('{1}', String(Math.max(1, Math.ceil(left / 3_600_000))))
-                                                .replace('{2}', displayLatest(status.eligibleVersion))
-                                            }</span></div>
-                                          })()}
                                         {(exempt || ignored) && (
                                           <div className={css.irowStatus}>
                                             <span className={css.irowStatusIcon}><IconBellOff size={16} /></span>
@@ -9167,17 +9677,18 @@ export function MarketSection(props: MarketSectionProps) {
                                             </span>
                                           </div>
                                         )}
-                                      </>
+                                      </div>
                                     )
                                   })()}
                                   {!off && act !== undefined && meta !== null && (
                                         <div className={css.act}>
                                           {/* Only a state the switch does NOT already show earns a
                                               line here: "installed but not active" is news, "live"
-                                              is what the switch is for. */}
+                                              is what the switch is for. Incompatible already owns
+                                              the quiet status band — do not repeat the same label. */}
                                           {act.library === true
                                             ? <span className={css.metaTag}>{meta.label}</span>
-                                            : meta.dot !== 'done' && (
+                                            : meta.dot !== 'done' && (localDev || act.state !== 'incompatible') && (
                                                 <span className={meta.dot === 'error' ? css.actBroken : css.actWarn}>
                                                   <StateDot state={meta.dot} size={7} />
                                                   {meta.label}
@@ -9267,8 +9778,10 @@ export function MarketSection(props: MarketSectionProps) {
                                     </>
                                   )
                                 })()}
-                                {/* The status tags stay one unit, so a wrap moves them together (#242). */}
+                                {/* Horizontal ops stay in one trailing unit so a
+                                    wrap moves them together (#242, installed layout). */}
                                 <span className={css.irowTrailing}>
+                                <span className={css.irowTrailingRow}>
                                 {!missing && status?.sourceMigration !== undefined && (
                                   <Button
                                     variant="outline"
@@ -9282,49 +9795,60 @@ export function MarketSection(props: MarketSectionProps) {
                                   : updatedNames.includes(name)
                                     ? <span className={`${css.metaTag} ${css.metaTagOk}`}>{act?.library === true ? t('updatedLibrary') : act?.state === 'live' ? t('updatedLive') : t('updated')}</span>
                                     : updatingName === name
-                                      ? <Button variant="outline" size="sm" className={css.warnBtn} disabled>{t('updating')}</Button>
+                                      ? <Button variant="outline" size="sm" className={css.irowUpdateBtn} disabled>{t('updating')}</Button>
                                       : status !== undefined && generation && status.latest != null
                                         ? <span className={css.metaTag} title={t('hostUpdateHint')}>{t('hostUpdateReady').replace('{0}', status.latest)}</span>
                                       : status && status.updateAvailable
-                                        ? (
-                                            <>
-                                              <Button
-                                                variant="outline"
-                                                size="sm"
-                                                className={css.warnBtn}
-                                                disabled={updatingName !== null}
-                                                onClick={() => {
-                                                  if (status.restoreRequired === true) askRestore(name)
-                                                  else doUpdate(name)
-                                                }}
-                                              >{status.restoreRequired === true ? t('restoreOnline')
-                                                : status.eligibleVersion !== undefined ? `${t('update')} ${displayLatest(status.eligibleVersion)}` : t('update')}</Button>
-                                              {status.heldUpdate !== undefined && (
-                                                <span className={css.metaTag}>
-                                                  {t('updateHeldTag').replace('{0}', displayLatest(status.heldUpdate.latest))}
-                                                </span>
-                                              )}
-                                            </>
-                                          )
-                                        : status?.heldUpdate !== undefined
-                                          // A newer release exists but pnpm will refuse
-                                          // it until the profile's fresh-release wait
-                                          // passes (#945). The official Desktop has no
-                                          // bypass, so the honest state is "waiting",
-                                          // not a button that fails by construction.
-                                          ? (() => {
-                                              const left = Date.parse(status.heldUpdate.until) - Date.now()
-                                              // An estimated hold is the registry failing to say when
-                                              // the version shipped (#961), not a known window: say
-                                              // minutes and say why, rather than claiming a wait the
-                                              // market cannot know.
-                                              const estimated = status.heldUpdate.estimated === true
-                                              const amount = String(Math.max(1, Math.ceil(left / (estimated ? 60_000 : 3_600_000))))
-                                              const hint = t(estimated ? 'updateHeldEstimatedHint' : 'updateHeldHint').replace('{1}', amount)
+                                        ? (() => {
+                                              // Hint then button: clock+short wait stays visible,
+                                              // update action stays the rightmost control.
+                                              const held = status.heldUpdate !== undefined
+                                                ? heldUpdateBeside(status.heldUpdate, t)
+                                                : null
                                               return (
-                                                <span className={css.metaTag} title={hint}>
-                                                  {t('updateHeldTag').replace('{0}', displayLatest(status.heldUpdate.latest))}
-                                                </span>
+                                                <>
+                                                  {held !== null && (
+                                                    <Tooltip label={held.title} side="top" delayMs={HOVER_TIP_DELAY_MS} portal maxWidth={280}>
+                                                      <span className={css.irowTrailingHint}>
+                                                        <IconClock size={12} />
+                                                        {held.label}
+                                                      </span>
+                                                    </Tooltip>
+                                                  )}
+                                                  <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className={css.irowUpdateBtn}
+                                                    disabled={updatingName !== null}
+                                                    onClick={() => {
+                                                      if (status.restoreRequired === true) askRestore(name)
+                                                      else doUpdate(name)
+                                                    }}
+                                                  >{status.restoreRequired === true ? t('restoreOnline')
+                                                    : (() => {
+                                                        // Status fact is versionless; the button is the
+                                                        // one place that still names the target. Prefer
+                                                        // the mature eligible cut, else latest (#layout).
+                                                        const target = status.eligibleVersion ?? status.latest
+                                                        return target != null && target !== ''
+                                                          ? `${t('update')} ${displayLatest(target)}`
+                                                          : t('update')
+                                                      })()}</Button>
+                                                </>
+                                              )
+                                            })()
+                                        : status?.heldUpdate !== undefined
+                                          // Held-only: no installable cut yet (#945). Same quiet
+                                          // clock hint as beside the update button.
+                                          ? (() => {
+                                              const held = heldUpdateBeside(status.heldUpdate, t)
+                                              return (
+                                                <Tooltip label={held.title} side="top" delayMs={HOVER_TIP_DELAY_MS} portal maxWidth={280}>
+                                                  <span className={css.irowTrailingHint}>
+                                                    <IconClock size={12} />
+                                                    {held.label}
+                                                  </span>
+                                                </Tooltip>
                                               )
                                             })()
                                         : localDev
@@ -9355,6 +9879,7 @@ export function MarketSection(props: MarketSectionProps) {
                                                 ? <span className={css.metaTag}>{t(!queueSnapshotReady.updates && updateCheck.failed !== null ? 'marketChecking' : 'checkUnconfirmed')}</span>
                                                 : <span className={css.metaTag} title={t('upToDate')}>{t('upToDate')}</span>}
                                 {removingName === name && <span className={css.metaTag}>{t('uninstalling')}</span>}
+                                </span>
                                 </span>
                                 </div>
                               </div>
@@ -9876,8 +10401,9 @@ export function MarketSection(props: MarketSectionProps) {
       {notesFor !== null && (
         <Modal
           open
-          onClose={() => setNotesFor(null)}
-          className={notesState === 'ready' && updateNotes?.kind === 'release' ? css.notesModalWide : undefined}
+          onClose={closeNotes}
+          className={notesState === 'ready' && (updateNotes?.kind === 'release' || (updateNotes?.history?.items.length ?? 0) > 0)
+            ? css.notesModalWide : undefined}
           /* The host's Modal renders its title node verbatim; the hand-written
              primitives.d.ts narrows the prop to string, so this cast documents
              intent rather than defeating a runtime check. */
@@ -9885,7 +10411,7 @@ export function MarketSection(props: MarketSectionProps) {
             ? <a className={css.nameLink} href={notesFor.repoUrl + '#readme'} target="_blank" rel="noreferrer">{notesFor.name}</a>
             : notesFor.name) as unknown as string}
           footer={(
-            <Button variant="ghost" onClick={() => setNotesFor(null)}>{t('gotIt')}</Button>
+            <Button variant="ghost" onClick={closeNotes}>{t('gotIt')}</Button>
           )}
         >
           {/* The version line reads as versions when both ends are semver and
@@ -9906,92 +10432,8 @@ export function MarketSection(props: MarketSectionProps) {
           {notesState === 'loading' && <div className={css.spec}>{t('loading')}</div>}
           {notesState === 'fail' && <div className={css.spec}>{t('notesLoadFail')}</div>}
           {notesState === 'ready' && updateNotes !== null && (
-            updateNotes.kind === 'release' ? (
-              <div className={css.notesBody}>
-                <div className={css.notesMeta}>
-                  <strong>{t('notesRelease')}</strong>
-                  {updateNotes.release.tag !== null && <span>{' ' + updateNotes.release.tag}</span>}
-                  {updateNotes.release.publishedAt !== null && <span>{' · ' + updateNotes.release.publishedAt.slice(0, 10)}</span>}
-                </div>
-                {updateNotes.beyondTarget !== undefined && (
-                  <div className={css.notesMeta}>
-                    {t('notesBeyondTarget').replace('{0}', updateNotes.release.tag ?? '').replace('{1}', updateNotes.beyondTarget)}
-                  </div>
-                )}
-                {/* Author-written markdown through the tiny converter: HTML is
-                    stripped first; headings, quotes, fences, bullets, bold,
-                    inline code, https links and allowlisted images only. */}
-                <div className={css.notesRendered}>{renderMarkdown(updateNotes.release.body || t('notesNone'))}</div>
-                {updateNotes.commits !== undefined && updateNotes.commits.items.length > 0 && (
-                  <>
-                    <div className={css.notesMeta}><strong>{t('notesCommits')}</strong></div>
-                    {!updateNotes.commits.found && <div className={css.notesMeta}>{t('notesCommitsRecent')}</div>}
-                    <ul className={css.notesList}>
-                      {updateNotes.commits.items.map(c => (
-                        <li key={c.sha} className={css.notesRow}>
-                          <span className={css.notesDate}>{c.date !== null ? c.date.slice(0, 10) : ''}</span>
-                          <span className={css.notesMsg}>{mdInline(c.message)}</span>
-                          {notesFor.repoUrl !== null && (
-                            <a className={css.notesSha}
-                              href={notesFor.repoUrl + '/commit/' + c.sha}
-                              target="_blank" rel="noreferrer"
-                              title={c.message}>{c.sha.slice(0, 7)}</a>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-            )
-            : updateNotes.kind === 'commits' ? (
-              <div className={css.notesBody}>
-                <div className={css.notesMeta}><strong>{t('notesCommits')}</strong></div>
-                {!updateNotes.commits.found && <div className={css.notesMeta}>{t('notesCommitsRecent')}</div>}
-                <ul className={css.notesList}>
-                  {updateNotes.commits.items.map(c => (
-                    <li key={c.sha} className={css.notesRow}>
-                      <span className={css.notesDate}>{c.date !== null ? c.date.slice(0, 10) : ''}</span>
-                      <span className={css.notesMsg}>{mdInline(c.message)}</span>
-                      {notesFor.repoUrl !== null && (
-                        /* The commit itself on GitHub — the escape hatch when
-                           two lines of clamp hide exactly the detail wanted. */
-                        <a className={css.notesSha}
-                          href={notesFor.repoUrl + '/commit/' + c.sha}
-                          target="_blank" rel="noreferrer"
-                          title={c.message}>{c.sha.slice(0, 7)}</a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-            : updateNotes.kind === 'npm' ? (
-              <div className={css.notesBody}>
-                <div className={css.notesMeta}><strong>{t('notesNpm')}</strong></div>
-                <ul className={css.notesList}>
-                  {updateNotes.npmTimes.map(v => (
-                    <li key={v.version} className={css.notesRow}>
-                      <span className={css.notesDate}>{v.date.slice(0, 10)}</span>
-                      <a className={css.notesVer}
-                        href={`https://www.npmjs.com/package/${encodeURIComponent(notesFor.name)}/v/${encodeURIComponent(v.version)}`}
-                        target="_blank" rel="noreferrer">{v.version}</a>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )
-            : updateNotes.kind === 'source' ? (
-              <div className={css.spec}>
-                {t(updateNotes.reason === 'unavailable'
-                  ? 'notesLoadFail'
-                  : updateNotes.reason === 'unreadable' ? 'notesSourceUnreadable' : 'notesSource')}
-                {typeof updateNotes.sourceUrl === 'string' && /^https?:\/\//i.test(updateNotes.sourceUrl)
-                  ? <>{lang === 'zh' ? '' : ' '}<a className={css.notesSourceLink} href={updateNotes.sourceUrl} target="_blank" rel="noreferrer">{t('notesSourceLink')}</a></>
-                  : updateNotes.reason !== 'unavailable' && <>{lang === 'zh' ? '' : ' '}{t('notesSourceNoLink')}</>}
-              </div>
-            )
-            : <div className={css.spec}>{t('notesNone')}</div>
+            <UpdateNotesContent notes={updateNotes} name={notesFor.name} target={notesFor.target ?? notesFor.latest}
+              repoUrl={notesFor.repoUrl} t={t} lang={lang} />
           )}
         </Modal>
       )}

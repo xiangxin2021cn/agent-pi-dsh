@@ -378,6 +378,26 @@ function buildManagedPatch(deps) {
   const searchProvider = anysearchManifest && (!anysearchIssue || anysearchIssue.exempted)
     ? 'anysearch'
     : 'deepseek-official'
+  // The boot preflight sees profile-local packages before the installation.
+  const sessionQueryManifest = join(moduleDest('@deepseek-ai/dsh-session-query-sqlite'), 'package.json')
+  let shadowedSessionQuery = false
+  if (existsSync(sessionQueryManifest)) {
+    try {
+      shadowedSessionQuery = Boolean(evaluatePluginCompatibility(JSON.parse(readFileSync(sessionQueryManifest, 'utf8'))))
+    } catch {
+      // Native preflight rejects unreadable or invalid requirements as well.
+      shadowedSessionQuery = true
+    }
+  }
+  const sessionQueryConfig = { path: join(home, 'session-query.sqlite'), openAt: 'first-search' }
+  const sessionQueryPatch = shadowedSessionQuery ? [
+    { id: 'session-query-sqlite', disabled: true },
+    { insert: [{
+      id: 'agent-pi-session-query-sqlite',
+      name: pathToFileURL(join(dsh, 'packages/session-query/session-query-sqlite/lib/index.js')).href,
+      config: sessionQueryConfig,
+    }] },
+  ] : [{ id: 'session-query-sqlite', config: sessionQueryConfig }]
   const hasUniver = activeBundles.includes(UNIVER_NAME)
   const univerVersion = hasUniver
     ? JSON.parse(readFileSync(join(moduleDest(UNIVER_NAME), 'package.json'), 'utf8')).version : null
@@ -415,10 +435,8 @@ ${univerVersion === '0.5.0' ? '    activationSkills: []\n' : ''}
 
 # Native history retrieval uses a disposable local index. Exact events remain
 # in the native session store; only authorized same-workspace reads are exposed.
-- id: session-query-sqlite
-  config:
-    path: ${JSON.stringify(join(home, 'session-query.sqlite'))}
-    openAt: first-search
+# Use the bundled backend if an incompatible profile copy shadows it.
+${presetYaml.stringify(sessionQueryPatch).trimEnd()}
 
 # Extra provider metadata is opt-in for professional workspaces.
 - id: session-log-deepseek

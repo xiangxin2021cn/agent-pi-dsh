@@ -24,9 +24,24 @@ import { activeRegion, DEFAULT_NPM_REGISTRY, routesFor } from "./regions.js";
  * snapshot two minutes later. A deadline is here to end an infinite wait, not
  * to race pnpm's retry budget — a transient that resolves by itself must not
  * turn into a permanent failure.
+ *
+ * Their length is also not ours to pick: every call bounded here has the
+ * host's own silence watchdog inside it (#1250). The plugin manager kills a
+ * pnpm child that prints nothing for ten minutes (`idleTimeoutMs` of
+ * `@deepseek-ai/dsh-plugin-manager`, the default #817 was reported against)
+ * and answers `dsh: pnpm printed nothing for 600000ms and was terminated` —
+ * the sentence `classifyPnpmFailure` turns into "the network stalled, nothing
+ * was installed" (`./pnpm-compat.ts`). A market bound at or under that
+ * instant is not a backstop for a silent host; it is the thing that decides
+ * the answer, and the host's own diagnosis is replaced by
+ * `operation-incomplete` — "the change may already be on disk", said about a
+ * profile that a killed pnpm had not touched.
  */
-const REMOVE_DEADLINE_MS = 300_000;
-const INSTALL_DEADLINE_MS = 300_000;
+const HOST_IDLE_WATCHDOG_MS = 600_000;
+/** Long enough for the host to turn a killed child into its answer. */
+const DEADLINE_MARGIN_MS = 60_000;
+const REMOVE_DEADLINE_MS = HOST_IDLE_WATCHDOG_MS + DEADLINE_MARGIN_MS;
+const INSTALL_DEADLINE_MS = HOST_IDLE_WATCHDOG_MS + DEADLINE_MARGIN_MS;
 /**
  * The bound around a whole `add`, which may be an update and therefore holds
  * two bounded phases in a row. It has to stay strictly longer than their sum:
@@ -35,7 +50,7 @@ const INSTALL_DEADLINE_MS = 300_000;
  * "the update did not finish" and started being reported as the plain
  * operation refusal (#928's spec caught it).
  */
-const OPERATION_DEADLINE_MS = REMOVE_DEADLINE_MS + INSTALL_DEADLINE_MS;
+const OPERATION_DEADLINE_MS = REMOVE_DEADLINE_MS + INSTALL_DEADLINE_MS + DEADLINE_MARGIN_MS;
 /**
  * What a user can actually do when the market cannot perform an operation on
  * the official Desktop profile: the app's own Plugins page runs the same
@@ -223,6 +238,16 @@ function interrupted() {
     return { application: 'failed', error: { code: 'update-incomplete' }, repairOnRestart: true };
 }
 /**
+ * A manager call the market stopped waiting for.
+ *
+ * Neither "nothing happened" nor "undo it": the manager may have written the
+ * change already, so the next start reconciles against disk instead of the
+ * market inventing an answer here (#1066).
+ */
+function unanswered() {
+    return { application: 'failed', error: { code: 'operation-incomplete' }, repairOnRestart: true };
+}
+/**
  * Overlay the market's own version without unloading it (#982, #900).
  *
  * The manager refuses a re-add (`already-installed`) and the only managed
@@ -317,12 +342,17 @@ async function updateMarketInPlace(spec, name, options, context) {
  * undoes the removal from that record instead of leaving the plugin gone.
  */
 async function installOrReinstall(manager, spec, options, context) {
-    const install = () => manager.installBundle(spec, options);
+    const install = () => trackManagerWrite(manager.installBundle(spec, options));
     let first;
     try {
-        first = await install();
+        // Bounded like every other manager call: a plain install the host never
+        // answers used to be bounded only by the whole-operation backstop, which
+        // has to cover remove-then-install and is therefore twice as long (#1250).
+        first = await withDeadline(install(), INSTALL_DEADLINE_MS, `install ${spec}`);
     }
     catch (error) {
+        if (error instanceof DeadlineExceeded)
+            return unanswered();
         if (managementCode(error) !== 'already-installed')
             throw error;
         first = { application: 'failed', error };
@@ -350,7 +380,7 @@ async function installOrReinstall(manager, spec, options, context) {
     progress.lastLine = '先移除旧版本，桌面端才能装新版本 / Removing the old version so the desktop app can install the new one';
     let removed;
     try {
-        removed = await withDeadline(manager.removeBundle(name), REMOVE_DEADLINE_MS, `remove ${name}`);
+        removed = await withDeadline(trackManagerWrite(manager.removeBundle(name)), REMOVE_DEADLINE_MS, `remove ${name}`);
     }
     catch (error) {
         if (error instanceof DeadlineExceeded)
@@ -398,6 +428,19 @@ async function installOrReinstall(manager, spec, options, context) {
  * again, which a module-level variable would not survive.
  */
 const OPERATION_SLOT = Symbol.for('dshmarket.officialDesktop.operation');
+const WRITE_SLOT = Symbol.for('dshmarket.officialDesktop.packageWrites');
+/** Keep the native promises across a market reload, including after a route deadline. */
+function pendingManagerWrites() {
+    const processState = globalThis;
+    return processState[WRITE_SLOT] ??= new Set();
+}
+function trackManagerWrite(work) {
+    const pending = pendingManagerWrites();
+    pending.add(work);
+    const remove = () => pending.delete(work);
+    void work.then(remove, remove);
+    return work;
+}
 function runningOperation() {
     return globalThis[OPERATION_SLOT];
 }
@@ -522,18 +565,11 @@ packageManager) {
             // ordinary install or uninstall needs the same bound.
             const deadline = command === 'remove' ? REMOVE_DEADLINE_MS : OPERATION_DEADLINE_MS;
             operation = withDeadline(command === 'remove'
-                ? manager.removeBundle(target)
+                ? trackManagerWrite(manager.removeBundle(target))
                 : installOrReinstall(manager, spec, options, updateContext), deadline, `${command} ${target}`).catch((error) => {
                 if (!(error instanceof DeadlineExceeded))
                     throw error;
-                return {
-                    application: 'failed',
-                    // Neither "nothing happened" nor "undo it": the manager may have
-                    // written the change already. The next start reconciles against
-                    // disk instead of the market inventing an answer here.
-                    repairOnRestart: true,
-                    error: { code: 'operation-incomplete' },
-                };
+                return unanswered();
             });
         }
         catch (error) {
@@ -631,6 +667,7 @@ packageManager) {
         runPlugin,
         repairPendingUpdates,
         busy,
+        packageWritesSettled: () => pendingManagerWrites().size === 0,
         probePnpm: async () => managerLookup() !== undefined,
         provisionPnpm: async () => ({ ok: managerLookup() !== undefined, hint: 'Use the official desktop plugin manager' }),
         cancelActive: () => {

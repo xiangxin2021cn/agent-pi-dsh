@@ -234,6 +234,42 @@ const wrapperIds = [
   ['goal-round-driver', 'agent-pi-goal-round-driver', '@deepseek-ai/dsh-goal-round-driver', 'dsh-tender-host/goal-round-driver'],
 ]
 
+test('native session query uses the bundled backend without changing user-installed versions', t => {
+  const fixture = createFixture(t)
+  const name = '@deepseek-ai/dsh-session-query-sqlite'
+  const profile = join(fixture.home, 'profiles/tender')
+  const oldPackagePath = join(profile, 'node_modules', name, 'package.json')
+  const oldPackage = JSON.stringify({ name, version: '0.2.2-rc.3', peerDependencies: { '@deepseek-ai/dsh-session': '0.2.2-rc.3' } })
+  const overlay = '# user-owned settings\n- id: workspace-controller\n  config:\n    documentsDirectory: retained-documents\n'
+  writeFixtureFile(oldPackagePath, oldPackage)
+  writeFixtureFile(fixture.userPatchPath, overlay)
+  writeFixtureFile(join(profile, 'package.json'), JSON.stringify({ dependencies: { [name]: '0.2.2-rc.3' } }))
+  const backend = join(fixture.dsh, 'packages/session-query/session-query-sqlite/lib/index.js')
+  writeFixtureFile(backend, 'export {}\n')
+
+  runInitializer(fixture)
+
+  const defaults = parseEntryYaml(readFileSync(fixture.patchPath, 'utf8'))
+  const base = parseEntryYaml(readFileSync(join(sourceRoot, 'vendor/deepseek-harness/packages/bundle/base/cordis.patch.yml'), 'utf8'))
+  const entries = applyEntryPatches([], [...base, ...defaults]).data
+  assert.equal(entries.find(entry => entry.id === 'session-query-sqlite').disabled, true)
+  const row = entries.find(entry => entry.id === 'agent-pi-session-query-sqlite')
+  assert.equal(row.name, pathToFileURL(backend).href)
+  assert.equal(row.disabled, undefined)
+  assert.deepEqual(row.config, { path: join(fixture.home, 'session-query.sqlite'), openAt: 'first-search' })
+  assert.equal(readFileSync(oldPackagePath, 'utf8'), oldPackage)
+  assert.equal(readFileSync(fixture.userPatchPath, 'utf8'), overlay)
+  assert.equal(JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8')).dependencies[name], '0.2.2-rc.3')
+  assert.equal(existsSync(join(profile, 'compatibility.json')), false)
+
+  writeFileSync(oldPackagePath, JSON.stringify({ name, version: '0.2.2-rc.5', peerDependencies: { '@deepseek-ai/dsh-session': 'workspace:*' } }))
+  runInitializer(fixture)
+  const compatibleDefaults = parseEntryYaml(readFileSync(fixture.patchPath, 'utf8'))
+  const compatibleEntries = applyEntryPatches([], [...base, ...compatibleDefaults]).data
+  assert.equal(compatibleEntries.find(entry => entry.id === 'session-query-sqlite').disabled, undefined)
+  assert.equal(compatibleEntries.some(entry => entry.id === 'agent-pi-session-query-sqlite'), false)
+})
+
 test('incompatible AnySearch retains installation but managed defaults select official search', t => {
   const fixture = createFixture(t)
   const path = join(fixture.root, 'vendor/anysearch-dsh/package.json')
@@ -247,8 +283,8 @@ test('incompatible AnySearch retains installation but managed defaults select of
   assert.ok(manifest.dependencies['@deepseek-ai/dsh-tool-session-query'])
   const patch = readFileSync(join(fixture.home, '.agent-pi-presets/product-defaults.patch.yml'), 'utf8')
   assert.match(patch, /searchProvider: deepseek-official/)
-  assert.match(patch, /id: session-query-sqlite[\s\S]*openAt: first-search/)
-  assert.ok(patch.includes(JSON.stringify(join(fixture.home, 'session-query.sqlite'))))
+  const queryPatch = parseEntryYaml(patch).find(entry => entry.id === 'session-query-sqlite')
+  assert.deepEqual(queryPatch.config, { path: join(fixture.home, 'session-query.sqlite'), openAt: 'first-search' })
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).peerDependencies, plugin.peerDependencies)
   plugin.peerDependencies = { '@deepseek-ai/dsh-web': '>=0.1.7-rc.1' }
   writeFileSync(path, JSON.stringify(plugin))

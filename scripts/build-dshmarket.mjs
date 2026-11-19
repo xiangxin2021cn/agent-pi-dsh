@@ -22,3 +22,6 @@ const built = spawnSync(process.execPath, [join(root, 'vendor/deepseek-harness/n
 })
 if (built.error) throw built.error
 if (built.status !== 0) throw new Error(`Market client build failed: ${built.status}`)
+const normalized = spawnSync(process.execPath, ['scripts/normalize-client-banner.mjs'], { cwd: market, stdio: 'inherit', windowsHide: true })
+if (normalized.error) throw normalized.error
+if (normalized.status !== 0) throw new Error(`Market client normalization failed: ${normalized.status}`)

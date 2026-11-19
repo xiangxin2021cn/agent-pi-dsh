@@ -6,12 +6,13 @@ import z from '@deepseek-ai/schemastery';
 import { dirname, isAbsolute } from 'node:path';
 import { createDesktopPluginRuntime, setHostPackageManager } from "./dsh-cli.js";
 import { createOfficialDesktopRuntime } from "./official-desktop.js";
-import { isDshProfileName } from "./profile.js";
+import { isDshProfileName, profileDir } from "./profile.js";
 import { setRequestGateSource, setTrustedHostsSource } from "./http.js";
 import { setLauncherInstallAnchorSource } from "./dsh-install.js";
 import { mountMarketRoutes } from "./routes.js";
 import { installDesktopMarketSettings, installMarketSettings } from "./settings.js";
 import { MAX_AUTO_REPAIR_ATTEMPTS } from "./pending-updates.js";
+import { observeStartupRepair } from "./startup-repair-report.js";
 export const name = 'dsh-market';
 /**
  * How long after the market mounts an interrupted update is repaired.
@@ -320,20 +321,26 @@ export function apply(ctx, config) {
                 installDesktopMarketSettings(ctx);
                 host.effect(() => {
                     const restoreTrustedHosts = useTrustedHosts(ctx);
-                    const disposeRoutes = mountMarketRoutes(host, resolved, runtime, agentsLookupOf(ctx));
+                    const startupRepair = observeStartupRepair(profileName, profileDir(profileName, profileDirectory));
+                    const disposeRoutes = mountMarketRoutes(host, { ...resolved, startupRepair: startupRepair.read }, runtime, agentsLookupOf(ctx));
+                    let started = false;
                     const repairTimer = setTimeout(() => {
+                        started = true;
                         void runtime.repairPendingUpdates().then(report => {
+                            startupRepair.finish(report);
                             if (report.reinstalled.length === 0 && report.failed.length === 0)
                                 return;
                             const abandoned = report.abandoned.length === 0
                                 ? ''
                                 : `, ${String(report.abandoned.length)} given up on after ${String(MAX_AUTO_REPAIR_ATTEMPTS)} starts — reinstall from Settings → Plugins: ${report.abandoned.join(', ')}`;
                             console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(report.failed.length)} still pending${abandoned}`);
-                        });
+                        }, () => { startupRepair.finish(); });
                     }, PENDING_UPDATE_REPAIR_DELAY_MS);
                     repairTimer.unref?.();
                     return async () => {
                         clearTimeout(repairTimer);
+                        if (!started)
+                            startupRepair.finish();
                         const routesDisposed = disposeRoutes();
                         restoreTrustedHosts();
                         await Promise.all([routesDisposed, runtime.dispose()]);

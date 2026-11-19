@@ -73,6 +73,7 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
       if (url.pathname === '/dsh-market/status') return response({ busy: false, active: false, boot: 'isolated-388', pnpm: true, version: '1.73.6', installed: { dshmarket: installedSpec }, runningAgents: [] })
       if (url.pathname === '/dsh-market/update') return response({ ok: true, skipped: 'current' })
       if (url.pathname === '/dsh-market/discovery-compatibility') return response({ hostVersion: '0.2.2-alpha.2', results: {} })
+      if (url.pathname === '/dsh-market/update-notifications' && call.method === 'POST') return response({})
       assert.equal(call.method, 'GET', 'Unexpected mutation request: ' + call.path)
       return response({})
     },
@@ -178,10 +179,10 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
     otherEnabled = true; restoreRequired = false; installedSpec = '1.73.6'
     updates = { dshmarket: status(false), [other.name]: { kind: 'npm', version: '1.0.0', current: '1.0.0', latest: '2.0.0', updateAvailable: true } }
     await mount()
-    assert.ok(button(loaded.zh.update), 'The unrelated plugin has a confirmed upgrade before the market-only check')
+    assert.ok(button(loaded.zh.update + ' v2.0.0'), 'The unrelated plugin has a confirmed upgrade before the market-only check')
     checkReply = resolveReply => resolveReply(response({ updates: { dshmarket: status(false) } }))
     await click(button(loaded.zh.marketCheck))
-    assert.ok(button(loaded.zh.update), 'A market-only result preserves the unrelated plugin update state')
+    assert.ok(button(loaded.zh.update + ' v2.0.0'), 'A market-only result preserves the unrelated plugin update state')
     await act(async () => view.unmount()); view = undefined; dom.window.sessionStorage.clear()
     dom.window.sessionStorage.setItem('dshm-tab', 'installed')
     holdGeneralUpdates = true
@@ -215,11 +216,11 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
       dom.window.sessionStorage.setItem('dshm-tab', 'installed')
       dom.window.localStorage.setItem('dshm-queue-v1', savedQueue)
       generalUpdatesFailure = failure
-      const beforeFailure = calls.filter(row => row.method === 'POST').length
+      const beforeFailure = calls.filter(row => row.method === 'POST' && row.path === '/dsh-market/update').length
       await mount(false)
       await act(async () => { await new Promise(resolveWait => setTimeout(resolveWait, 2100)) }); await tick()
       assert.equal(dom.window.localStorage.getItem('dshm-queue-v1'), savedQueue, 'Failed fresh snapshot retains the durable queue: ' + failure)
-      assert.equal(calls.filter(row => row.method === 'POST').length, beforeFailure, 'Cached update cannot authorize queue execution: ' + failure)
+      assert.equal(calls.filter(row => row.method === 'POST' && row.path === '/dsh-market/update').length, beforeFailure, 'Cached update cannot authorize queue execution: ' + failure)
       assert.ok(dom.window.document.body.textContent.includes(loaded.zh.checkUnconfirmed), 'Failed fresh snapshot settles as unconfirmed: ' + failure)
       await act(async () => view.unmount()); view = undefined; dom.window.sessionStorage.clear()
     }

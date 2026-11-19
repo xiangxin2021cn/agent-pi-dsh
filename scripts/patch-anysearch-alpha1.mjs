@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const dshRange = '*'
-const dshVersion = '0.2.2-rc.4'
+const dshVersion = '0.2.2-rc.5'
 const cordisVersion = '4.1.0'
 const schemasteryVersion = '3.19.0'
 const dshPeers = ['credentials', 'system-prompt', 'tool-web', 'tools', 'web'].map(name => '@deepseek-ai/dsh-' + name)
@@ -115,7 +115,7 @@ const adaptedHashes = {
   'lib/tools/batch.d.ts': '64f3171e2a311c00dbe0a6c34f314f55823d81a4a287920b113923683a538139',
 }
 const sourceManifestSha256 = '08f8475f10ce3f854c351793395975ebfe6bea4ed7ab3a3cc64a56c0e8f09d2f'
-const adaptedManifestSha256 = '0da05efc7b799c2ea1a395a1a4bafa1906e7086486d50e893354791c3fb7a17e'
+const adaptedManifestSha256 = '863277a2fc3fb4c91e8c0c1c520bc4660f6cf2ee7becc47bd81948ba66982ea3'
 
 export function verifyAnySearchDirectory(directory) {
   const source = text(readFileSync(join(directory, 'package.json'), 'utf8'))
