@@ -9009,6 +9009,17 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				};
 				const last = receipt || !finding && task?.control?.lastAction;
 				const failed = ["blocked", "requires_executor"].includes(last?.dispatch);
+				const resume = h("button", {
+					type: "button",
+					disabled: unavailable || !!state.running,
+					onClick: () => perform("continue")
+				}, paused ? zh ? "继续任务" : "Resume task" : zh ? "继续当前任务" : "Continue task");
+				const pause = h("button", {
+					type: "button",
+					disabled: unavailable || !state.running && !state.pending,
+					onClick: () => perform("pause")
+				}, zh ? "暂停执行" : "Pause execution");
+				const canPause = state.running || state.pending;
 				const stateLabel = paused && state.running ? zh ? "自动接续已暂停，当前执行仍在停止或处理中。" : "Automatic continuation is paused; the current execution is still stopping or processing." : paused && state.pending ? zh ? "自动接续已暂停，仍有执行操作待确认。" : "Automatic continuation is paused; an execution action still needs confirmation." : paused ? zh ? "任务已暂停；已有依据和成果保留。" : "Task paused; existing evidence and deliverables are preserved." : state.running ? zh ? "执行中；新的调整会交给当前执行器。" : "Running; adjustments go to the current executor." : state.pending ? zh ? "已有任务操作等待执行。" : "A task action is waiting to run." : "";
 				return h("section", {
 					className: "ap-task-interaction",
@@ -9021,23 +9032,15 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					type: "button",
 					disabled: unavailable || finding.status !== "open",
 					onClick: () => edit("respond_finding")
-				}, zh ? "补充或调整处理" : "Respond or adjust next steps") : h(React.Fragment, null, ["provisional", "conflict"].includes(task?.briefProvenance?.objective?.status) && h("button", {
-					type: "button",
-					disabled: unavailable,
-					onClick: () => perform("confirm_understanding")
-				}, zh ? "确认当前理解" : "Confirm this understanding"), h("button", {
-					type: "button",
-					disabled: unavailable || !!state.running,
-					onClick: () => perform("continue")
-				}, paused ? zh ? "继续任务" : "Resume task" : zh ? "继续当前任务" : "Continue task"), h("button", {
-					type: "button",
-					disabled: unavailable || !state.running && !state.pending,
-					onClick: () => perform("pause")
-				}, zh ? "暂停执行" : "Pause execution"), h("button", {
+				}, zh ? "补充或调整处理" : "Respond or adjust next steps") : h(React.Fragment, null, h("button", {
 					type: "button",
 					disabled: unavailable,
 					onClick: () => edit("adjust_request")
-				}, zh ? "补充或调整要求" : "Add or adjust requirements"), h("button", {
+				}, zh ? "补充或调整要求" : "Add or adjust requirements"), canPause && pause, paused && resume, h("details", null, h("summary", null, zh ? "更多任务操作" : "More task actions"), ["provisional", "conflict"].includes(task?.briefProvenance?.objective?.status) && h("button", {
+					type: "button",
+					disabled: unavailable,
+					onClick: () => perform("confirm_understanding")
+				}, zh ? "确认当前理解" : "Confirm this understanding"), !paused && resume, !canPause && pause, h("button", {
 					type: "button",
 					disabled: unavailable,
 					onClick: () => edit("replan")
@@ -9045,7 +9048,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					type: "button",
 					disabled: unavailable || !task?.deliverables?.length,
 					onClick: () => perform("check_deliverables")
-				}, zh ? "核验已登记成果" : "Check registered deliverables"))), editor && h("div", { className: "ap-task-interaction-editor" }, h("label", null, editor === "respond_finding" ? zh ? "对这项发现的补充、决定或处理要求" : "Your information, decision or instructions about this finding" : editor === "replan" ? zh ? "重新规划时需要采用哪些调整？" : "What should the revised plan take into account?" : zh ? "直接说明需要补充或改变的内容" : "Describe what to add or change", h("textarea", {
+				}, zh ? "核验已登记成果" : "Check registered deliverables")))), editor && h("div", { className: "ap-task-interaction-editor" }, h("label", null, editor === "respond_finding" ? zh ? "对这项发现的补充、决定或处理要求" : "Your information, decision or instructions about this finding" : editor === "replan" ? zh ? "重新规划时需要采用哪些调整？" : "What should the revised plan take into account?" : zh ? "直接说明需要补充或改变的内容" : "Describe what to add or change", h("textarea", {
 					"aria-label": zh ? "任务调整内容" : "Task adjustment",
 					autoFocus: true,
 					value: text,
@@ -9087,6 +9090,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 		//#region src/client/professional-task-summary.js
 		const professionalTaskSummaryCss = taskInteractionCss + `
 .ap-task-summary.ap-task-summary-error{padding:12px 14px}
+.ap-task-summary-bar{display:flex;align-items:center;min-width:0}.ap-task-summary-bar>.ap-task-summary-toggle{flex:1}.ap-task-summary .ap-task-decision{flex:none;margin-right:8px;color:var(--accent,#285c7b)}
 .ap-task-summary{border:1px solid var(--border,#d5dae1);border-radius:10px;margin:8px 16px;padding:0;background:var(--bg-primary,#fff);font-size:13px;color:var(--text-primary,#273240);min-width:0;flex-shrink:0}.ap-task-summary-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.ap-task-summary h3{font-size:14px;margin:0 0 6px}.ap-task-summary p{margin:5px 0;line-height:1.55;overflow-wrap:anywhere}.ap-task-summary button,.ap-task-finding button{font:inherit;padding:5px 9px;border:1px solid var(--border,#d5dae1);border-radius:6px;background:var(--bg-secondary,#f4f6f8);color:inherit;cursor:pointer}.ap-task-summary button.ap-task-summary-toggle{display:flex;align-items:center;gap:8px;width:100%;min-width:0;min-height:40px;padding:8px 12px;text-align:left;border:0;border-radius:10px;background:transparent}.ap-task-summary-toggle:focus-visible{outline:2px solid var(--accent,#285c7b);outline-offset:2px}.ap-task-summary-toggle strong,.ap-task-summary-toggle-label{flex-shrink:0}.ap-task-summary-objective{min-width:0;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ap-task-summary-status{max-width:42%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--text-secondary,#687280);font-size:12px}.ap-task-summary-body{padding:0 14px 12px;max-height:min(36vh,320px);overflow:auto;border-top:1px solid var(--border,#d5dae1)}.ap-task-summary-body[hidden]{display:none}.ap-task-summary-body .ap-task-summary-head{padding-top:12px}.ap-task-summary-muted{color:var(--text-secondary,#687280);font-size:12px}.ap-task-summary-facts{display:flex;gap:8px 14px;flex-wrap:wrap}.ap-task-finding{border:1px solid var(--border,#d5dae1);border-radius:8px;margin:10px 0;padding:12px}.ap-task-finding[data-importance=critical]{border-left:3px solid var(--accent,#285c7b)}.ap-task-finding h4{font-size:14px;margin:0 0 7px}.ap-task-finding p{margin:5px 0;line-height:1.55;overflow-wrap:anywhere}.ap-task-finding-sources,.ap-task-finding-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ap-task-finding a{color:var(--accent,#285c7b)}.ap-task-finding-resolved{opacity:.8}.ap-task-summary pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-task-summary .ap-task-finding{margin-bottom:0}.ap-task-summary-empty{margin:0;color:var(--text-secondary,#687280)}.ap-task-stage-controls{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.ap-task-stage-review{width:100%;padding:10px;border:1px solid var(--border,#d5dae1);border-radius:8px}.ap-task-stage-review button{margin-right:8px}.ap-task-stage-controls button:disabled{opacity:.5;cursor:default}
 @media(max-width:600px){.ap-task-summary{margin:8px}.ap-task-summary-head{flex-wrap:wrap}.ap-task-summary button.ap-task-summary-toggle{flex-wrap:wrap;gap:5px 8px}.ap-task-summary-objective{flex-basis:calc(100% - 100px)}.ap-task-summary-status{max-width:none;flex:1;margin-left:20px}.ap-task-summary-toggle-label{margin-left:auto}}
 `;
@@ -9290,7 +9294,51 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				}, zh ? "返回核对" : "Return to review")));
 			};
 		}
-		function createProfessionalTaskSummary({ React, api, cwd, language, subscribe, onOpenTask, onOpenSource, onOpenWorkbench, onTask, onUserAction, onOpenChat }) {
+		function nativeTaskQuestion(sessionId, card, view, inbox, requested) {
+			if (!sessionId || requested?.sessionId && requested.sessionId !== sessionId || requested && !requested.key && !requested.callId) return null;
+			if (card && (card.sessionId !== sessionId || card.kind !== "question" || card.review !== void 0)) return null;
+			const queued = (callId) => callId && ["next-step", "next-turn"].some((lane) => inbox?.[lane]?.some((message) => message?.source?.kind === "user-question-reply" && message.source.callId === callId));
+			const matches = (key, callId) => (!requested?.key || requested.key === key) && (!requested?.callId || requested.callId === callId);
+			if (card && matches(card.key, card.callId) && !queued(card.callId) && !view?.settled?.some((row) => row.callId === card.callId)) {
+				const snapshot = card.getSnapshot?.();
+				if (snapshot && !snapshot.closed && ["waterfall", "rpc"].includes(snapshot.channel) && card.questions?.[0]) return {
+					sessionId,
+					key: card.key,
+					callId: card.callId,
+					question: card.questions[0].question,
+					state: snapshot.state
+				};
+			}
+			if (card) return null;
+			const row = view?.active?.find((row) => row.state === "continued" && row.questions[0] && matches(void 0, row.callId) && !queued(row.callId));
+			return row ? {
+				sessionId,
+				callId: row.callId,
+				question: row.questions[0].question,
+				state: row.state
+			} : null;
+		}
+		function openNativeTaskQuestion(sessionId, row, { seats, questions, inbox }, panels, openChat) {
+			if (!openChat || !row) return false;
+			const card = () => seats?.getSnapshot().get(sessionId);
+			const current = nativeTaskQuestion(sessionId, card(), questions?.getSnapshot(), inbox?.getSnapshot(), row);
+			if (!current) return false;
+			if (current.callId && !panels?.reveal(sessionId, current.callId) && card()?.callId !== current.callId) return false;
+			openChat("chat", "");
+			requestAnimationFrame(() => {
+				const live = card();
+				if (!live || !nativeTaskQuestion(sessionId, live, questions?.getSnapshot(), inbox?.getSnapshot(), current)) return;
+				if (current.callId ? current.callId !== live.callId : current.key !== live.key) return;
+				const frame = [...document.querySelectorAll("[data-question-key]")].find((element) => element.dataset.questionKey === live.key && element.closest("[data-conversation-session]")?.dataset.conversationSession === sessionId);
+				if (frame) {
+					frame.tabIndex = -1;
+					frame.focus({ preventScroll: true });
+					frame.scrollIntoView({ block: "nearest" });
+				}
+			});
+			return true;
+		}
+		function createProfessionalTaskSummary({ React, api, cwd, language, subscribe, onOpenTask, onOpenSource, onOpenWorkbench, onTask, onUserAction, onOpenChat, onOpenQuestion }) {
 			const h = React.createElement;
 			const StageControls = createTaskStageControls({
 				React,
@@ -9307,7 +9355,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				language,
 				onUserAction
 			});
-			return function ProfessionalTaskSummary({ sessionId, taskResult, binding, onOpenTask: openTask, visible = true }) {
+			return function ProfessionalTaskSummary({ sessionId, taskResult, binding, onOpenTask: openTask, visible = true, pendingQuestion }) {
 				const [result, setResult] = React.useState(null);
 				const [error, setError] = React.useState(""), [retry, setRetry] = React.useState(0);
 				const [expandedSession, setExpandedSession] = React.useState(null);
@@ -9365,14 +9413,24 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				const current = result?.task.revision > (taskResult?.task.revision ?? -1) ? result : taskResult || result;
 				const task = current?.task;
 				if (!visible) return null;
-				if (!task) return error ? h("section", { className: "ap-task-summary ap-task-summary-error" }, h("p", { role: "alert" }, error), h("button", {
+				const locale = language?.() || "zh", zh = locale.startsWith("zh");
+				const liveQuestion = pendingQuestion?.sessionId === sessionId ? pendingQuestion : null;
+				const decisionLabel = liveQuestion?.state === "continued" ? zh ? "可补充答复" : "Reply when ready" : zh ? "待你决定" : "Your decision";
+				const decision = liveQuestion && onOpenQuestion && h("button", {
+					type: "button",
+					className: "ap-task-decision",
+					title: liveQuestion.question,
+					"aria-label": decisionLabel + " · " + liveQuestion.question,
+					onClick: () => onOpenQuestion(sessionId, liveQuestion)
+				}, decisionLabel);
+				if (!task) return error || decision ? h("section", { className: "ap-task-summary ap-task-summary-error" }, decision, error && h("p", { role: "alert" }, error), error && h("button", {
 					type: "button",
 					onClick: () => setRetry((value) => value + 1)
-				}, String(language?.()).startsWith("zh") ? "重试读取本次任务" : "Retry reading the current task")) : null;
+				}, zh ? "重试读取本次任务" : "Retry reading the current task")) : null;
 				const model = taskOverviewModel(task);
 				const responseCoverage = current?.responseCoverage;
-				if (!model.objective && !model.questions.length && !model.findings.length && !task.latestRequest && !model.depthEnabled && !responseCoverage) return null;
-				const locale = language?.() || "zh", zh = locale.startsWith("zh");
+				if (!model.objective && !model.questions.length && !model.findings.length && !task.latestRequest && !model.depthEnabled && !responseCoverage && !decision) return null;
+				const clarification = model.questions.find((row) => !row.provider);
 				const project = binding || current?.binding || task.binding;
 				const openSource = onOpenSource ? (evidence) => onOpenSource(evidence, sessionId) : void 0;
 				const goalStatus = task.briefProvenance?.objective?.status;
@@ -9387,11 +9445,12 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				};
 				const openChat = onOpenChat ? () => onOpenChat(sessionId) : void 0;
 				const expanded = expandedSession === sessionId;
-				const state = current?.interactionState || {};
+				const state = current?.interactionState || {}, paused = state.paused ?? task.control?.paused ?? false;
+				const focusLabel = model.currentStep?.status === "blocked" ? zh ? "受阻" : "Blocked" : model.currentStep?.status === "needs_review" ? zh ? "待复核" : "Needs review" : state.running ? zh ? "正在解决" : "Current focus" : zh ? "计划中的工作" : "Planned work";
 				const status = [
-					state.paused ?? task.control?.paused ?? false ? state.running ? zh ? "接续已暂停，执行未停止" : "Continuation paused; execution still active" : zh ? "已暂停" : "Paused" : state.running ? zh ? "执行中" : "Running" : state.pending ? zh ? "待执行" : "Pending" : "",
+					paused ? state.running ? zh ? "接续已暂停，执行未停止" : "Continuation paused; execution still active" : zh ? "已暂停" : "Paused" : state.running ? zh ? "执行中" : "Running" : state.pending ? zh ? "待执行" : "Pending" : "",
 					(error || ["blocked", "needs_review"].includes(model.currentStep?.status) || ["blocked", "requires_executor"].includes(task.control?.lastAction?.dispatch) || project?.approvalGate && project.waitingHuman !== false) && (zh ? "需要处理" : "Needs attention"),
-					model.questions.length > 0 && `${model.questions.length}${zh ? " 个问题待明确" : " questions to clarify"}`,
+					clarification && (zh ? "有待核对事项" : "Items to clarify"),
 					model.delivery.total > 0 && `${zh ? "成果 " : "Deliverables "}${model.delivery.total}`,
 					model.findings.length > 0 && `${zh ? "发现 " : "Findings "}${model.findings.length}`
 				].filter(Boolean).join(" · ");
@@ -9399,7 +9458,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					className: "ap-task-summary",
 					"aria-label": zh ? "共同任务理解" : "Shared task understanding",
 					"data-task-revision": task.revision
-				}, h("button", {
+				}, h("div", { className: "ap-task-summary-bar" }, h("button", {
 					type: "button",
 					className: "ap-task-summary-toggle",
 					"aria-label": expanded ? zh ? "收起本次任务" : "Collapse current task" : zh ? "展开本次任务" : "Expand current task",
@@ -9412,7 +9471,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				}, model.objective || (zh ? "正在整理目标" : "Understanding the goal")), status && h("span", {
 					className: "ap-task-summary-status",
 					title: status
-				}, status), h("span", { className: "ap-task-summary-toggle-label" }, expanded ? zh ? "收起" : "Collapse" : zh ? "展开" : "Expand")), h("div", {
+				}, status), h("span", { className: "ap-task-summary-toggle-label" }, expanded ? zh ? "收起" : "Collapse" : zh ? "展开" : "Expand")), decision), h("div", {
 					id: detailsId,
 					className: "ap-task-summary-body",
 					hidden: !expanded
@@ -9431,14 +9490,14 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					onChanged: async (next) => {
 						changed(next || await api(`/api/agent-pi/professional-task?sessionId=${encodeURIComponent(sessionId)}`, cwd()));
 					}
-				}), h("div", { className: "ap-task-summary-facts" }, model.currentStep && h("span", null, `${zh ? "正在解决：" : "Current focus: "}${model.currentStep.title}`), model.questions.length > 0 && h("span", null, `${model.questions.length}${zh ? " 个问题待明确" : " questions to clarify"}`), h("span", { className: "ap-task-summary-muted" }, model.depthEnabled ? zh ? "专业深度已启用" : "Professional depth on" : zh ? "基础专业检查" : "Core professional checks")), model.constraints.length > 0 && h("p", { className: "ap-task-summary-muted" }, zh ? "当前约束：" : "Current constraints: ", model.constraints.slice(-3).map((row) => row.text.length > 120 ? row.text.slice(0, 120) + "…" : row.text).join("；"), model.constraints.length > 3 ? zh ? "；更多约束见本次任务。" : "; More in Current task." : ""), model.corrections[0] && h("p", { className: "ap-task-summary-muted" }, zh ? "最近明确修正：" : "Latest explicit correction: ", model.corrections[0].text.length > 160 ? model.corrections[0].text.slice(0, 160) + "…" : model.corrections[0].text), (model.coverage.total > 0 || model.delivery.total > 0) && h("div", { className: "ap-task-summary-facts" }, model.coverage.total > 0 && h("span", null, `${zh ? "资料抽取：" : "Source extraction: "}${model.coverage.parsed}/${model.coverage.total}`), model.coverage.total > 0 && h("span", null, `${zh ? "专业复核：" : "Professional review: "}${model.coverage.reviewed}/${model.coverage.total}`), model.delivery.total > 0 && h("span", null, `${zh ? "成果登记：" : "Registered deliverables: "}${model.delivery.total}`)), renderTenderResponseCoverage(h, responseCoverage, {
+				}), h("div", { className: "ap-task-summary-facts" }, model.currentStep && h("span", null, focusLabel + (zh ? "：" : ": ") + model.currentStep.title), h("span", { className: "ap-task-summary-muted" }, model.depthEnabled ? zh ? "专业深度已启用" : "Professional depth on" : zh ? "基础专业检查" : "Core professional checks")), model.constraints.length > 0 && h("p", { className: "ap-task-summary-muted" }, zh ? "当前约束：" : "Current constraints: ", model.constraints.slice(-3).map((row) => row.text.length > 120 ? row.text.slice(0, 120) + "…" : row.text).join("；"), model.constraints.length > 3 ? zh ? "；更多约束见本次任务。" : "; More in Current task." : ""), model.corrections[0] && h("p", { className: "ap-task-summary-muted" }, zh ? "最近明确修正：" : "Latest explicit correction: ", model.corrections[0].text.length > 160 ? model.corrections[0].text.slice(0, 160) + "…" : model.corrections[0].text), (model.coverage.total > 0 || model.delivery.total > 0) && h("div", { className: "ap-task-summary-facts" }, model.coverage.total > 0 && h("span", null, `${zh ? "资料抽取：" : "Source extraction: "}${model.coverage.parsed}/${model.coverage.total}`), model.coverage.total > 0 && h("span", null, `${zh ? "专业复核：" : "Professional review: "}${model.coverage.reviewed}/${model.coverage.total}`), model.delivery.total > 0 && h("span", null, `${zh ? "成果登记：" : "Registered deliverables: "}${model.delivery.total}`)), renderTenderResponseCoverage(h, responseCoverage, {
 					locale,
 					compact: true,
 					onOpenTask: open ? () => open(sessionId) : void 0
-				}), model.questions.length > 0 && h("div", null, h("p", null, model.questions[0].question), openChat && h("button", {
+				}), liveQuestion && h("p", null, liveQuestion.question), clarification && h("div", null, h("p", null, clarification.question), openChat && h("button", {
 					type: "button",
 					onClick: openChat
-				}, model.questions.some((row) => row.provider) ? zh ? "前往原生问答" : "Go to the native question card" : zh ? "在主对话中补充" : "Add information in the conversation")), ...renderTaskFindings(h, task, locale, openSource, {
+				}, zh ? "在主对话中补充" : "Add information in the conversation")), ...renderTaskFindings(h, task, locale, openSource, {
 					limit: 3,
 					onOpenChat: openChat,
 					renderActions: (finding) => h(Interaction, {
@@ -9990,12 +10049,129 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 			};
 		}
 		//#endregion
+		//#region src/client/task-corrections.js
+		function createTaskCorrections({ React, api, cwd, onOpenDeliverable }) {
+			const h = React.createElement;
+			return function TaskCorrections({ sessionId, receipts, zh, disabled }) {
+				const [view, setView] = React.useState(null);
+				const [error, setError] = React.useState("");
+				const [loading, setLoading] = React.useState(false);
+				const pending = React.useRef(null);
+				const paragraph = React.useRef(null);
+				React.useEffect(() => () => pending.current?.abort(), []);
+				React.useEffect(() => {
+					if (view?.location.kind !== "paragraph" || !paragraph.current) return;
+					paragraph.current.focus({ preventScroll: true });
+					const pane = paragraph.current.parentElement;
+					pane.scrollTop = paragraph.current.offsetTop - pane.clientHeight / 3;
+				}, [view]);
+				const label = (loc) => loc.kind === "cell" ? loc.sheet + "!" + loc.cell : zh ? "第 " + loc.paragraph + " 段" : "Paragraph " + loc.paragraph;
+				async function open(receipt, index) {
+					pending.current?.abort();
+					const controller = new AbortController();
+					pending.current = controller;
+					setError("");
+					setLoading(true);
+					setView(null);
+					try {
+						const loc = receipt.locations[index];
+						const query = new URLSearchParams({
+							sessionId,
+							action: "correction_location",
+							receiptId: receipt.id,
+							index: String(index)
+						});
+						if (loc.kind === "paragraph") query.set("view", "1");
+						const next = await api("/api/agent-pi/professional-task?" + query, cwd(), { signal: controller.signal });
+						if (controller.signal.aborted) return;
+						if (next.sessionId !== sessionId || next.deliverableId !== receipt.deliverableId || !/^[a-f0-9]{64}$/.test(next.sha256) || next.sha256 !== receipt.afterSha256 || next.location?.kind !== loc.kind || (loc.kind === "cell" ? next.location.sheet !== loc.sheet || next.location.cell !== loc.cell : next.location.paragraph !== loc.paragraph || !Array.isArray(next.paragraphs) || !next.paragraphs[loc.paragraph - 1]?.startsWith(loc.text))) throw new Error(zh ? "文件版本或修改位置已变化。" : "The file version or location has changed.");
+						const frame = new URLSearchParams({
+							sessionId,
+							receiptId: receipt.id,
+							index: String(index),
+							sha256: next.sha256,
+							cwd: next.cwd,
+							lang: zh ? "zh" : "en"
+						});
+						setView({
+							...next,
+							title: receipt.title,
+							frameUrl: "/api/agent-pi/univer-sheet?" + frame
+						});
+					} catch (err) {
+						if (!controller.signal.aborted) setError(String(err.message || err));
+					} finally {
+						if (!controller.signal.aborted) setLoading(false);
+					}
+				}
+				const groups = /* @__PURE__ */ new Map();
+				for (const item of [...receipts].sort((a, b) => b.taskRevision - a.taskRevision)) {
+					if (!groups.has(item.messageId)) groups.set(item.messageId, []);
+					groups.get(item.messageId).push(item);
+				}
+				function group(items) {
+					return h("div", {
+						key: items[0].messageId,
+						className: "ap-task-correction-group"
+					}, h("blockquote", null, items[0].request), ...items.map((item) => h("div", { key: item.id }, h("strong", null, item.title || item.path), h("div", { className: "ap-task-correction-links" }, ...item.locations.map((loc, index) => h("button", {
+						key: index,
+						type: "button",
+						disabled,
+						onClick: () => open(item, index)
+					}, label(loc)))), ...(item.unlocatedChanges || []).map((reason, index) => h("p", {
+						key: index,
+						className: "ap-guide-muted"
+					}, reason)))));
+				}
+				const [latest, ...older] = groups.values();
+				if (!latest) return null;
+				return h("section", {
+					className: "ap-task-corrections",
+					"aria-label": zh ? "修改意见与成果" : "Requested changes"
+				}, h("h4", null, zh ? "按你的意见改了哪里" : "Changes made at your request"), group(latest), older.length > 0 && h("details", null, h("summary", null, zh ? "更早的修改意见" : "Earlier changes"), ...older.map(group)), loading && h("p", { role: "status" }, zh ? "正在核对文件版本…" : "Checking the file version…"), error && h("p", {
+					role: "alert",
+					className: "ap-guide-error"
+				}, error), view && h("section", {
+					className: "ap-correction-preview",
+					"aria-label": zh ? "修改位置预览" : "Change preview"
+				}, h("div", { className: "ap-correction-toolbar" }, h("strong", null, view.title, " · ", label(view.location)), h("span", {
+					className: "ap-guide-muted",
+					title: view.sha256
+				}, zh ? "只读版本" : "Read-only version"), onOpenDeliverable && h("button", {
+					type: "button",
+					onClick: async () => {
+						try {
+							await onOpenDeliverable(view.deliverableId, sessionId);
+						} catch (e) {
+							setError(String(e.message || e));
+						}
+					}
+				}, zh ? "打开完整文件" : "Open full file"), h("button", {
+					type: "button",
+					onClick: () => setView(null)
+				}, zh ? "收起预览" : "Close preview")), view.location.kind === "cell" ? h("iframe", {
+					key: view.frameUrl,
+					src: view.frameUrl,
+					title: (zh ? "只读表格：" : "Read-only worksheet: ") + label(view.location),
+					className: "ap-correction-sheet"
+				}) : h("div", { className: "ap-correction-document" }, view.paragraphs.map((text, i) => h("p", {
+					key: i,
+					ref: i + 1 === view.location.paragraph ? paragraph : void 0,
+					tabIndex: i + 1 === view.location.paragraph ? -1 : void 0,
+					"data-paragraph": i + 1,
+					"aria-current": i + 1 === view.location.paragraph ? "location" : void 0
+				}, text || "\xA0")))));
+			};
+		}
+		//#endregion
 		//#region src/client/task-guide.js
 		const taskGuideCss = taskInteractionCss + `
 .ap-task-guide{position:relative;width:100%;height:100%;min-height:0;min-width:0;box-sizing:border-box;padding-bottom:var(--dsh-composer-height,180px);background:var(--bg-primary,#fff);color:var(--text-primary,#273240);display:flex;flex-direction:column;font-size:14px}
 .ap-task-guide header,.ap-task-guide footer{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border,#d5dae1)}
 .ap-task-guide header h2{margin:0;font-size:18px}.ap-task-guide nav{display:flex;gap:6px;padding:12px 24px;flex-wrap:wrap}.ap-task-guide button{font:inherit;border:1px solid var(--border,#d5dae1);border-radius:6px;background:var(--bg-secondary,#f4f6f8);color:inherit;padding:7px 12px;cursor:pointer}.ap-task-guide button[aria-selected=true]{background:var(--accent,#285c7b);color:#fff}.ap-task-guide button:disabled{opacity:.5;cursor:default}
 .ap-task-guide main{padding:8px 24px 24px;overflow:auto;flex:1}.ap-task-guide label{display:flex;flex-direction:column;gap:6px;margin:12px 0}.ap-task-guide input,.ap-task-guide textarea,.ap-task-guide select{font:inherit;border:1px solid var(--border,#d5dae1);border-radius:6px;padding:9px;background:var(--bg-secondary,#fafbfc);color:inherit;width:100%;box-sizing:border-box}.ap-task-guide textarea{min-height:75px;resize:vertical}.ap-task-guide p{line-height:1.6}.ap-task-guide article{border:1px solid var(--border,#d5dae1);border-radius:8px;padding:12px 16px;margin:12px 0}.ap-task-guide article h3{font-size:15px;margin:0 0 8px}.ap-task-guide article p{margin:6px 0;overflow-wrap:anywhere}.ap-task-guide .ap-guide-muted{color:var(--text-secondary,#687280);font-size:12px}.ap-task-guide .ap-guide-error{color:#b74434}.ap-task-guide footer{border-top:1px solid var(--border,#d5dae1);border-bottom:0}.ap-task-guide pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-guide-progress{display:flex;gap:8px 20px;flex-wrap:wrap}.ap-guide-objective{font-size:18px;line-height:1.6}
+.ap-task-guide summary{cursor:pointer;padding:7px 4px}.ap-task-guide nav details button{margin:3px}.ap-task-guide h4{margin:10px 0 4px}.ap-guide-decision{margin:8px 0;padding-inline-start:12px;border-inline-start:3px solid var(--accent,#285c7b)}
+.ap-task-correction-group blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid var(--border,#d5dae1);white-space:pre-wrap;overflow-wrap:anywhere}.ap-task-correction-links,.ap-correction-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.ap-correction-document{position:relative;max-height:46vh;overflow:auto;padding:10px 16px;border:1px solid var(--border,#d5dae1);border-radius:6px}.ap-correction-document p{white-space:pre-wrap}.ap-correction-document [aria-current]{border-inline-start:4px solid var(--accent,#285c7b);padding-inline-start:8px;background:var(--bg-secondary,#f1f5fa)}.ap-correction-sheet{width:100%;height:48vh;min-height:220px;border:1px solid var(--border,#d5dae1);box-sizing:border-box}
 @media(max-width:600px){.ap-task-guide header,.ap-task-guide footer{padding:12px 16px}.ap-task-guide main{padding:4px 16px 20px}.ap-task-guide nav{padding:10px 16px}.ap-task-guide footer{flex-wrap:wrap}}
 `;
 		const labels = {
@@ -10176,7 +10352,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				title: execution.context.fingerprint
 			}, (zh ? "本轮依据：知识库 " : "Basis for this attempt: knowledge bases ") + count(execution.context.knowledgeCount) + (zh ? " · 主范本 " : " · primary templates ") + count(execution.context.templateCount) + (zh ? " · 技能 " : " · skills ") + count(execution.context.skillCount)), execution.usage && h("div", null, h("p", { className: "ap-guide-muted" }, zh ? "以下轮次、token、累计执行时间及剩余额度仅为 DSH 已知用量，不代表包含外部 CLI 的完整总量。" : "Rounds, tokens, execution time and remaining allowances below cover only usage known to DSH, not a complete total including external CLIs."), budget(zh ? "DSH 已知父子模型轮次" : "DSH known parent and child model rounds", "maxRounds"), budget(zh ? "DSH 已知父子 token" : "DSH known parent and child tokens", "maxTokens"), budget(zh ? "DSH 已知累计执行分钟" : "DSH known cumulative execution minutes", "maxElapsedMs", true), h("p", null, (zh ? "连续无实际进展：" : "Consecutive attempts without actual progress: ") + count(execution.noProgress) + " / " + count(execution.limits?.maxNoProgress))), execution.external && h("div", { "data-task-external": "unreported" }, h("p", null, (zh ? "外部 CLI：待结算 " : "External CLI: unsettled ") + count(execution.external.pendingCount) + (zh ? " · 待复核 " : " · needs review ") + count(execution.external.needsReviewCount) + (zh ? " · 失败 " : " · failed ") + count(execution.external.failedCount)), h("p", { className: "ap-guide-muted" }, zh ? "外部 CLI token 未报告；其执行结果仍须核对，不据此判断任务已完成。" : "External CLI tokens are unreported. Its results still require review and do not establish task completion.")), execution.pendingToolCount > 0 && h("p", null, (zh ? "待核对工具回执：" : "Tool receipts to reconcile: ") + execution.pendingToolCount), execution.unsettledChildCount > 0 && h("p", null, (zh ? "未结算子任务：" : "Unsettled child tasks: ") + execution.unsettledChildCount), execution.phase === "paused" && h("p", { className: "ap-guide-muted" }, zh ? "自动接续保持暂停；当前执行是否已停止，以主对话的实际执行状态为准。" : "Automatic continuation remains paused. Use the actual execution state in the main conversation to confirm whether the current turn has stopped."), h("p", { className: "ap-guide-muted" }, zh ? "执行结束或收到成果不代表阶段批准或客户验收；仍以实际成果检查为准。" : "Execution ending or a received artifact does not establish stage approval or customer acceptance. Actual artifact checks remain authoritative."));
 		}
-		function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSource, onOpenWorkbench, onTask, onUserAction }) {
+		function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSource, onOpenWorkbench, onOpenQuestion, onOpenDeliverable, onTask, onUserAction }) {
 			const h = React.createElement;
 			const EngineeringPanel = createEngineeringPanel({
 				React,
@@ -10202,12 +10378,20 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				language,
 				onUserAction
 			});
-			return function TaskGuide({ sessionId, onClose, binding }) {
+			const Corrections = createTaskCorrections({
+				React,
+				api,
+				cwd,
+				onOpenDeliverable
+			});
+			return function TaskGuide({ sessionId, onClose, binding, pendingQuestion }) {
 				const open = true;
 				const [tab, setTab] = React.useState("overview");
 				const [result, setResult] = React.useState(null), [draft, setDraft] = React.useState(null);
 				const fieldEdits = React.useRef({});
 				const taskRevision = React.useRef(-1);
+				const displayedSession = React.useRef(sessionId);
+				displayedSession.current = sessionId;
 				const [conflicts, setConflicts] = React.useState([]);
 				const [dirty, setDirty] = React.useState(false), [busy, setBusy] = React.useState(false), [message, setMessage] = React.useState(""), [error, setError] = React.useState("");
 				const text = labels[language()?.startsWith("zh") ? "zh" : "en"];
@@ -10507,18 +10691,57 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 						provisional: "Provisional",
 						conflict: "Conflict"
 					};
-					if (tab === "overview") body = h(React.Fragment, null, article("understanding", zh ? "共同理解的目标" : "Shared understanding of the goal", h(React.Fragment, null, h("p", { className: "ap-guide-objective" }, task.brief.objective || (zh ? "把目的告诉主对话，系统会结合资料逐步明确。" : "Describe your purpose in the conversation. The system will clarify it from the materials.")), provenance && h("p", { className: "ap-guide-muted" }, origin[provenance.origin] + " · " + status[provenance.status]), task.brief.scope && h("p", null, text.scope + "：" + task.brief.scope), task.brief.audience && h("p", null, text.audience + "：" + task.brief.audience), h(Interaction, {
+					const liveQuestion = pendingQuestion?.sessionId === sessionId && pendingQuestion.question ? pendingQuestion : null;
+					const recordedQuestions = model.questions.filter((row) => !liveQuestion || !(liveQuestion.callId && row.callId === liveQuestion.callId || liveQuestion.key && row.requestId === liveQuestion.key));
+					const showQuestion = (row, live = false) => h("div", {
+						key: row.id || row.key,
+						className: "ap-guide-decision"
+					}, h("p", null, row.question), row.purpose && h("p", { className: "ap-guide-muted" }, row.purpose), (onClose || onOpenQuestion && live) && h("button", {
+						type: "button",
+						disabled: dirty,
+						onClick: () => live && onOpenQuestion ? onOpenQuestion(sessionId, row) : onClose?.()
+					}, live ? row.state === "continued" ? zh ? "补充答复" : "Add a reply" : zh ? "回答这个问题" : "Answer this question" : zh ? "在主对话中补充" : "Add information in the conversation"));
+					const execution = result?.execution;
+					const step = model.currentStep || !project && task.plan?.find((row) => row.status === "pending" && !row.dependsOn?.length);
+					const blocked = [
+						"blocked",
+						"needs_review",
+						"paused"
+					].includes(execution?.phase) && execution.reason;
+					const evidenceById = new Map((task.evidence || []).filter((row) => row.status === "verified" && row.kind !== "assumption").map((row) => [row.id, row]));
+					const finding = visibleTaskFindings(task, true).filter((row) => row.status !== "superseded" && row.evidenceIds?.some((id) => evidenceById.has(id))).sort((a, b) => (b.updatedRevision || 0) - (a.updatedRevision || 0))[0];
+					const results = task.deliverables || [];
+					const preview = (row, label) => row.path && row.id && onOpenDeliverable ? h("button", {
+						type: "button",
+						disabled: dirty,
+						"aria-label": (zh ? "预览文件：" : "Preview file: ") + (row.title || row.path),
+						onClick: async () => {
+							try {
+								await onOpenDeliverable(row.id, sessionId);
+							} catch (e) {
+								if (displayedSession.current === sessionId) setError((zh ? "预览失败：" : "Preview failed: ") + (e?.message || e));
+							}
+						}
+					}, label) : label;
+					const affectedNames = new Map([...(task.plan || []).map((row) => ["plan:" + row.id, row.title]), ...results.map((row) => ["deliverable:" + row.id, row.title || row.path])]);
+					if (tab === "overview") body = h(React.Fragment, null, article("understanding", zh ? "这次要达成什么" : "What we are aiming for", h(React.Fragment, null, h("p", { className: "ap-guide-objective" }, task.brief.objective || (task.latestRequest ? zh ? "已收到对话中的要求，任务目标待整理。" : "Your request was received. The task goal has yet to be recorded." : zh ? "在对话里说说你想拿到什么成果。" : "Tell the agent what you want to receive.")), provenance && h("p", { className: "ap-guide-muted" }, origin[provenance.origin] + " · " + status[provenance.status]), liveQuestion && h("section", { "aria-label": text.unanswered }, h("h4", null, liveQuestion.state === "continued" ? zh ? "仍可补充" : "You can still respond" : zh ? "待你明确" : "Your input"), showQuestion(liveQuestion, true)), result?.task?.sessionId === sessionId && result.correctionReceipts?.length > 0 && h(Corrections, {
+						key: sessionId,
+						sessionId,
+						receipts: result.correctionReceipts,
+						zh,
+						disabled: dirty
+					}), blocked && h("div", { "data-task-progress": "next" }, h("h4", null, zh ? "当前执行情况" : "Execution status"), h("p", null, blocked)), !blocked && step?.status === "blocked" && h("div", { "data-task-progress": "next" }, h("h4", null, zh ? "这一步受阻" : "This step is blocked"), h("p", null, step.title), step.gaps?.length > 0 && h("p", null, step.gaps[0])), finding && h("div", { "data-task-progress": "finding" }, h("h4", null, zh ? "最近有依据的发现" : "Latest finding with evidence"), h("p", null, finding.status === "resolved" && finding.resolution || finding.summary || finding.title), finding.status === "open" && finding.goalImpact && h("p", null, finding.goalImpact), ...finding.evidenceIds.filter((id) => evidenceById.has(id)).slice(0, 2).map((id) => sourceReference(h, evidenceById.get(id), openSource, language()))), results.length > 0 && h("div", { "data-task-progress": "deliverables" }, h("h4", null, zh ? "已登记的成果" : "Registered deliverables"), ...results.slice(0, 3).map((row) => h("p", { key: row.id }, preview(row, row.title || row.path || row.id), " · ", displayState(row.status), " · ", row.verification ? (zh ? "核验记录：" : "Verification: ") + displayState(row.verification.status) : zh ? "尚无核验记录" : "No verification record")), h("button", { onClick: () => setTab("delivery") }, zh ? "查看成果和核验记录" : "View deliverables and checks")), !finding && !results.length && h("p", { className: "ap-guide-muted" }, model.coverage.reviewed > 0 ? (zh ? "已复核资料：" : "Sources reviewed: ") + model.coverage.reviewed : model.coverage.parsed > 0 ? (zh ? "已抽取资料：" : "Sources extracted: ") + model.coverage.parsed : zh ? "有据可查的发现和成果将在这里显示。" : "Findings with verified evidence and registered deliverables will appear here."), !blocked && step && step.status !== "blocked" && h("div", { "data-task-progress": "next" }, h("h4", null, zh ? "计划中的工作" : "Planned work"), h("p", null, step.title)), recordedQuestions.length > 0 && h("details", null, h("summary", null, zh ? "任务记录中的待明确事项" : "Open items in the task record"), recordedQuestions.map((row) => showQuestion(row))), h(Interaction, {
 						sessionId,
 						result,
 						disabled: busy || dirty,
 						onChanged: receiveAction,
 						onOpenChat: onClose
-					}), h("details", null, h("summary", null, zh ? "查看与修正具体字段" : "Review and correct specific fields"), h("button", { onClick: () => setTab("goal") }, zh ? "修正某项理解" : "Correct an item")), onClose && h("button", { onClick: onClose }, zh ? "继续在对话中说明" : "Continue in the conversation"))), project && article("binding", zh ? "与专业化工作台的关联" : "Professional workbench connection", h(React.Fragment, null, project.projectGoal && h("p", null, (zh ? "项目总目标：" : "Project goal: ") + project.projectGoal), h("p", null, (zh ? "当前阶段：" : "Current stage: ") + (project.stageLabel || project.stageId || text.empty)), h("p", { className: "ap-guide-muted" }, zh ? "本次任务为当前阶段贡献成果，项目总目标与阶段审批由工作台保留。" : "This task contributes to the current stage. The workbench retains the project goal and stage approvals."), h(StageControls, {
+					}), h("details", null, h("summary", null, zh ? "查看目标细节" : "Goal details"), task.brief.scope && h("p", null, text.scope + "：" + task.brief.scope), task.brief.audience && h("p", null, text.audience + "：" + task.brief.audience), h("button", { onClick: () => setTab("goal") }, zh ? "修正某项理解" : "Correct an item")))), project && article("binding", zh ? "与专业化工作台的关联" : "Professional workbench connection", h(React.Fragment, null, project.projectGoal && h("p", null, (zh ? "项目总目标：" : "Project goal: ") + project.projectGoal), h("p", null, (zh ? "当前阶段：" : "Current stage: ") + (project.stageLabel || project.stageId || text.empty)), h("p", { className: "ap-guide-muted" }, zh ? "本次任务为当前阶段贡献成果，项目总目标与阶段审批由工作台保留。" : "This task contributes to the current stage. The workbench retains the project goal and stage approvals."), h(StageControls, {
 						sessionId,
 						task,
 						binding: project,
 						onChanged: (next) => next ? receiveAction(next) : reload()
-					}))), article("quality", zh ? "专业执行口径" : "Professional execution policy", h(React.Fragment, null, h("p", null, model.depthEnabled ? zh ? "专业深度已启用：加强方法、证据与验收项审阅。" : "Professional depth is on: enhanced methods, evidence and acceptance review." : zh ? "基础专业检查持续生效；可在输入区主动开启专业深度。" : "Core professional checks apply. Turn on professional depth in the composer for additional review."), h("p", { className: "ap-guide-muted" }, zh ? "调整开关会保留已有依据、发现和检查记录。" : "Changing the switch preserves evidence, findings and check records."))), (model.constraints.length > 0 || model.corrections.length > 0) && article("constraints", zh ? "持续生效的约束与最新修正" : "Persistent constraints and latest corrections", h(React.Fragment, null, h("p", { className: "ap-guide-muted" }, zh ? "这些要求跨压缩保留；资料引用不构成用户指令，撤销会使相关成果重新待核验。" : "These requirements survive compaction. Quoted documents do not establish user authority; revocation requires affected results to be checked again."), ...model.constraints.map((row) => h("div", {
+					}))), h("details", null, h("summary", null, zh ? "查看依据、约束与执行记录" : "Evidence, constraints and execution records"), article("quality", zh ? "专业执行口径" : "Professional execution policy", h(React.Fragment, null, h("p", null, model.depthEnabled ? zh ? "专业深度已启用：加强方法、证据与验收项审阅。" : "Professional depth is on: enhanced methods, evidence and acceptance review." : zh ? "基础专业检查持续生效；可在输入区主动开启专业深度。" : "Core professional checks apply. Turn on professional depth in the composer for additional review."), h("p", { className: "ap-guide-muted" }, zh ? "调整开关会保留已有依据、发现和检查记录。" : "Changing the switch preserves evidence, findings and check records."))), (model.constraints.length > 0 || model.corrections.length > 0) && article("constraints", zh ? "持续生效的约束与最新修正" : "Persistent constraints and latest corrections", h(React.Fragment, null, h("p", { className: "ap-guide-muted" }, zh ? "这些要求跨压缩保留；资料引用不构成用户指令，撤销会使相关成果重新待核验。" : "These requirements survive compaction. Quoted documents do not establish user authority; revocation requires affected results to be checked again."), ...model.constraints.map((row) => h("div", {
 						key: row.id,
 						"data-directive-id": row.id
 					}, h("p", null, row.text), h("p", { className: "ap-guide-muted" }, (zh ? "来自用户 · 任务版本 " : "From user · Task revision ") + row.updatedRevision), h("button", {
@@ -10527,7 +10750,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					}, zh ? "撤销这项约束" : "Revoke this constraint"))), ...model.corrections.filter((row) => !model.constraints.some((active) => active.id === row.id)).map((row) => h("p", {
 						key: row.id,
 						className: "ap-guide-muted"
-					}, (row.kind === "revocation" ? zh ? "已明确撤销：" : "Explicitly revoked: " : zh ? "修正记录：" : "Correction: ") + row.text)))), model.questions.length > 0 && article("questions", text.unanswered, h(React.Fragment, null, ...model.questions.map((row) => h("div", { key: row.id }, h("p", null, row.question), row.purpose && h("p", { className: "ap-guide-muted" }, row.purpose), row.provider && h("p", { className: "ap-guide-muted" }, zh ? "请在主对话的原生问答卡中回答。" : "Answer in the native question card in the conversation."))), onClose && h("button", { onClick: onClose }, model.questions.some((row) => row.provider) ? zh ? "前往原生问答" : "Go to the native question card" : zh ? "在主对话中补充" : "Add information in the conversation"))), h("h3", null, zh ? "围绕目标的发现" : "Findings related to your goal"), task.findings?.length ? renderTaskFindings(h, task, language(), openSource, {
+					}, (row.kind === "revocation" ? zh ? "已明确撤销：" : "Explicitly revoked: " : zh ? "修正记录：" : "Correction: ") + row.text)))), h("h3", null, zh ? "围绕目标的发现" : "Findings related to your goal"), task.findings?.length ? renderTaskFindings(h, task, language(), openSource, {
 						includeResolved: true,
 						onOpenChat: onClose,
 						renderActions: (finding) => h(Interaction, {
@@ -10546,7 +10769,10 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 						sessionId,
 						cwd: cwd(),
 						hideEmpty: true
-					}), article("progress", zh ? "实际工作进展" : "Actual work progress", h(React.Fragment, null, model.currentStep && h("p", null, (zh ? "当前重点：" : "Current focus: ") + model.currentStep.title), h("div", { className: "ap-guide-progress" }, h("span", null, (zh ? "资料抽取：" : "Source extraction: ") + model.coverage.parsed + "/" + model.coverage.total), h("span", null, (zh ? "专业复核：" : "Professional review: ") + model.coverage.reviewed + "/" + model.coverage.total), h("span", null, (zh ? "缺失 / 不可读：" : "Missing / unreadable: ") + model.coverage.missing + " / " + model.coverage.unreadable), h("span", null, (zh ? "客户验收：" : "Customer acceptance: ") + model.delivery.accepted + "/" + model.delivery.total)), model.coverage.total === 0 && h("p", { className: "ap-guide-muted" }, zh ? "尚未登记资料检查对象，不推算完成率。" : "No source inspection objects have been registered yet."), h("button", { onClick: () => setTab("plan") }, text.plan), h("button", { onClick: () => setTab("delivery") }, text.delivery))), renderTaskExecution(h, result?.execution, language()), model.changes.length > 0 && article("changes", zh ? "调整记录" : "Adjustment history", h(React.Fragment, null, ...model.changes.slice(0, 8).map((row) => h("div", { key: row.sequence }, h("p", null, row.summary), row.affectedRefs?.length > 0 && h("p", { className: "ap-guide-muted" }, (zh ? "受影响：" : "Affected: ") + row.affectedRefs.join("、")))))));
+					}), article("progress", zh ? "实际工作进展" : "Actual work progress", h(React.Fragment, null, model.currentStep && h("p", null, (zh ? "当前重点：" : "Current focus: ") + model.currentStep.title), h("div", { className: "ap-guide-progress" }, h("span", null, (zh ? "资料抽取：" : "Source extraction: ") + model.coverage.parsed + "/" + model.coverage.total), h("span", null, (zh ? "专业复核：" : "Professional review: ") + model.coverage.reviewed + "/" + model.coverage.total), h("span", null, (zh ? "缺失 / 不可读：" : "Missing / unreadable: ") + model.coverage.missing + " / " + model.coverage.unreadable), h("span", null, (zh ? "客户验收：" : "Customer acceptance: ") + model.delivery.accepted + "/" + model.delivery.total)), model.coverage.total === 0 && h("p", { className: "ap-guide-muted" }, zh ? "尚未登记资料检查对象，不推算完成率。" : "No source inspection objects have been registered yet."), h("button", { onClick: () => setTab("plan") }, text.plan), h("button", { onClick: () => setTab("delivery") }, text.delivery))), renderTaskExecution(h, result?.execution, language()), model.changes.length > 0 && article("changes", zh ? "调整记录" : "Adjustment history", h(React.Fragment, null, ...model.changes.slice(0, 8).map((row) => {
+						const names = (row.affectedRefs || []).map((ref) => affectedNames.get(ref)).filter(Boolean);
+						return h("div", { key: row.sequence }, h("p", null, row.summary), names.length > 0 && h("p", { className: "ap-guide-muted" }, (zh ? "涉及：" : "Applies to: ") + names.join(zh ? "、" : ", ")));
+					})))));
 					if (tab === "responses") body = renderTenderResponseCoverage(h, result?.responseCoverage, {
 						locale: language(),
 						onOpenFile: (path, locator) => window.dispatchEvent(new CustomEvent("agent-pi-open-file", { detail: {
@@ -10625,7 +10851,7 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 					if (tab === "delivery") body = h(React.Fragment, null, h("p", null, result?.audit?.customerAccepted ? text.accepted : result?.audit?.readyForCustomerReview ? text.ready : text.review), result?.audit?.issues?.map((row, index) => h("p", {
 						key: index,
 						className: "ap-guide-error"
-					}, row.detail)), (draft.deliverables || []).map((row) => article(row.id, row.title || row.path?.split(/[\\/]/).pop() || row.id, h(React.Fragment, null, h("p", null, row.path), h("p", null, displayState(row.status) + " · " + displayState(row.signature)), h("button", {
+					}, row.detail)), (draft.deliverables || []).map((row) => article(row.id, row.title || row.path?.split(/[\\/]/).pop() || row.id, h(React.Fragment, null, h("p", null, preview(row, row.path)), h("p", null, displayState(row.status) + " · " + displayState(row.signature)), h("button", {
 						disabled: busy || dirty,
 						onClick: () => taskAction("verify", { deliverableId: row.id })
 					}, zh ? "核验实际成果" : "Verify actual artifact"), row.verification ? h("div", { "data-verification-status": row.verification.status }, h("p", null, (zh ? "审核凭据：" : "Verification receipt: ") + displayState(row.verification.status) + " · " + row.verification.ruleVersion), h("p", { className: "ap-guide-muted" }, (zh ? "成果 SHA：" : "Artifact SHA: ") + (row.verification.artifactSha256 || "—")), h("p", { className: "ap-guide-muted" }, (zh ? "输入任务版本：" : "Input task revision: ") + row.verification.taskRevision + " · " + (row.verification.inputFingerprint || "").slice(0, 16)), ...Object.entries(row.verification.sourceHashes || {}).map(([path, hash]) => h("p", {
@@ -10648,6 +10874,12 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 						})) })
 					}, text.accept) : null);
 				}
+				const tabButton = (key) => h("button", {
+					key,
+					role: "tab",
+					"aria-selected": tab === key,
+					onClick: () => setTab(key)
+				}, key === "responses" ? text === labels.zh ? "响应对照" : "Response coverage" : text[key]);
 				return h("section", {
 					className: "ap-task-guide",
 					"data-conversation-composer-overlay": "",
@@ -10656,17 +10888,13 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 				}, h("header", null, h("h2", null, text.title), onClose ? h("button", { onClick: onClose }, text.close) : null), h("nav", { "aria-label": text.title }, [
 					"overview",
 					...result?.responseCoverage ? ["responses"] : [],
+					"delivery"
+				].map(tabButton), h("details", null, h("summary", null, text === labels.zh ? "任务详情" : "Task details"), [
 					"goal",
 					"basis",
 					"plan",
-					"capabilities",
-					"delivery"
-				].map((key) => h("button", {
-					key,
-					role: "tab",
-					"aria-selected": tab === key,
-					onClick: () => setTab(key)
-				}, key === "responses" ? text === labels.zh ? "响应对照" : "Response coverage" : text[key]))), h("main", null, h("p", { className: "ap-guide-muted" }, text.reminder), error ? h("p", {
+					"capabilities"
+				].map(tabButton))), h("main", null, error ? h("p", {
 					role: "alert",
 					className: "ap-guide-error"
 				}, error) : null, message ? h("p", { role: "status" }, message) : null, conflicts.length > 0 ? h("div", null, h("p", null, conflicts.join("、")), h("button", {
@@ -10941,9 +11169,27 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 		//#region ../../vendor/deepseek-harness/packages/util/workspace-path/src/file-address.ts
 		/** The scheme and type every file address opens with. */
 		const FILE_ADDRESS_PREFIX = "dsh-resource://file/";
+		/** Component-encode one id or path segment, keeping `:` literal for drive letters. */
+		function encodeSegment(segment) {
+			return encodeURIComponent(segment).replace(/%3A/gi, ":");
+		}
+		/** Encode a `/`-separated path segment by segment. */
+		function encodePath(path) {
+			return path.split("/").map(encodeSegment).join("/");
+		}
 		/** Whether a decoded first path segment is a Windows drive (`C:`). */
 		function isDriveSegment(segment) {
 			return segment !== void 0 && /^[A-Za-z]:$/.test(segment);
+		}
+		/**
+		* Build the address of a file read through one Session.
+		* @param sessionId - the Session whose Host workspace resolves the path.
+		* @param path - absolute or workspace-relative path; backslashes are normalized to `/`, and leading `./` prefixes are dropped.
+		* @returns the `dsh-resource://file/session/<sessionId>/<path>` address.
+		*/
+		function sessionFileAddress(sessionId, path) {
+			const normalized = path.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+			return `${FILE_ADDRESS_PREFIX}session/${encodeSegment(sessionId)}/${encodePath(normalized)}`;
 		}
 		/**
 		* Read a file address back into its parts without resolving `.` or `..`.
@@ -11011,6 +11257,13 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 		}
 		//#endregion
 		//#region src/client/native-work-file-preview.js
+		function openTaskDeliverable(sidebar, sessionId, task, deliverableId) {
+			if (!sidebar?.openResourceIn || !sessionId || task?.sessionId !== sessionId) return false;
+			const row = task.deliverables?.find((item) => item.id === deliverableId);
+			if (!row?.path) return false;
+			sidebar.openResourceIn(sessionId, sessionFileAddress(sessionId, row.path), { destination: "sidebar" });
+			return true;
+		}
 		/** Route alpha.2 delivery cards into the existing full Office/CAD viewers. */
 		function installNativeWorkFilePreviews(ctx, { React, ReactDOM, FilePreviewOverlay }) {
 			const h = React.createElement;
@@ -16802,6 +17055,33 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			};
 		};
 		const openTaskView = (id, view) => taskViews.get(id)?.at(-1)?.(view, "");
+		const noSubscription = () => () => {};
+		const noSnapshot = () => void 0;
+		const useQuestionSource = (source) => react.useSyncExternalStore(source?.subscribe || noSubscription, source?.getSnapshot || noSnapshot);
+		function questionSources(id) {
+			const projections = id && runtime.sessions?.binding?.(id)?.session.projections;
+			return {
+				seats: runtime.uiSession?.pendingInteractions,
+				questions: runtime.userQuestionPanels ? projections?.faceOf?.("userQuestions") : void 0,
+				inbox: projections?.faceOf?.("inbox")
+			};
+		}
+		function usePendingTaskQuestion(id) {
+			const sources = questionSources(id);
+			const readSeat = react.useCallback(() => sources.seats?.getSnapshot().get(id), [sources.seats, id]);
+			const card = react.useSyncExternalStore(sources.seats?.subscribe || noSubscription, readSeat);
+			const readAnswerableState = react.useCallback(() => {
+				const state = card?.kind === "question" && card.getSnapshot?.();
+				return state && !state.closed && state.channel !== "none" ? state.state : null;
+			}, [card]);
+			react.useSyncExternalStore(card?.kind === "question" && card.subscribe || noSubscription, readAnswerableState);
+			return nativeTaskQuestion(id, card, useQuestionSource(sources.questions), useQuestionSource(sources.inbox));
+		}
+		function openTaskQuestion(id, row) {
+			const open = taskViews.get(id)?.at(-1);
+			if (!open) return;
+			if (!openNativeTaskQuestion(id, row, questionSources(id), runtime.userQuestionPanels, open)) showToast(langState.lang === "zh" ? "此问题当前无法作答。" : "This question is no longer available to answer.");
+		}
 		const taskSubscriptions = (id, listener) => {
 			const dsh = subscribeSessionWithChat(id, codexTurnAuthorities(id)?.session, listener);
 			const changed = (event) => {
@@ -16875,6 +17155,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			subscribe: taskSubscriptions,
 			onOpenSource: openTaskSource,
 			onUserAction: performTaskUserAction,
+			onOpenQuestion: openTaskQuestion,
 			onOpenChat: (id) => openTaskView(id, "chat"),
 			onOpenTask: (id) => openTaskView(id, "agent-pi-task-guide"),
 			onOpenWorkbench: openTaskWorkbench,
@@ -16883,11 +17164,13 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		function ProfessionalSummary(props) {
 			const id = props.sessionId || "";
 			const capabilities = productCapabilities.use();
+			const pendingQuestion = usePendingTaskQuestion(id);
 			useApLang();
 			react.useEffect(() => rememberTaskView(id, props.openView), [id, props.openView]);
 			return capabilities.taskGuide ? h(TaskSummary, {
 				sessionId: id,
 				visible: props.visible,
+				pendingQuestion,
 				onOpenTask: () => props.openView("agent-pi-task-guide", "")
 			}) : null;
 		}
@@ -16905,6 +17188,10 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			React: react,
 			api,
 			onUserAction: performTaskUserAction,
+			onOpenQuestion: openTaskQuestion,
+			onOpenDeliverable: (deliverableId, sessionId) => {
+				if (!openTaskDeliverable(runtime.sidebarRight, sessionId, professionalTasks.get(sessionId)?.task, deliverableId)) throw new Error(langState.lang === "zh" ? "当前会话无法打开这份成果，请刷新任务后重试。" : "This deliverable cannot be opened in this conversation. Refresh the task and try again.");
+			},
 			cwd: () => snapshotComposer()?.cwd || "",
 			language: () => document.documentElement.lang || "zh",
 			subscribe: taskSubscriptions,
@@ -16915,9 +17202,11 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		function TaskGuideView(props) {
 			useApLang();
 			const capabilities = productCapabilities.use();
+			const pendingQuestion = usePendingTaskQuestion(props.sessionId);
 			react.useEffect(() => rememberTaskView(props.sessionId || "", props.openView), [props.sessionId, props.openView]);
 			return capabilities.taskGuide ? h(TaskGuide, {
 				sessionId: props.sessionId || "",
+				pendingQuestion,
 				onClose: () => props.openView("chat", "")
 			}) : h("p", null, langState.lang === "zh" ? "任务引导插件未启用。" : "Task guide plugin is not enabled.");
 		}
@@ -18425,6 +18714,18 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				React: react,
 				ReactDOM: react_dom,
 				FilePreviewOverlay
+			});
+			ctx.inject(["uiSession"], (scope) => {
+				runtime.uiSession = scope.uiSession;
+				scope.on("dispose", () => {
+					runtime.uiSession = void 0;
+				});
+			});
+			ctx.inject(["userQuestionPanels"], (scope) => {
+				runtime.userQuestionPanels = scope.get("userQuestionPanels");
+				scope.on("dispose", () => {
+					runtime.userQuestionPanels = void 0;
+				});
 			});
 			ctx.inject(["sidebarRight"], (scope) => {
 				runtime.sidebarRight = scope.sidebarRight;

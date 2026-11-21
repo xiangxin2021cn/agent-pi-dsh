@@ -39,7 +39,8 @@ function makeToolchainFixture(t, npmExit = 0, { version = '3.3.5', extraArgs = [
   mkdirSync(globalBin, { recursive: true })
   copyFileSync(packScript, fixtureScript)
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ version, agentPiProduct: { edition: 'mainline', artifactStem: 'Agent-Pi-DSH' } }))
-  writeFileSync(join(desktop, 'package.json'), JSON.stringify({ version, build: { appId: 'do.agentpi.dsh', productName: 'Agent Pi DSH', win: { executableName: 'agent-pi-DSH' } } }))
+  const { devDependencies } = JSON.parse(readFileSync(join(root, 'apps', 'desktop', 'package.json'), 'utf8'))
+  writeFileSync(join(desktop, 'package.json'), JSON.stringify({ version, devDependencies, build: { appId: 'do.agentpi.dsh', productName: 'Agent Pi DSH', win: { executableName: 'agent-pi-DSH' } } }))
   copyFileSync(process.execPath, join(nodeBin, 'node.exe'))
   writeFileSync(join(nodeBin, 'node_modules', 'npm', 'bin', 'npm-cli.js'), [
     "const { appendFileSync, mkdirSync } = require('node:fs')",
@@ -55,7 +56,7 @@ function makeToolchainFixture(t, npmExit = 0, { version = '3.3.5', extraArgs = [
   writeCmd(join(desktop, 'node_modules', '.bin', 'install-electron.cmd'), [
     'echo install-electron:%*>> "%PACK_TEST_LOG%"',
     'mkdir "%PACK_TEST_DESKTOP%\\node_modules\\electron\\dist"',
-    'echo v43.4.1> "%PACK_TEST_DESKTOP%\\node_modules\\electron\\dist\\version"',
+    `> "%PACK_TEST_DESKTOP%\\node_modules\\electron\\dist\\version" echo v${devDependencies.electron}`,
     'exit /b 0',
   ].join('\r\n'))
   writeCmd(join(desktop, 'node_modules', '.bin', 'electron-builder.cmd'), 'echo electron-builder:%*>> "%PACK_TEST_LOG%"\r\nexit /b 0')
@@ -80,7 +81,7 @@ test('runs npm through the resolved Node npm CLI and local Electron commands', (
   const result = makeToolchainFixture(t)
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
   assert.deepEqual(result.log, [
-    'node-npm:install --no-fund --no-audit',
+    'node-npm:ci --no-fund --no-audit',
     'install-electron:--no',
     'electron-builder:--win --dir',
   ])
@@ -89,8 +90,8 @@ test('runs npm through the resolved Node npm CLI and local Electron commands', (
 test('stops before Electron commands when the resolved npm CLI fails', (t) => {
   const result = makeToolchainFixture(t, 47)
   assert.notEqual(result.status, 0)
-  assert.match(`${result.stdout}\n${result.stderr}`, /desktop npm install --no-fund --no-audit failed: 47/)
-  assert.deepEqual(result.log, ['node-npm:install --no-fund --no-audit'])
+  assert.match(`${result.stdout}\n${result.stderr}`, /desktop npm ci --no-fund --no-audit failed: 47/)
+  assert.deepEqual(result.log, ['node-npm:ci --no-fund --no-audit'])
 })
 
 test('v3.6.0 and later packaging rejects stale-runtime reuse switches', (t) => {

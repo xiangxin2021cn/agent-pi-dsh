@@ -30,6 +30,62 @@ function guide(f,result,options={}) {
   },cwd:()=>'/isolated-fixture',language:()=>options.locale||'zh',...options})
 }
 
+test('a correction opens the matching full document snapshot and refuses a changed version',async()=>{
+  const f=await fixture(),sessionId='original-session',hash='a'.repeat(64)
+  const location={kind:'paragraph',paragraph:3,text:'采用补遗金额'}
+  const receipt={id:'r1',messageId:'m1',request:'请以补遗调整金额。',taskRevision:3,
+    deliverableId:'d1',title:'费用说明',afterSha256:hash,locations:[location]}
+  const result={task:task(sessionId),correctionReceipts:[receipt]}
+  const paragraphs=['费用说明','','采用补遗金额 68 万元。','单位为人民币。'],opened=[]
+  let changed=false
+  const Guide=guide(f,result,{api:async(url,_cwd,options)=>{
+    assert.notEqual(options?.method,'POST')
+    const query=new URL(url,'http://localhost').searchParams
+    if(query.get('action')==='correction_location') {
+      assert.deepEqual([query.get('sessionId'),query.get('receiptId'),query.get('index'),query.get('view')],[sessionId,'r1','0','1'])
+      return {sessionId,deliverableId:'d1',cwd:'/isolated',sha256:changed?'b'.repeat(64):hash,location,paragraphs}
+    }
+    return url.includes('/engineering?')?{runs:[],project:{objects:[]}}:result
+  },onOpenDeliverable:(...args)=>opened.push(args)})
+  try {
+    await f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId})))
+    assert.equal(f.document.querySelector('.ap-task-correction-group blockquote').textContent,receipt.request)
+    await click(f,button(f,'第 3 段'))
+    assert.equal(f.document.querySelectorAll('.ap-correction-document p').length,4)
+    assert.equal(f.document.activeElement.getAttribute('aria-current'),'location')
+    assert.equal(f.document.activeElement.textContent,paragraphs[2])
+    await click(f,button(f,'打开完整文件'));assert.deepEqual(opened,[['d1',sessionId]])
+    changed=true
+    await click(f,button(f,'第 3 段'))
+    assert.match(f.document.querySelector('[role=alert]').textContent,/版本或修改位置已变化/)
+    assert.equal(f.document.querySelector('.ap-correction-preview'),null)
+  } finally {await f.close()}
+})
+
+test('switching sessions during a correction lookup cannot show the previous project document',async()=>{
+  const f=await fixture(),hash='a'.repeat(64),location={kind:'paragraph',paragraph:1,text:'原文'}
+  const receipt={id:'r1',messageId:'m1',request:'调整原文',taskRevision:2,deliverableId:'d1',afterSha256:hash,locations:[location]}
+  let complete,signal
+  const Guide=guide(f,{}, {api:async(url,_cwd,options)=>{
+    const query=new URL(url,'http://localhost').searchParams,sessionId=query.get('sessionId')
+    if(query.get('action')==='correction_location') {
+      signal=options.signal
+      return new Promise(resolve=>{complete=()=>resolve({sessionId,sha256:hash,deliverableId:'d1',location,paragraphs:['原文']})})
+    }
+    if(url.includes('/engineering?'))return {runs:[],project:{objects:[]}}
+    return {task:task(sessionId),correctionReceipts:sessionId==='original-session'?[receipt]:[]}
+  }})
+  try {
+    await f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId:'original-session'})))
+    await click(f,button(f,'第 1 段'))
+    await f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId:'new-session'})))
+    assert.ok(signal.aborted)
+    await f.React.act(async()=>complete())
+    assert.equal(f.document.querySelector('.ap-correction-preview'),null)
+    assert.equal(f.document.querySelector('.ap-task-correction-group'),null)
+  } finally {await f.close()}
+})
+
 test('the full task view shows host execution receipts and remaining limits without authorizing or accepting work',async()=>{
   const f=await fixture(),result={task:task('original-session'),execution:execution()}
   const Guide=guide(f,result)
@@ -119,4 +175,75 @@ test('external CLI receipts stay separate from DSH-known allowances and unreport
       assert.match(external().textContent,locale==='zh'?/待结算 待核对/:/unsettled Unconfirmed/)
     }finally{await f.close()}
   }
+})
+
+test('overview shows the live decision before evidence, opens its owner and keeps historical questions in details',async()=>{
+  const f=await fixture(),record=task('original-session'),opened=[]
+  record.questions=[{id:'ledger',callId:'call',status:'open',question:'同一道已投影问题',provider:'dsh'},{id:'old',status:'open',question:'账本遗留项',provider:'dsh'}]
+  record.evidence=[{id:'source',kind:'source',status:'verified',title:'图纸 A2',locator:'a.pdf:2'}]
+  record.findings=[{id:'finding',status:'open',title:'板厚',summary:'图纸注明 300 毫米',goalImpact:'修正工程量',evidenceIds:['source'],updatedRevision:4}]
+  record.plan=[{id:'slab',title:'核算底板',status:'working'}]
+  record.deliverables=[{id:'calc',title:'工程量底稿',status:'draft'}]
+  record.recentChanges=[{sequence:1,summary:'调整计算范围',affectedRefs:['plan:slab','deliverable:calc','deliverable:missing']}]
+  const Guide=guide(f,{task:record},{onOpenQuestion:(...values)=>opened.push(values)})
+  const active={sessionId:'original-session',key:'request',callId:'call',question:'工程量按哪版图？',state:'open'}
+  const render=question=>f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId:'original-session',pendingQuestion:question})))
+  try {
+    await render(active)
+    const main=f.document.querySelector('main'),first=main.querySelector('article')
+    assert.equal(f.document.querySelector('textarea,input'),null)
+    assert.ok(first.textContent.indexOf('工程量按哪版图？')<first.textContent.indexOf('图纸注明 300 毫米'))
+    assert.match(first.textContent,/已登记的成果工程量底稿 · 草稿 · 尚无核验记录/)
+    assert.equal(main.textContent.includes('同一道已投影问题'),false)
+    assert.match(main.textContent,/涉及：核算底板、工程量底稿/)
+    assert.equal(main.textContent.includes('deliverable:missing'),false)
+    await click(f,button(f,'回答这个问题'))
+    assert.deepEqual(opened,[['original-session',active]])
+    assert.equal(button(f,'重新规划').closest('details').open,false)
+    assert.equal(button(f,'修正目标').closest('details').open,false)
+    await render({...active,state:'continued'})
+    assert.match(first.textContent,/仍可补充/)
+    assert.ok(button(f,'补充答复'))
+    await render({...active,sessionId:'some-other-session'})
+    assert.equal(first.textContent.includes('工程量按哪版图？'),false)
+    assert.equal(button(f,'回答这个问题'),undefined)
+  } finally {await f.close()}
+})
+
+test('overview distinguishes an existing request, an actual blocker and an unsupported finding',async()=>{
+  const f=await fixture(),record=task('original-session')
+  record.brief.objective='';record.latestRequest='Review a drawing'
+  record.plan=[{id:'p',title:'Calculate the basement',status:'working'}]
+  record.evidence=[{id:'guess',kind:'assumption',status:'verified',title:'Assumed date'}]
+  record.findings=[{id:'f',status:'open',title:'Unsupported',summary:'Hypothesis only',evidenceIds:['guess'],updatedRevision:1}]
+  const Guide=guide(f,{task:record,execution:{phase:'blocked',reason:'The output path is unavailable.'}},{locale:'en'})
+  try {
+    await f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId:'original-session'})))
+    const first=f.document.querySelector('main article')
+    assert.match(first.textContent,/Your request was received/)
+    assert.match(first.textContent,/Execution statusThe output path is unavailable/)
+    assert.doesNotMatch(first.textContent,/Hypothesis only|Calculate the basement|Running|Your input/)
+    assert.equal(first.querySelector('[data-task-progress="finding"]'),null)
+  } finally {await f.close()}
+})
+
+test('only registered files with a preview handler open, using their stable ID without verification or acceptance',async()=>{
+  const f=await fixture(),record=task('original-session'),opened=[]
+  record.deliverables=[{id:'estimate-v2',title:'Estimate',path:'out/estimate.pdf',status:'draft'},{id:'planned',title:'Planned drawing',status:'draft'}]
+  const Guide=guide(f,{task:record},{locale:'en',onOpenDeliverable:async(id,sessionId)=>{
+    opened.push([id,sessionId]);if(opened.length===2)throw new Error('File no longer exists')
+  }})
+  try {
+    await f.React.act(async()=>f.root.render(f.React.createElement(Guide,{sessionId:'original-session'})))
+    const preview=()=>f.document.querySelector('button[aria-label="Preview file: Estimate"]')
+    assert.equal(preview().textContent,'Estimate')
+    assert.equal(button(f,'Planned drawing'),undefined)
+    await click(f,preview())
+    await click(f,button(f,'Delivery checks'))
+    assert.equal(preview().textContent,'out/estimate.pdf')
+    await click(f,preview())
+    assert.match(f.document.querySelector('[role=alert]').textContent,/Preview failed: File no longer exists/)
+    assert.deepEqual(opened,[['estimate-v2','original-session'],['estimate-v2','original-session']])
+    assert.equal(record.deliverables[0].status,'draft')
+  } finally {await f.close()}
 })

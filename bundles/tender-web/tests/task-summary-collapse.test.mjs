@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { createProfessionalTaskSummary } from '../src/client/professional-task-summary.js'
+import { createProfessionalTaskSummary, nativeTaskQuestion, openNativeTaskQuestion } from '../src/client/professional-task-summary.js'
 
 function vendorPackage(name, entry='') {
   const pnpm=resolve(fileURLToPath(new URL('../../../vendor/deepseek-harness/node_modules/.pnpm/',import.meta.url)))
@@ -23,6 +23,82 @@ async function fixture() {
 }
 const task=id=>({sessionId:id,revision:1,brief:{objective:`工程量复核 ${id}`},deliverables:[{id:'book',path:'book.xlsx'}],findings:[],questions:[],quality:{enabled:true}})
 const button=(f,text)=>[...f.document.querySelectorAll('button')].find(row=>row.textContent===text)
+
+test('only a live native question appears beside the collapsed task, including the session-scoped legacy card',async()=>{
+  const f=await fixture(), calls=[]
+  const Summary=createProfessionalTaskSummary({React:f.React,language:()=> 'zh',onOpenQuestion:(...args)=>calls.push(args)})
+  const card={sessionId:'one',kind:'question',key:'question:legacy:1',questions:[{question:'采用哪份清单？'}],getSnapshot:()=>({channel:'waterfall',state:'open'})}
+  const pending=nativeTaskQuestion('one',card)
+  const render=(sessionId,pendingQuestion)=>f.React.act(async()=>f.root.render(f.React.createElement(Summary,{sessionId,taskResult:{task:{...task(sessionId),questions:[{id:'q',question:'待核对',status:'open'}]}},pendingQuestion})))
+  try {
+    await render('one',pending)
+    const decision=button(f,'待你决定')
+    assert.ok(decision);assert.match(decision.getAttribute('aria-label'),/采用哪份清单/)
+    await f.click(decision);assert.deepEqual(calls,[['one',pending]])
+    assert.equal(f.document.querySelector('.ap-task-summary-toggle').getAttribute('aria-expanded'),'false')
+    await render('two',pending);assert.equal(button(f,'待你决定'),undefined)
+    await render('one',null);assert.equal(button(f,'待你决定'),undefined)
+    for(const overrides of [{sessionId:'two'},{kind:'plan-review'},{review:[]},{getSnapshot:()=>({channel:'none'})},{getSnapshot:()=>({closed:true,channel:'waterfall'})}])
+      assert.equal(nativeTaskQuestion('one',{...card,...overrides}),null)
+    assert.equal(nativeTaskQuestion('one',{...card,key:'new'},undefined,undefined,pending),null)
+  } finally {await f.close()}
+})
+
+test('navigation rechecks native ownership, focuses the exact mounted question, and ignores already submitted replies',async()=>{
+  const f=await fixture(), calls=[], frames=[], original=globalThis.requestAnimationFrame
+  globalThis.requestAnimationFrame=callback=>frames.push(callback)
+  const row={callId:'call1',questions:[{question:'按哪个版本？'}],state:'continued'}
+  const view={active:[row]}, inbox={'next-step':[]}, seats=new Map()
+  const sources={seats:{getSnapshot:()=>seats},questions:{getSnapshot:()=>view},inbox:{getSnapshot:()=>inbox}}
+  const live={sessionId:'one',kind:'question',key:'question:one:call1',...row,getSnapshot:()=>({channel:'rpc',state:'continued'})}
+  const panels={reveal:(id,call)=>{calls.push([id,call]);seats.set(id,live);return true}}
+  const open=(...args)=>calls.push(args)
+  try {
+    f.document.body.insertAdjacentHTML('beforeend','<div data-conversation-session="two"><div data-question-key="question:one:call1"></div></div><div data-conversation-session="one"><div data-question-key="question:one:call1"></div></div>')
+    const target=f.document.querySelector('[data-conversation-session="one"] > div')
+    target.scrollIntoView=()=>calls.push('scroll')
+    const pending=nativeTaskQuestion('one',null,view,inbox)
+    assert.equal(pending.state,'continued')
+    for(const other of [{...live,key:'other',callId:'other'},{...live,kind:'plan-review'},{...live,kind:'approval'}])
+      assert.equal(nativeTaskQuestion('one',other,view,inbox,pending),null)
+    assert.equal(openNativeTaskQuestion('two',pending,sources,panels,open),false)
+    assert.equal(openNativeTaskQuestion('one',pending,sources,panels,open),true)
+    frames.shift()();assert.equal(f.document.activeElement,target)
+    assert.deepEqual(calls,[['one','call1'],['chat',''],'scroll'])
+    inbox['next-step'].push({source:{kind:'user-question-reply',callId:'call1'}})
+    assert.equal(nativeTaskQuestion('one',live,view,inbox),null)
+    assert.equal(openNativeTaskQuestion('one',pending,sources,panels,open),false)
+    inbox['next-step']=[];view.active=[];view.settled=[{callId:'call1'}]
+    assert.equal(openNativeTaskQuestion('one',pending,sources,panels,open),false)
+    assert.equal(calls.length,3)
+    const legacy={...live,key:'legacy:unique',callId:undefined,getSnapshot:()=>({state:'open',channel:'waterfall'})}
+    seats.set('one',legacy)
+    target.dataset.questionKey=legacy.key
+    assert.equal(openNativeTaskQuestion('one',nativeTaskQuestion('one',legacy),sources,panels,open),true)
+    frames.shift()()
+    assert.deepEqual(calls.slice(3),[['chat',''],'scroll'])
+    seats.delete('one')
+    assert.equal(openNativeTaskQuestion('one',nativeTaskQuestion('one',legacy),sources,panels,open),false)
+  } finally {
+    if(original)globalThis.requestAnimationFrame=original;else delete globalThis.requestAnimationFrame
+    await f.close()
+  }
+})
+
+test('summary labels a blocked, planned or running step from the execution receipt',async()=>{
+  const f=await fixture(), value=task('one')
+  const Summary=createProfessionalTaskSummary({React:f.React,language:()=> 'zh'})
+  const render=(status,running)=>f.React.act(async()=>{
+    value.plan=[{id:'step',title:'核对清单',status}]
+    f.root.render(f.React.createElement(Summary,{sessionId:'one',taskResult:{task:value,interactionState:{running}}}))
+  })
+  try {
+    for(const [status,running,label] of [['working',false,'计划中的工作'],['blocked',true,'受阻'],['needs_review',true,'待复核'],['working',true,'正在解决']]) {
+      await render(status,running)
+      assert.match(f.document.querySelector('.ap-task-summary-facts').textContent,new RegExp(label+'：核对清单'))
+    }
+  } finally {await f.close()}
+})
 
 test('task summary starts compact, exposes fresh status, and preserves drafts across collapse without dispatching actions',async()=>{
   const f=await fixture(),calls=[],value=task('one'),result={task:value,interactionState:{running:true}}

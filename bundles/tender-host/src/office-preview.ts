@@ -249,13 +249,23 @@ function readXlsx(abs: string): OfficeSheet[] {
   }))
 }
 
-function extractParagraphs(xml: string): string[] {
+export function extractParagraphs(xml: string): string[] {
   const paras: string[] = []
-  const re = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g
-  let match: RegExpExecArray | null
-  while ((match = re.exec(xml))) {
-    const texts = [...match[1].matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map((item) => decodeXml(item[1]))
-    paras.push(texts.join(''))
+  const stack: { index: number; inRun: boolean }[] = []
+  const tokens = /<w:t(?=[\s/>])[^>]*?(?:\/>|>([\s\S]*?)<\/w:t>)|<(\/?)w:(p|r|tab|br|cr)(?=[\s/>])[^>]*>/g
+  for (const [tag, text, close, name] of xml.matchAll(tokens)) {
+    const current = stack.at(-1)
+    if (name === 'p') {
+      if (close) stack.pop()
+      else {
+        const index = paras.push('') - 1
+        if (!tag.endsWith('/>')) stack.push({ index, inRun: false })
+      }
+    } else if (current) {
+      if (name === 'r') current.inRun = !close && !tag.endsWith('/>')
+      else if (text !== undefined) paras[current.index] += decodeXml(text)
+      else if (!close && current.inRun && name) paras[current.index] += name === 'tab' ? '\t' : '\n'
+    }
   }
   return paras
 }

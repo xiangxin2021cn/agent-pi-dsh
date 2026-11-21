@@ -36,6 +36,9 @@ export function createTaskInteraction({ React, api, cwd, language, onUserAction 
     const edit = kind => {setEditor(kind);setText('');setError('');setReceipt(null)}
     const last = receipt || (!finding && task?.control?.lastAction)
     const failed = ['blocked','requires_executor'].includes(last?.dispatch)
+    const resume = h('button',{type:'button',disabled:unavailable||!!state.running,onClick:()=>perform('continue')},paused?(zh?'继续任务':'Resume task'):(zh?'继续当前任务':'Continue task'))
+    const pause = h('button',{type:'button',disabled:unavailable||!state.running&&!state.pending,onClick:()=>perform('pause')},zh?'暂停执行':'Pause execution')
+    const canPause = state.running || state.pending
     const stateLabel = paused&&state.running ? (zh?'自动接续已暂停，当前执行仍在停止或处理中。':'Automatic continuation is paused; the current execution is still stopping or processing.')
       : paused&&state.pending ? (zh?'自动接续已暂停，仍有执行操作待确认。':'Automatic continuation is paused; an execution action still needs confirmation.')
       : paused ? (zh?'任务已暂停；已有依据和成果保留。':'Task paused; existing evidence and deliverables are preserved.')
@@ -52,12 +55,13 @@ export function createTaskInteraction({ React, api, cwd, language, onUserAction 
       h('div',{className:'ap-task-interaction-controls'},finding
         ? h('button',{type:'button',disabled:unavailable||finding.status!=='open',onClick:()=>edit('respond_finding')},zh?'补充或调整处理':'Respond or adjust next steps')
         : h(React.Fragment,null,
-          ['provisional','conflict'].includes(task?.briefProvenance?.objective?.status)&&h('button',{type:'button',disabled:unavailable,onClick:()=>perform('confirm_understanding')},zh?'确认当前理解':'Confirm this understanding'),
-          h('button',{type:'button',disabled:unavailable||!!state.running,onClick:()=>perform('continue')},paused?(zh?'继续任务':'Resume task'):(zh?'继续当前任务':'Continue task')),
-          h('button',{type:'button',disabled:unavailable||!state.running&&!state.pending,onClick:()=>perform('pause')},zh?'暂停执行':'Pause execution'),
           h('button',{type:'button',disabled:unavailable,onClick:()=>edit('adjust_request')},zh?'补充或调整要求':'Add or adjust requirements'),
+          canPause&&pause,paused&&resume,
+          h('details',null,h('summary',null,zh?'更多任务操作':'More task actions'),
+          ['provisional','conflict'].includes(task?.briefProvenance?.objective?.status)&&h('button',{type:'button',disabled:unavailable,onClick:()=>perform('confirm_understanding')},zh?'确认当前理解':'Confirm this understanding'),
+          !paused&&resume,!canPause&&pause,
           h('button',{type:'button',disabled:unavailable,onClick:()=>edit('replan')},zh?'重新规划':'Replan'),
-          h('button',{type:'button',disabled:unavailable||!task?.deliverables?.length,onClick:()=>perform('check_deliverables')},zh?'核验已登记成果':'Check registered deliverables'))),
+          h('button',{type:'button',disabled:unavailable||!task?.deliverables?.length,onClick:()=>perform('check_deliverables')},zh?'核验已登记成果':'Check registered deliverables')))),
       editor&&h('div',{className:'ap-task-interaction-editor'},
         h('label',null,editor==='respond_finding'?(zh?'对这项发现的补充、决定或处理要求':'Your information, decision or instructions about this finding'):editor==='replan'?(zh?'重新规划时需要采用哪些调整？':'What should the revised plan take into account?'):(zh?'直接说明需要补充或改变的内容':'Describe what to add or change'),
           h('textarea',{'aria-label':zh?'任务调整内容':'Task adjustment',autoFocus:true,value:text,maxLength:12000,onChange:e=>setText(e.target.value),placeholder:zh?'例如：先核对工期与资源，报告改给项目经理使用，保留已核实的数据。':'For example: check schedule and resources first; keep verified data.'})),

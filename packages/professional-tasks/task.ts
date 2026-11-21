@@ -189,6 +189,7 @@ export function reviseTask(current: ProfessionalTask, input: TaskPatch, revision
   if (current.revision !== revision) throw new Error('任务已更新，请读取最新版本后重试。')
   for (const field of ['recentChanges', 'operationReceipts', 'acceptedHistory', 'migration'] as const) if (field in input) throw new Error('任务历史由宿主维护。')
   if (actor !== 'host' && input.control !== undefined && !equal(input.control, current.control)) throw new Error('任务执行控制只能由真实用户操作的宿主入口维护。')
+  if (actor !== 'host' && 'officeCorrections' in input && !equal(input.officeCorrections, current.officeCorrections)) throw new Error('修改定位记录只能由宿主核对真实文件后登记。')
   if (actor !== 'host' && ((!equal(input.binding ?? current.binding, current.binding)) || ('pendingProjectSync' in input && !equal(input.pendingProjectSync, current.pendingProjectSync)))) throw new Error('工作台绑定和同步状态由宿主维护。')
   const next = structuredClone({ ...current, ...input, sessionId: current.sessionId, schemaVersion: 2, revision: revision + 1, updatedAt: new Date().toISOString() }) as ProfessionalTask
   if (actor !== 'host' && (!equal(next.templateBindings, current.templateBindings) || !equal(next.templateWritingFingerprint, current.templateWritingFingerprint) || !equal(next.templateBindingIssue, current.templateBindingIssue))) throw new Error('固定主范本绑定与来源校验由宿主维护，请使用知识库范本选用入口。')

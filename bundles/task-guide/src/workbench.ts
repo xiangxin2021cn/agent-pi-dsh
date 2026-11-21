@@ -157,7 +157,13 @@ export function projectTaskPatch(state: ProfessionalTask, cwd: string, project: 
     deliverables.push(old ? { ...old, title: old.title || basename(path), requirementIds, evidenceIds, stepIds, checks: old.checks || [], ...(previous && previous !== fingerprint ? { status: 'stale', signature: old.signature === 'signed' ? 'pending' : old.signature, checks: [] } : {}) } : { id: id('artifact', digest(key(path, cwd)).slice(0, 16)), title: basename(path), path, status: 'draft', signature: 'not_required', requirementIds, evidenceIds, stepIds, checks: [{ kind: 'file', status: 'passed', detail: '已读取工作台实际成果文件；内容、响应性与签署仍需检查。', fingerprint }] })
   }
   const replace = <T extends { id: string }>(current: T[], projected: T[], retire: (row: T) => T) => [...current.filter(row => !row.id.startsWith(prefix) && !projected.some(value => value.id === row.id)), ...projected, ...current.filter(row => row.id.startsWith(prefix) && !projected.some(value => value.id === row.id)).map(retire)]
-  const previousCoverage = state.coverage.map(row => !row.id.startsWith(prefix) && row.kind === 'file' && (project.inputPaths.some(path => key(row.locator.split('#')[0], cwd) === key(path, cwd) || basename(row.title) === basename(path)) || restores.some(restore => key(row.locator.split('#')[0], cwd) === key(restore.manuscriptPath, cwd))) ? { ...row, status: 'superseded' as const } : row)
+  const coveragePaths = new Set([...project.inputPaths, ...restores.map(restore => restore.manuscriptPath)].map(path => key(path, cwd)))
+  const previousCoverage = state.coverage.map(row => {
+    if (row.id.startsWith(prefix) || row.kind !== 'file') return row
+    const locator = key(row.locator, cwd)
+    const knownSource = coveragePaths.has(locator) || coveragePaths.has(locator.replace(/#[^/#]*$/, '')) || project.inputPaths.some(path => basename(row.title) === basename(path))
+    return knownSource ? { ...row, status: 'superseded' as const } : row
+  })
   const previousFindings = state.findings.filter(row => !row.id.startsWith(`${prefix}model-issue:`))
   const patch = { evidence: replace(state.evidence, evidence, row => ({ ...row, status: 'unverified' })), coverage: replace(previousCoverage, coverage, row => ({ ...row, status: 'superseded' })), requirements: replace(state.requirements, requirements, row => ({ ...row, mandatory: false })), plan: replace(state.plan, plan, row => ({ ...row, status: 'needs_review' })), findings: replace(previousFindings, findings, row => ({ ...row, status: 'superseded' })), deliverables: replace(state.deliverables, deliverables, row => ({ ...row, status: 'stale', signature: row.signature === 'signed' ? 'pending' : row.signature, checks: [] })) }
   return Object.fromEntries(Object.entries(patch).filter(([field, rows]) => !same(rows, state[field as keyof ProfessionalTask])))

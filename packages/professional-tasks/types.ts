@@ -200,6 +200,27 @@ export interface TaskControl {
   restoredMessageIds?: string[]
   lastAction?: TaskInteraction
 }
+export type CorrectionLocation =
+  | { kind: 'paragraph'; paragraph: number; text: string }
+  | { kind: 'cell'; sheet: string; cell: string; text: string; change?: 'cleared' }
+
+export interface OfficeCorrection {
+  id: string
+  sessionId: string
+  messageId: string
+  request: string
+  taskRevision: number
+  sourceDeliverableId: string
+  sourcePath: string
+  deliverableId: string
+  title: string
+  path: string
+  beforeSha256: string
+  baselineId?: string
+  afterSha256?: string
+  locations: CorrectionLocation[]
+  unlocatedChanges: string[]
+}
 export interface ProfessionalTask {
   schemaVersion: 2
   sessionId: string
@@ -231,6 +252,7 @@ export interface ProfessionalTask {
   acceptedHistory: Array<{ revision: number; at: string; deliverable: Deliverable }>
   directives: TaskDirective[]
   control: TaskControl
+  officeCorrections?: OfficeCorrection[]
 }
 export interface Capability {
   id: string

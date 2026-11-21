@@ -1,9 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { installNativeWorkFilePreviews } from '../src/client/native-work-file-preview.js'
+import { installNativeWorkFilePreviews, openTaskDeliverable } from '../src/client/native-work-file-preview.js'
 import { SidebarRightTabRegistry } from '../../../vendor/deepseek-harness/packages/client/ui-sidebar-right/src/client/tab-registry.ts'
 import { textDefinition } from '../../../vendor/deepseek-harness/packages/client/ui-sidebar-documentpreview/src/client/definition.ts'
 import { sessionFileAddress, absoluteFileAddress } from '../../../vendor/deepseek-harness/packages/util/workspace-path/src/index.ts'
+
+test('current task opens its registered artifact in the owning session without changing its review state', () => {
+  const opened: unknown[][] = []
+  const sidebar = { openResourceIn: (...args: unknown[]) => opened.push(args) }
+  const row = Object.freeze({ id: 'price', path: '报价#2/会议对比.xlsx', status: 'draft' })
+  const task = Object.freeze({ sessionId: 's1', deliverables: Object.freeze([row]) })
+  assert.equal(openTaskDeliverable(sidebar, 's2', task, 'price'), false)
+  assert.equal(openTaskDeliverable(sidebar, 's1', task, 'other'), false)
+  assert.equal(openTaskDeliverable(undefined, 's1', task, 'price'), false)
+  assert.deepEqual(opened, [])
+  assert.equal(openTaskDeliverable(sidebar, 's1', task, 'price'), true)
+  assert.deepEqual(opened, [['s1', sessionFileAddress('s1', row.path), { destination: 'sidebar' }]])
+  assert.equal(row.status, 'draft')
+})
 
 test('official registry routes Office/CAD once to the product and leaves text/PDF/images native', () => {
   const owner = { effect: (fn: () => unknown) => fn() } as any

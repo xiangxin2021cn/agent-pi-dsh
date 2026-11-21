@@ -1,4 +1,12 @@
-import { parseFileAddress, resolveWorkspacePath } from '../../../../vendor/deepseek-harness/packages/util/workspace-path/src/index.ts'
+import { parseFileAddress, resolveWorkspacePath, sessionFileAddress } from '../../../../vendor/deepseek-harness/packages/util/workspace-path/src/index.ts'
+
+export function openTaskDeliverable(sidebar, sessionId, task, deliverableId) {
+  if (!sidebar?.openResourceIn || !sessionId || task?.sessionId !== sessionId) return false
+  const row = task.deliverables?.find(item => item.id === deliverableId)
+  if (!row?.path) return false
+  sidebar.openResourceIn(sessionId, sessionFileAddress(sessionId, row.path), { destination: 'sidebar' })
+  return true
+}
 
 /** Route alpha.2 delivery cards into the existing full Office/CAD viewers. */
 export function installNativeWorkFilePreviews(ctx, { React, ReactDOM, FilePreviewOverlay }) {

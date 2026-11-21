@@ -120,9 +120,13 @@ function listWorksheetKeys(files: Map<string, Buffer>): string[] {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 }
 
-function readSheetXml(files: Map<string, Buffer>, target: string, index: number): string {
+function readSheetXml(files: Map<string, Buffer>, target: string, index: number, exact = false): string {
   const normalized = String(target || '').replace(/\\/g, '/').replace(/^\//, '')
   const key = normalized.startsWith('xl/') ? normalized : `xl/${normalized.replace(/^\.\.\//, '')}`
+  if (exact) {
+    if (!target || !files.has(key)) throw new Error('无法核对工作表与文件的关系。')
+    return files.get(key)!.toString('utf8')
+  }
   return (
     files.get(key)?.toString('utf8')
     || files.get(key.replace(/^xl\//, ''))?.toString('utf8')
@@ -133,11 +137,11 @@ function readSheetXml(files: Map<string, Buffer>, target: string, index: number)
 
 function parseRels(xml: string): Map<string, string> {
   const out = new Map<string, string>()
-  const re = /<Relationship\b([^>]+)\/>/g
+  const re = /<Relationship\b([^>]+)>/g
   let match: RegExpExecArray | null
   while ((match = re.exec(xml))) {
-    const id = /\bId="([^"]+)"/.exec(match[1])?.[1]
-    const target = /\bTarget="([^"]+)"/.exec(match[1])?.[1]
+    const id = attrValue(match[1], 'Id')
+    const target = attrValue(match[1], 'Target')
     if (id && target) out.set(id, target.replace(/^\//, '').replace(/\\/g, '/'))
   }
   return out
@@ -150,13 +154,12 @@ function formulaOf(raw: string): string {
 }
 
 function cellFromXlsx(attrs: string, body: string, strings: string[]): UniverCell | null {
-  const type = /\bt="([^"]+)"/.exec(attrs)?.[1] || ''
+  const type = attrValue(attrs, 't')
   const formula = /<f\b[^>]*>([\s\S]*?)<\/f>/.exec(body)?.[1]
   let value: string | number | boolean | undefined
   let t: UniverCell['t'] = STRING
   if (type === 'inlineStr') {
-    const text = /<t\b[^>]*>([\s\S]*?)<\/t>/.exec(body)
-    value = text ? decodeXml(text[1]) : ''
+    value = [...body.matchAll(/<t(?=[\s>])[^>]*>([\s\S]*?)<\/t>/g)].map(part => decodeXml(part[1])).join('')
   } else {
     const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1]
     if (type === 's') {
@@ -164,7 +167,7 @@ function cellFromXlsx(attrs: string, body: string, strings: string[]): UniverCel
     } else if (type === 'b') {
       value = raw === '1'
       t = BOOLEAN
-    } else if (raw != null && raw !== '' && Number.isFinite(Number(raw))) {
+    } else if ((!type || type === 'n') && raw != null && raw !== '' && Number.isFinite(Number(raw))) {
       value = Number(raw)
       t = NUMBER
     } else if (raw != null) {
@@ -179,7 +182,7 @@ function cellFromXlsx(attrs: string, body: string, strings: string[]): UniverCel
   return cell
 }
 
-function parseSheetCells(xml: string, strings: string[]): {
+function parseSheetCells(xml: string, strings: string[], fullGrid = false): {
   cellData: Record<string, Record<string, UniverCell>>
   rowCount: number
   columnCount: number
@@ -187,15 +190,15 @@ function parseSheetCells(xml: string, strings: string[]): {
   const cellData: Record<string, Record<string, UniverCell>> = {}
   let maxRow = 0
   let maxCol = 0
-  const cellRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/g
+  const cellRe = /<c(?=[\s/>])([^>]*?)(?:\s*\/>|>([\s\S]*?)<\/c>)/g
   let match: RegExpExecArray | null
   while ((match = cellRe.exec(xml))) {
-    const ref = /\br="([A-Z]+)(\d+)"/.exec(match[1])
+    const ref = /^([A-Z]+)(\d+)$/.exec(attrValue(match[1], 'r'))
     if (!ref) continue
     const col = colIndex(ref[1])
     const row = Number(ref[2])
-    if (row > MAX_ROWS || col > MAX_COLS) continue
-    const cell = cellFromXlsx(match[1], match[2], strings)
+    if (row < 1 || row > (fullGrid ? 1048576 : MAX_ROWS) || col > (fullGrid ? 16384 : MAX_COLS)) continue
+    const cell = cellFromXlsx(match[1], match[2] || '', strings)
     if (!cell) continue
     const r = String(row - 1)
     const c = String(col - 1)
@@ -277,13 +280,13 @@ function rowsToSheet(name: string, id: string, rows: string[][]): UniverSheetDat
   }
 }
 
-function readXlsxWorkbook(abs: string, name: string): UniverWorkbookData {
-  const files = unzipStore(readFileSync(abs))
+export function readUniverWorkbookParts(files: Map<string, Buffer>, name: string, fullGrid = false): UniverWorkbookData {
   const strings = parseSharedStrings(files.get('xl/sharedStrings.xml')?.toString('utf8') || '')
   const listed = parseWorkbookSheets(files.get('xl/workbook.xml')?.toString('utf8') || '')
   const rels = parseRels(files.get('xl/_rels/workbook.xml.rels')?.toString('utf8') || '')
   const sheets: UniverSheetData[] = []
   if (!listed.length) {
+    if (fullGrid) throw new Error('无法核对新版工作表名称。')
     const keys = listWorksheetKeys(files)
     if (!keys.length) {
       sheets.push({ id: 'sheet-1', name: 'Sheet1', ...parseSheetCells('', strings) })
@@ -292,14 +295,14 @@ function readXlsxWorkbook(abs: string, name: string): UniverWorkbookData {
         sheets.push({
           id: `sheet-${index + 1}`,
           name: `Sheet${index + 1}`,
-          ...parseSheetCells(files.get(key)?.toString('utf8') || '', strings),
+          ...parseSheetCells(files.get(key)?.toString('utf8') || '', strings, fullGrid),
         })
       })
     }
   } else {
     listed.forEach((sheet, index) => {
-      const xml = readSheetXml(files, rels.get(sheet.rid) || `worksheets/sheet${index + 1}.xml`, index)
-      sheets.push({ id: `sheet-${index + 1}`, name: sheet.name || `Sheet${index + 1}`, ...parseSheetCells(xml, strings) })
+      const xml = readSheetXml(files, rels.get(sheet.rid) || (fullGrid ? '' : `worksheets/sheet${index + 1}.xml`), index, fullGrid)
+      sheets.push({ id: `sheet-${index + 1}`, name: sheet.name || `Sheet${index + 1}`, ...parseSheetCells(xml, strings, fullGrid) })
     })
   }
   return {
@@ -472,7 +475,7 @@ export function readUniverWorkbook(cwd: string, sourcePath: string): UniverWorkb
       styles: {},
     }
   }
-  if (ext === '.xlsx') return readXlsxWorkbook(path, name)
+  if (ext === '.xlsx') return readUniverWorkbookParts(unzipStore(readFileSync(path)), name)
   throw new Error('Univer overlay only opens xlsx / csv / tsv')
 }
 

@@ -1,14 +1,17 @@
 import { localizeCapability } from './capability-labels.js'
 import { createEngineeringPanel } from './engineering-panel.js'
-import { createTaskStageControls, renderTaskFindings, sourceReference, taskOverviewModel } from './professional-task-summary.js'
+import { createTaskStageControls, renderTaskFindings, sourceReference, taskOverviewModel, visibleTaskFindings } from './professional-task-summary.js'
 import { renderTenderResponseCoverage } from './tender-response-panel.js'
 import { createTaskInteraction, taskInteractionCss } from './task-interaction.js'
+import { createTaskCorrections } from './task-corrections.js'
 
 export const taskGuideCss = taskInteractionCss + `
 .ap-task-guide{position:relative;width:100%;height:100%;min-height:0;min-width:0;box-sizing:border-box;padding-bottom:var(--dsh-composer-height,180px);background:var(--bg-primary,#fff);color:var(--text-primary,#273240);display:flex;flex-direction:column;font-size:14px}
 .ap-task-guide header,.ap-task-guide footer{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border,#d5dae1)}
 .ap-task-guide header h2{margin:0;font-size:18px}.ap-task-guide nav{display:flex;gap:6px;padding:12px 24px;flex-wrap:wrap}.ap-task-guide button{font:inherit;border:1px solid var(--border,#d5dae1);border-radius:6px;background:var(--bg-secondary,#f4f6f8);color:inherit;padding:7px 12px;cursor:pointer}.ap-task-guide button[aria-selected=true]{background:var(--accent,#285c7b);color:#fff}.ap-task-guide button:disabled{opacity:.5;cursor:default}
 .ap-task-guide main{padding:8px 24px 24px;overflow:auto;flex:1}.ap-task-guide label{display:flex;flex-direction:column;gap:6px;margin:12px 0}.ap-task-guide input,.ap-task-guide textarea,.ap-task-guide select{font:inherit;border:1px solid var(--border,#d5dae1);border-radius:6px;padding:9px;background:var(--bg-secondary,#fafbfc);color:inherit;width:100%;box-sizing:border-box}.ap-task-guide textarea{min-height:75px;resize:vertical}.ap-task-guide p{line-height:1.6}.ap-task-guide article{border:1px solid var(--border,#d5dae1);border-radius:8px;padding:12px 16px;margin:12px 0}.ap-task-guide article h3{font-size:15px;margin:0 0 8px}.ap-task-guide article p{margin:6px 0;overflow-wrap:anywhere}.ap-task-guide .ap-guide-muted{color:var(--text-secondary,#687280);font-size:12px}.ap-task-guide .ap-guide-error{color:#b74434}.ap-task-guide footer{border-top:1px solid var(--border,#d5dae1);border-bottom:0}.ap-task-guide pre{white-space:pre-wrap;overflow-wrap:anywhere}.ap-guide-progress{display:flex;gap:8px 20px;flex-wrap:wrap}.ap-guide-objective{font-size:18px;line-height:1.6}
+.ap-task-guide summary{cursor:pointer;padding:7px 4px}.ap-task-guide nav details button{margin:3px}.ap-task-guide h4{margin:10px 0 4px}.ap-guide-decision{margin:8px 0;padding-inline-start:12px;border-inline-start:3px solid var(--accent,#285c7b)}
+.ap-task-correction-group blockquote{margin:8px 0;padding-inline-start:12px;border-inline-start:2px solid var(--border,#d5dae1);white-space:pre-wrap;overflow-wrap:anywhere}.ap-task-correction-links,.ap-correction-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}.ap-correction-document{position:relative;max-height:46vh;overflow:auto;padding:10px 16px;border:1px solid var(--border,#d5dae1);border-radius:6px}.ap-correction-document p{white-space:pre-wrap}.ap-correction-document [aria-current]{border-inline-start:4px solid var(--accent,#285c7b);padding-inline-start:8px;background:var(--bg-secondary,#f1f5fa)}.ap-correction-sheet{width:100%;height:48vh;min-height:220px;border:1px solid var(--border,#d5dae1);box-sizing:border-box}
 @media(max-width:600px){.ap-task-guide header,.ap-task-guide footer{padding:12px 16px}.ap-task-guide main{padding:4px 16px 20px}.ap-task-guide nav{padding:10px 16px}.ap-task-guide footer{flex-wrap:wrap}}
 `
 
@@ -82,19 +85,22 @@ function renderTaskExecution(h, execution, locale) {
   )
 }
 
-export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSource, onOpenWorkbench, onTask, onUserAction }) {
+export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSource, onOpenWorkbench, onOpenQuestion, onOpenDeliverable, onTask, onUserAction }) {
   const h = React.createElement
   const EngineeringPanel = createEngineeringPanel({ React, api, language,
     onOpenFile: (path, cwd) => window.dispatchEvent(new CustomEvent('agent-pi-open-file', { detail: { cwd, path } })),
   })
   const StageControls=createTaskStageControls({React,api,cwd,language,onOpenWorkbench,onUserAction})
   const Interaction=createTaskInteraction({React,api,cwd,language,onUserAction})
-  return function TaskGuide({ sessionId, onClose, binding }) {
+  const Corrections=createTaskCorrections({React,api,cwd,onOpenDeliverable})
+  return function TaskGuide({ sessionId, onClose, binding, pendingQuestion }) {
     const open = true
     const [tab,setTab] = React.useState('overview')
     const [result,setResult] = React.useState(null), [draft,setDraft] = React.useState(null)
     const fieldEdits = React.useRef({})
     const taskRevision = React.useRef(-1)
+    const displayedSession = React.useRef(sessionId)
+    displayedSession.current = sessionId
     const [conflicts,setConflicts] = React.useState([])
     const [dirty,setDirty] = React.useState(false), [busy,setBusy] = React.useState(false), [message,setMessage] = React.useState(''), [error,setError] = React.useState('')
     const text = labels[language()?.startsWith('zh') ? 'zh' : 'en']
@@ -185,17 +191,47 @@ export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSo
       const provenance=task.briefProvenance?.objective
       const origin=zh?{user:'用户表达',source:'资料提取',inference:'系统推测',legacy:'已有记录'}:{user:'User request',source:'Source material',inference:'Inferred',legacy:'Previous record'}
       const status=zh?{explicit:'明确要求',confirmed:'已确认',provisional:'暂定理解',conflict:'存在冲突'}:{explicit:'Explicit',confirmed:'Confirmed',provisional:'Provisional',conflict:'Conflict'}
+      const liveQuestion = pendingQuestion?.sessionId===sessionId && pendingQuestion.question ? pendingQuestion : null
+      const recordedQuestions = model.questions.filter(row=>!liveQuestion || !(liveQuestion.callId && row.callId===liveQuestion.callId || liveQuestion.key && row.requestId===liveQuestion.key))
+      const showQuestion = (row,live=false) => h('div',{key:row.id||row.key,className:'ap-guide-decision'},
+        h('p',null,row.question),row.purpose&&h('p',{className:'ap-guide-muted'},row.purpose),
+        (onClose||onOpenQuestion&&live)&&h('button',{type:'button',disabled:dirty,onClick:()=>live&&onOpenQuestion?onOpenQuestion(sessionId,row):onClose?.()},live?(row.state==='continued'?(zh?'补充答复':'Add a reply'):(zh?'回答这个问题':'Answer this question')):(zh?'在主对话中补充':'Add information in the conversation')))
+      const execution = result?.execution
+      const step = model.currentStep || (!project && task.plan?.find(row=>row.status==='pending' && !row.dependsOn?.length))
+      const blocked = ['blocked','needs_review','paused'].includes(execution?.phase) && execution.reason
+      const evidenceById = new Map((task.evidence || []).filter(row=>row.status==='verified' && row.kind!=='assumption').map(row=>[row.id,row]))
+      const finding = visibleTaskFindings(task,true).filter(row=>row.status!=='superseded' && row.evidenceIds?.some(id=>evidenceById.has(id))).sort((a,b)=>(b.updatedRevision||0)-(a.updatedRevision||0))[0]
+      const results = task.deliverables || []
+      const preview = (row,label) => row.path && row.id && onOpenDeliverable
+        ? h('button',{type:'button',disabled:dirty,'aria-label':(zh?'预览文件：':'Preview file: ')+(row.title||row.path),onClick:async()=>{
+          try { await onOpenDeliverable(row.id,sessionId) }
+          catch(e){ if(displayedSession.current===sessionId)setError((zh?'预览失败：':'Preview failed: ')+(e?.message||e)) }
+        }},label)
+        : label
+      const affectedNames = new Map([
+        ...(task.plan || []).map(row=>['plan:'+row.id,row.title]),
+        ...results.map(row=>['deliverable:'+row.id,row.title||row.path]),
+      ])
       if(tab==='overview') body=h(React.Fragment,null,
-        article('understanding',zh?'共同理解的目标':'Shared understanding of the goal',h(React.Fragment,null,
-          h('p',{className:'ap-guide-objective'},task.brief.objective||(zh?'把目的告诉主对话，系统会结合资料逐步明确。':'Describe your purpose in the conversation. The system will clarify it from the materials.')),
+        article('understanding',zh?'这次要达成什么':'What we are aiming for',h(React.Fragment,null,
+          h('p',{className:'ap-guide-objective'},task.brief.objective||(task.latestRequest?(zh?'已收到对话中的要求，任务目标待整理。':'Your request was received. The task goal has yet to be recorded.'):(zh?'在对话里说说你想拿到什么成果。':'Tell the agent what you want to receive.'))),
           provenance&&h('p',{className:'ap-guide-muted'},origin[provenance.origin]+' · '+status[provenance.status]),
-          task.brief.scope&&h('p',null,text.scope+'：'+task.brief.scope),task.brief.audience&&h('p',null,text.audience+'：'+task.brief.audience),
+          liveQuestion&&h('section',{'aria-label':text.unanswered},h('h4',null,liveQuestion.state==='continued'?(zh?'仍可补充':'You can still respond'):(zh?'待你明确':'Your input')),showQuestion(liveQuestion,true)),
+          result?.task?.sessionId===sessionId&&result.correctionReceipts?.length>0&&h(Corrections,{key:sessionId,sessionId,receipts:result.correctionReceipts,zh,disabled:dirty}),
+          blocked&&h('div',{'data-task-progress':'next'},h('h4',null,zh?'当前执行情况':'Execution status'),h('p',null,blocked)),
+          !blocked&&step?.status==='blocked'&&h('div',{'data-task-progress':'next'},h('h4',null,zh?'这一步受阻':'This step is blocked'),h('p',null,step.title),step.gaps?.length>0&&h('p',null,step.gaps[0])),
+          finding&&h('div',{'data-task-progress':'finding'},h('h4',null,zh?'最近有依据的发现':'Latest finding with evidence'),h('p',null,finding.status==='resolved'&&finding.resolution||finding.summary||finding.title),finding.status==='open'&&finding.goalImpact&&h('p',null,finding.goalImpact),...finding.evidenceIds.filter(id=>evidenceById.has(id)).slice(0,2).map(id=>sourceReference(h,evidenceById.get(id),openSource,language()))),
+          results.length>0&&h('div',{'data-task-progress':'deliverables'},h('h4',null,zh?'已登记的成果':'Registered deliverables'),...results.slice(0,3).map(row=>h('p',{key:row.id},preview(row,row.title||row.path||row.id),' · ',displayState(row.status),' · ',row.verification?(zh?'核验记录：':'Verification: ')+displayState(row.verification.status):(zh?'尚无核验记录':'No verification record'))),h('button',{onClick:()=>setTab('delivery')},zh?'查看成果和核验记录':'View deliverables and checks')),
+          !finding&&!results.length&&h('p',{className:'ap-guide-muted'},model.coverage.reviewed>0?(zh?'已复核资料：':'Sources reviewed: ')+model.coverage.reviewed:model.coverage.parsed>0?(zh?'已抽取资料：':'Sources extracted: ')+model.coverage.parsed:(zh?'有据可查的发现和成果将在这里显示。':'Findings with verified evidence and registered deliverables will appear here.')),
+          !blocked&&step&&step.status!=='blocked'&&h('div',{'data-task-progress':'next'},h('h4',null,zh?'计划中的工作':'Planned work'),h('p',null,step.title)),
+          recordedQuestions.length>0&&h('details',null,h('summary',null,zh?'任务记录中的待明确事项':'Open items in the task record'),recordedQuestions.map(row=>showQuestion(row))),
           h(Interaction,{sessionId,result,disabled:busy||dirty,onChanged:receiveAction,onOpenChat:onClose}),
-          h('details',null,h('summary',null,zh?'查看与修正具体字段':'Review and correct specific fields'),h('button',{onClick:()=>setTab('goal')},zh?'修正某项理解':'Correct an item')),onClose&&h('button',{onClick:onClose},zh?'继续在对话中说明':'Continue in the conversation'))),
+          h('details',null,h('summary',null,zh?'查看目标细节':'Goal details'),task.brief.scope&&h('p',null,text.scope+'：'+task.brief.scope),task.brief.audience&&h('p',null,text.audience+'：'+task.brief.audience),h('button',{onClick:()=>setTab('goal')},zh?'修正某项理解':'Correct an item')))),
         project&&article('binding',zh?'与专业化工作台的关联':'Professional workbench connection',h(React.Fragment,null,
           project.projectGoal&&h('p',null,(zh?'项目总目标：':'Project goal: ')+project.projectGoal),
           h('p',null,(zh?'当前阶段：':'Current stage: ')+(project.stageLabel||project.stageId||text.empty)),
           h('p',{className:'ap-guide-muted'},zh?'本次任务为当前阶段贡献成果，项目总目标与阶段审批由工作台保留。':'This task contributes to the current stage. The workbench retains the project goal and stage approvals.'),h(StageControls,{sessionId,task,binding:project,onChanged:next=>next?receiveAction(next):reload()}))),
+        h('details',null,h('summary',null,zh?'查看依据、约束与执行记录':'Evidence, constraints and execution records'),
         article('quality',zh?'专业执行口径':'Professional execution policy',h(React.Fragment,null,
           h('p',null,model.depthEnabled?(zh?'专业深度已启用：加强方法、证据与验收项审阅。':'Professional depth is on: enhanced methods, evidence and acceptance review.'):(zh?'基础专业检查持续生效；可在输入区主动开启专业深度。':'Core professional checks apply. Turn on professional depth in the composer for additional review.')),
           h('p',{className:'ap-guide-muted'},zh?'调整开关会保留已有依据、发现和检查记录。':'Changing the switch preserves evidence, findings and check records.'))),
@@ -203,9 +239,6 @@ export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSo
           h('p',{className:'ap-guide-muted'},zh?'这些要求跨压缩保留；资料引用不构成用户指令，撤销会使相关成果重新待核验。':'These requirements survive compaction. Quoted documents do not establish user authority; revocation requires affected results to be checked again.'),
           ...model.constraints.map(row=>h('div',{key:row.id,'data-directive-id':row.id},h('p',null,row.text),h('p',{className:'ap-guide-muted'},(zh?'来自用户 · 任务版本 ':'From user · Task revision ')+row.updatedRevision),h('button',{disabled:busy||dirty,onClick:()=>taskAction('directive_revoke',{directiveId:row.id})},zh?'撤销这项约束':'Revoke this constraint'))),
           ...model.corrections.filter(row=>!model.constraints.some(active=>active.id===row.id)).map(row=>h('p',{key:row.id,className:'ap-guide-muted'},(row.kind==='revocation'?(zh?'已明确撤销：':'Explicitly revoked: '):(zh?'修正记录：':'Correction: '))+row.text)))),
-        model.questions.length>0&&article('questions',text.unanswered,h(React.Fragment,null,
-          ...model.questions.map(row=>h('div',{key:row.id},h('p',null,row.question),row.purpose&&h('p',{className:'ap-guide-muted'},row.purpose),row.provider&&h('p',{className:'ap-guide-muted'},zh?'请在主对话的原生问答卡中回答。':'Answer in the native question card in the conversation.'))),
-          onClose&&h('button',{onClick:onClose},model.questions.some(row=>row.provider)?(zh?'前往原生问答':'Go to the native question card'):(zh?'在主对话中补充':'Add information in the conversation')))),
         h('h3',null,zh?'围绕目标的发现':'Findings related to your goal'),
         task.findings?.length?renderTaskFindings(h,task,language(),openSource,{includeResolved:true,onOpenChat:onClose,renderActions:finding=>h(Interaction,{sessionId,result,finding,disabled:busy||dirty,onChanged:receiveAction,onOpenChat:onClose})}):h('p',{className:'ap-guide-muted'},zh?'实际分析形成的发现会记录在这里，并说明依据、目标影响和下一步。':'Findings from actual analysis appear here with their sources, impact on the goal and next action.'),
         renderTenderResponseCoverage(h,result?.responseCoverage,{locale:language(),compact:true,onOpenTask:()=>setTab('responses')}),
@@ -219,8 +252,11 @@ export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSo
           model.coverage.total===0&&h('p',{className:'ap-guide-muted'},zh?'尚未登记资料检查对象，不推算完成率。':'No source inspection objects have been registered yet.'),
           h('button',{onClick:()=>setTab('plan')},text.plan),h('button',{onClick:()=>setTab('delivery')},text.delivery))),
         renderTaskExecution(h,result?.execution,language()),
-        model.changes.length>0&&article('changes',zh?'调整记录':'Adjustment history',h(React.Fragment,null,...model.changes.slice(0,8).map(row=>h('div',{key:row.sequence},h('p',null,row.summary),row.affectedRefs?.length>0&&h('p',{className:'ap-guide-muted'},(zh?'受影响：':'Affected: ')+row.affectedRefs.join('、')))))),
-      )
+        model.changes.length>0&&article('changes',zh?'调整记录':'Adjustment history',h(React.Fragment,null,...model.changes.slice(0,8).map(row=>{
+          const names = (row.affectedRefs || []).map(ref=>affectedNames.get(ref)).filter(Boolean)
+          return h('div',{key:row.sequence},h('p',null,row.summary),names.length>0&&h('p',{className:'ap-guide-muted'},(zh?'涉及：':'Applies to: ')+names.join(zh?'、':', ')))
+        }))),
+      ))
       if (tab==='responses') body = renderTenderResponseCoverage(h,result?.responseCoverage,{locale:language(),onOpenFile:(path,locator)=>window.dispatchEvent(new CustomEvent('agent-pi-open-file',{detail:{cwd:cwd(),path,locator}}))}) || h('p',{className:'ap-guide-muted'},zh?'当前项目尚未建立投标响应记录，可在主对话中继续。':'This project has no tender response record yet. Continue in the conversation.')
       if (tab==='goal') body = h(React.Fragment,null,field('objective',false,true),field('scope',false,true),field('audience'),
         h('label',null,text.profession,h('select',{value:draft.brief.profession,onChange:e=>edit('profession',e.target.value)},professions.map((value,index)=>h('option',{key:value,value},text===labels.zh?professionZh[index]:value)))),
@@ -243,7 +279,7 @@ export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSo
         h('p',null,result?.audit?.customerAccepted?text.accepted:result?.audit?.readyForCustomerReview?text.ready:text.review),
         result?.audit?.issues?.map((row,index)=>h('p',{key:index,className:'ap-guide-error'},row.detail)),
         (draft.deliverables || []).map(row=>article(row.id,row.title || row.path?.split(/[\\/]/).pop() || row.id,h(React.Fragment,null,
-          h('p',null,row.path),h('p',null,displayState(row.status)+' · '+displayState(row.signature)),
+          h('p',null,preview(row,row.path)),h('p',null,displayState(row.status)+' · '+displayState(row.signature)),
           h('button',{disabled:busy||dirty,onClick:()=>taskAction('verify',{deliverableId:row.id})},zh?'核验实际成果':'Verify actual artifact'),
           row.verification?h('div',{'data-verification-status':row.verification.status},
             h('p',null,(zh?'审核凭据：':'Verification receipt: ')+displayState(row.verification.status)+' · '+row.verification.ruleVersion),
@@ -256,7 +292,8 @@ export function createTaskGuide({ React, api, cwd, language, subscribe, onOpenSo
           row.signature==='pending'?h('button',{disabled:busy||dirty,onClick:()=>save({deliverables:draft.deliverables.map(item=>item.id===row.id?{...item,signature:'signed'}:item)})},text.signature):null))),
         result?.audit?.readyForCustomerReview&&draft.deliverables?.every(row=>row.verification?.status==='passed'&&!row.verification.unresolved?.length)&&!result?.audit?.customerAccepted?h('button',{disabled:busy||dirty,onClick:()=>save({deliverables:draft.deliverables.map(row=>({...row,status:'accepted'}))})},text.accept):null)
     }
-    return h('section',{className:'ap-task-guide','data-conversation-composer-overlay':'',role:'region','aria-label':text.title},h('header',null,h('h2',null,text.title),onClose?h('button',{onClick:onClose},text.close):null),h('nav',{'aria-label':text.title},['overview',...(result?.responseCoverage?['responses']:[]),'goal','basis','plan','capabilities','delivery'].map(key=>h('button',{key,role:'tab','aria-selected':tab===key,onClick:()=>setTab(key)},key==='responses'?(text===labels.zh?'响应对照':'Response coverage'):text[key]))),h('main',null,h('p',{className:'ap-guide-muted'},text.reminder),error?h('p',{role:'alert',className:'ap-guide-error'},error):null,message?h('p',{role:'status'},message):null,conflicts.length>0?h('div',null,h('p',null,conflicts.join('、')),h('button',{disabled:busy,onClick:()=>save({brief:draft.brief,questions:draft.questions},true)},text===labels.zh?'保留我的修正并保存':'Keep my corrections and save')):null,!sessionId?h('p',null,text.noTask):draft?body:!error?h('p',{role:'status'},text===labels.zh?'正在读取本次任务…':'Loading the current task…'):null),h('footer',null,h('button',{disabled:busy,onClick:reload},text.refresh),dirty?h('button',{disabled:busy,onClick:()=>{fieldEdits.current={};setDraft(structuredClone(result.task));setDirty(false);setConflicts([]);setError('')}},text===labels.zh?'取消草稿':'Discard draft'):null,dirty?h('button',{disabled:busy||!draft,onClick:()=>save({brief:draft.brief,questions:draft.questions})},busy?text.saving:onUserAction?(text===labels.zh?'保存并调整执行':'Save and adjust execution'):text.save):null))
+    const tabButton = key => h('button',{key,role:'tab','aria-selected':tab===key,onClick:()=>setTab(key)},key==='responses'?(text===labels.zh?'响应对照':'Response coverage'):text[key])
+    return h('section',{className:'ap-task-guide','data-conversation-composer-overlay':'',role:'region','aria-label':text.title},h('header',null,h('h2',null,text.title),onClose?h('button',{onClick:onClose},text.close):null),h('nav',{'aria-label':text.title},['overview',...(result?.responseCoverage?['responses']:[]),'delivery'].map(tabButton),h('details',null,h('summary',null,text===labels.zh?'任务详情':'Task details'),['goal','basis','plan','capabilities'].map(tabButton))),h('main',null,error?h('p',{role:'alert',className:'ap-guide-error'},error):null,message?h('p',{role:'status'},message):null,conflicts.length>0?h('div',null,h('p',null,conflicts.join('、')),h('button',{disabled:busy,onClick:()=>save({brief:draft.brief,questions:draft.questions},true)},text===labels.zh?'保留我的修正并保存':'Keep my corrections and save')):null,!sessionId?h('p',null,text.noTask):draft?body:!error?h('p',{role:'status'},text===labels.zh?'正在读取本次任务…':'Loading the current task…'):null),h('footer',null,h('button',{disabled:busy,onClick:reload},text.refresh),dirty?h('button',{disabled:busy,onClick:()=>{fieldEdits.current={};setDraft(structuredClone(result.task));setDirty(false);setConflicts([]);setError('')}},text===labels.zh?'取消草稿':'Discard draft'):null,dirty?h('button',{disabled:busy||!draft,onClick:()=>save({brief:draft.brief,questions:draft.questions})},busy?text.saving:onUserAction?(text===labels.zh?'保存并调整执行':'Save and adjust execution'):text.save):null))
   }
 }
 

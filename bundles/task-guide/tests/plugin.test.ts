@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { test } from 'node:test'
 import { Readable } from 'node:stream'
 import { createRequire } from 'node:module'
@@ -15,6 +15,8 @@ import { updateSessionExecution } from '../../tender-host/src/execution-ledger.t
 import { initTenderWorkspace, replaceCapability, upsertWorkspaceSection, workspacePaths } from '../../tender-host/src/workspace.ts'
 import { registerTaskGuide } from '../src/plugin.ts'
 import { projectTaskPatch } from '../src/workbench.ts'
+import { zipStore } from '../../tender-host/src/xlsx-zip.ts'
+import { snapshotJsonValue } from '../../../vendor/deepseek-harness/packages/util/values/src/index.ts'
 import { loadStageMemorySnapshot } from '../../tender-host/src/stage-memory.ts'
 import { auditProjectCitations, citationAuditPath, recordCitationSupport } from '../../tender-host/src/citations.ts'
 
@@ -27,6 +29,7 @@ function fixture(t: any) {
   const projection: any = { questions: { active: [], settled: [] } }
   const fs = {
     resolve: async (path: string, options: any) => { const fullPath = resolve(options?.cwd || cwd, path); return { targetKey: fullPath, displayPath: fullPath } },
+    contains: (parent: any, child: any) => child.targetKey.startsWith(parent.targetKey + sep),
     processPath: (target: any) => target.targetKey,
     stat: async (target: any) => { try { return { type: statSync(target.targetKey).isFile() ? 'file' : 'directory' } } catch { return undefined } },
     readBytes: async (target: any) => readFileSync(target.targetKey),
@@ -318,7 +321,7 @@ test('workbench sources, real analysis findings and artifacts project into one t
   writeFileSync(missing, '%PDF registered without extraction')
   const project = createBusinessProject({ workspaceRootPath: f.cwd, rootPath: f.cwd, createDirectory: false, module: 'tender', projectId: 'source-projection', name: 'Source projection', inputPaths: [source, missing] })
   bindProjectSession(f.cwd, project, 'main', 'project-setup')
-  const dir = join(officialStageDir(f.cwd, project.projectId, 'project-setup'), 'scope-解析稿')
+  const dir = join(officialStageDir(f.cwd, project.projectId, 'project-setup'), 'scope-#解析稿')
   mkdirSync(dir, { recursive: true })
   const manuscript = '# 项目范围\n原文件要求完工时间为120天。'
   writeFileSync(join(dir, 'manuscript.md'), manuscript)
@@ -665,6 +668,180 @@ test('HTTP source returns a real string path and rejects modified bytes against 
   const changed = await f.http('GET', undefined, '&action=source&evidenceId=source%3Ahttp-source')
   assert.equal(changed.status, 409); assert.match(changed.value.error, /原稿已变化/)
   assert.equal(changed.value.path, undefined)
+})
+
+test('opening a cited source preserves literal hashes in paths and verifies only a recorded digest', async t => {
+  const f = fixture(t), dir = join(f.cwd, '#报价'), path = join(dir, '清单#2.md')
+  mkdirSync(dir)
+  writeFileSync(path, '已核对的原始清单')
+  const hash = createHash('sha256').update(readFileSync(path)).digest('hex')
+  const source = { id: 'literal', title: '清单', value: '实际资料', kind: 'source' as const, status: 'unverified' as const, locator: path }
+  f.store.update('main', {
+    evidence: [source, { ...source, id: 'located', locator: path + '#page=2', sourceHash: hash }],
+    coverage: [{ id: 'legacy', kind: 'file', title: '清单', locator: path, version: 'legacy', status: 'parsed', review: 'pending' }],
+  }, 0, 'host')
+  for (const [id, verified] of [['literal', false], ['located', true]] as const) {
+    const response = await f.http('GET', undefined, '&action=source&evidenceId=' + id)
+    assert.equal(response.status, 200)
+    assert.equal(response.value.path, path)
+    assert.equal(response.value.versionVerified, verified)
+  }
+})
+
+function correctionDoc(paragraphs: string[]) {
+  const body = paragraphs.map(text => text ? '<w:p><w:r><w:t>' + text + '</w:t></w:r></w:p>' : '<w:p/>').join('')
+  return zipStore([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data: '<w:document><w:body>' + body + '</w:body></w:document>' }])
+}
+
+function correctionBook(value: number, formula: string, cleared: boolean) {
+  return zipStore([
+    { name: '[Content_Types].xml', data: '<Types/>' },
+    { name: 'xl/workbook.xml', data: '<workbook><sheets><sheet name="费用" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<Relationships><Relationship Id="rId1" Target="worksheets/costs.xml"/></Relationships>' },
+    { name: 'xl/sharedStrings.xml', data: '<sst><si><r><t>保持</t></r><r><t>不变</t></r></si></sst>' },
+    { name: 'xl/worksheets/costs.xml', data: '<worksheet><sheetData><row r="2"><c r="A2"/><c r="B2" t="s"><v>0</v></c><c r="C2"><v>' + value + '</v></c><c r="D2"><f>' + formula + '</f><v>4</v></c>' + (cleared ? '' : '<c r="E2"><v>7</v></c>') + '</row><row r="4100"><c r="F4100"><v>' + value + '</v></c></row></sheetData></worksheet>' },
+  ])
+}
+
+function registerCorrectionFile(f: ReturnType<typeof fixture>, id: string, path: string) {
+  const state = f.store.read('main')
+  f.store.update('main', { deliverables: [...state.deliverables, { id, path, title: id, status: 'draft', signature: 'not_required', requirementIds: [], evidenceIds: [], stepIds: [], checks: [] }] }, state.revision, 'agent')
+}
+
+test('real chat corrections link to the actual changed Word paragraphs and reject stale or foreign navigation', async t => {
+  const f = fixture(t), path = join(f.cwd, '报告#1.docx')
+  writeFileSync(path, correctionDoc(['标题', '', '原文', '继续保留']))
+  registerCorrectionFile(f, 'report', path)
+  const input = { deliverableId: 'report' }
+  await assert.rejects(f.call('begin_correction', { input }), /真实用户/)
+  f.admit('把本期结论改为新版，加上依据，未变部分保留。', 'actual-edit')
+  await assert.rejects(f.call('finish_correction', { input }), /基线/)
+  const begin = await f.call('begin_correction', { input })
+  writeFileSync(path, correctionDoc(['标题', '', '新版', '新依据', '继续保留']))
+  assert.equal((await f.call('begin_correction', { input })).beforeSha256, begin.beforeSha256)
+  const end = await f.call('finish_correction', { input: { ...input, receiptId: begin.receiptId } })
+  assert.deepEqual(end.receipt.locations, [{ kind: 'paragraph', paragraph: 3, text: '新版' }, { kind: 'paragraph', paragraph: 4, text: '新依据' }])
+  assert.equal(end.receipt.messageId, 'actual-edit')
+  assert.equal(end.receipt.request, f.service.read('main').latestRequest)
+  assert.equal((await f.call('finish_correction', { input })).receipt.afterSha256, end.receipt.afterSha256)
+  const status = await f.call('status')
+  assert.equal(status.correctionReceipts.length, 1)
+  for (const response of [begin, end, status]) assert.ok(snapshotJsonValue(response))
+  assert.equal(status.task.deliverables[0].status, 'draft')
+  await assert.rejects(f.call('update', { revision: status.task.revision, patch: { officeCorrections: [] } }), /宿主/)
+  const address = '&action=correction_location&receiptId=' + begin.receiptId + '&index=0&view=1'
+  const opened = await f.http('GET', undefined, address)
+  assert.equal(opened.status, 200)
+  assert.equal(opened.value.paragraphs[opened.value.location.paragraph - 1], '新版')
+  assert.equal(opened.value.sha256, createHash('sha256').update(readFileSync(path)).digest('hex'))
+  const worker = { session: { id: 'child', header: { origin: 'subagent', parentSession: 'main', cwd: f.cwd } }, ctx: f.main.ctx }
+  f.sessions.set('child', worker.session)
+  await assert.rejects(f.call('finish_correction', { input }, worker), /主会话/)
+  f.admit('这是下一次修改。', 'new-request')
+  await assert.rejects(f.call('finish_correction', { input: { ...input, receiptId: begin.receiptId } }), /不匹配/)
+  writeFileSync(path, correctionDoc(['再次改变']))
+  assert.equal((await f.http('GET', undefined, address)).status, 409)
+})
+
+test('model shorthand registers real files; concurrent attempts persist one baseline; removed paragraphs have no link', async t => {
+  const f = fixture(t), path = join(f.cwd, '会议.docx'), input = { deliverableId: 'minutes' }
+  const initial = await f.call('status')
+  assert.ok(snapshotJsonValue(initial))
+  const before = correctionDoc(['开头', '删除这一段', '末尾'])
+  writeFileSync(path, before)
+  await f.call('update', { revision: initial.task.revision, patch: { deliverables: [{ id: 'minutes', path, title: '会议纪要' }] } })
+  f.admit('删除会议纪要的第二段。', 'remove-paragraph')
+  const starts = await Promise.all([f.call('begin_correction', { input }), f.call('begin_correction', { input })])
+  assert.equal(starts[0].receiptId, starts[1].receiptId)
+  const dir = join(f.cwd, 'agent-pi', 'professional-tasks', 'correction-baselines')
+  assert.equal(readdirSync(dir).length, 1)
+  assert.deepEqual(readFileSync(join(dir, readdirSync(dir)[0])), before)
+  writeFileSync(path, correctionDoc(['开头', '末尾']))
+  const [first, second] = await Promise.all([f.call('finish_correction', { input }), f.call('finish_correction', { input })])
+  assert.deepEqual(first.receipt, second.receipt)
+  assert.deepEqual(first.receipt.locations, [])
+  assert.match(first.receipt.unlocatedChanges.join(' '), /1 个段落已删除/)
+  assert.deepEqual(readdirSync(dir), [])
+  f.admit('把末尾换行。', 'break')
+  const readBytes = f.fs.readBytes
+  f.fs.readBytes = async target => {
+    const bytes = await readBytes(target)
+    f.admit('现在换成另一条意见。', 'raced')
+    return bytes
+  }
+  await assert.rejects(f.call('begin_correction', { input }), /更新/)
+  assert.deepEqual(readdirSync(dir), [])
+})
+
+test('host registration takes only an existing workspace document path, reuses the actual record, and preserves other results', async t => {
+  const f = fixture(t), first = join(f.cwd, '第一份.docx'), second = join(f.cwd, '第二份.docx')
+  writeFileSync(first, correctionDoc(['第一个成果'])); writeFileSync(second, correctionDoc(['第二个成果']))
+  registerCorrectionFile(f, 'existing', first)
+  f.admit('请修改两份文档。')
+  await assert.rejects(f.call('register_deliverable', { input: { path: join(f.cwd, '..', 'outside.docx') } }), /工作区之外/)
+  await assert.rejects(f.call('register_deliverable', { input: { path: '缺失.docx' } }), /ENOENT/)
+  assert.equal((await f.call('register_deliverable', { input: { path: '第一份.docx' } })).deliverableId, 'existing')
+  const [a, b] = await Promise.all([f.call('register_deliverable', { input: { path: '第二份.docx' } }), f.call('register_deliverable', { input: { path: second } })])
+  assert.deepEqual(a, b)
+  const state = f.store.read('main')
+  assert.deepEqual(state.deliverables.map(x => x.id), ['existing', a.deliverableId])
+  assert.equal(state.deliverables[1].status, 'draft')
+  await assert.rejects(f.call('update', { patch: { deliverables: [{ path: second }] } }), /顶层 revision/)
+  await assert.rejects(f.call('update', { revision: state.revision, patch: { deliverables: [{ path: second }] } }), /id、title、path/)
+  const child = { session: { id: 'worker', header: { origin: 'subagent', parentSession: 'main', cwd: f.cwd } }, ctx: f.main.ctx }
+  f.sessions.set('worker', child.session)
+  await assert.rejects(f.call('register_deliverable', { input: { path: second } }, child), /主会话/)
+  const runBoth = (action: string) => Promise.all(['existing', a.deliverableId].map(deliverableId => f.call(action, { input: { deliverableId } })))
+  const opened = await runBoth('begin_correction')
+  writeFileSync(first, correctionDoc(['第一份新版'])); writeFileSync(second, correctionDoc(['第二份新版']))
+  const completed = await runBoth('finish_correction')
+  assert.deepEqual(completed.map(row => row.receiptId), opened.map(row => row.receiptId))
+  assert.deepEqual(completed.map(row => row.receipt.locations[0].text), ['第一份新版', '第二份新版'])
+  assert.equal((await f.call('status')).correctionReceipts.length, 2)
+})
+
+test('natural model observations may omit evidence IDs without certifying a source or bypassing revision checks', async t => {
+  const f = fixture(t), input = { id: 'subtotal', title: '设备小计', summary: '发现小计需核对', goalImpact: '影响后续复核', importance: 'normal', actions: [] }
+  const state = await f.call('record_finding', { revision: 0, input })
+  assert.deepEqual(state.findings[0].evidenceIds, [])
+  await assert.rejects(f.call('record_finding', { revision: state.revision, input: { ...input, evidenceIds: ['unknown'] } }), /evidence/)
+  await assert.rejects(f.call('record_finding', { revision: state.revision, input: { title: '缺少信息' } }), /id, summary, goalImpact/)
+  await assert.rejects(f.call('record_finding', { input }), /顶层 revision/)
+})
+
+test('control characters and nested Word paragraphs retain document order in verified targets', async t => {
+  const f = fixture(t), path = join(f.cwd, '表格.docx'), input = { deliverableId: 'report' }
+  const doc = (changes: boolean) => zipStore([{ name: '[Content_Types].xml', data: '<Types/>' }, { name: 'word/document.xml', data:
+    '<w:document><w:body><w:p/><w:tbl><w:tr><w:tc><w:p><w:pPr><w:tabs><w:tab w:val="center"/></w:tabs></w:pPr><w:r><w:t>甲</w:t>' +
+    (changes ? '<w:tab/><w:br/><w:cr/>' : '') + '<w:t>乙</w:t><w:txbxContent><w:p><w:r><w:t>内文</w:t></w:r></w:p></w:txbxContent><w:t>丙</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>' }])
+  writeFileSync(path, doc(false))
+  registerCorrectionFile(f, 'report', path)
+  f.admit('请在甲乙之间增加制表和换行。')
+  await f.call('begin_correction', { input })
+  writeFileSync(path, doc(true))
+  const { receipt } = await f.call('finish_correction', { input })
+  assert.deepEqual(receipt.locations, [{ kind: 'paragraph', paragraph: 2, text: '甲\t\n\n乙丙' }])
+  const view = await f.http('GET', undefined, '&action=correction_location&receiptId=' + receipt.id + '&index=0&view=1')
+  assert.deepEqual(view.value.paragraphs, ['', '甲\t\n\n乙丙', '内文'])
+})
+
+test('a task-panel correction identifies formulas, changed and cleared cells in a verified new workbook copy', async t => {
+  const f = fixture(t), source = join(f.cwd, '旧.xlsx'), revised = join(f.cwd, '新.xlsx')
+  const before = correctionBook(4, '2+2', false)
+  writeFileSync(source, before); writeFileSync(revised, before)
+  registerCorrectionFile(f, 'old', source); registerCorrectionFile(f, 'new', revised)
+  const prompt = '请在新版调整设备计价及计算公式。'
+  await f.service.userAction('main', { revision: f.store.read('main').revision, operationId: 'adjust-pricing', command: { kind: 'adjust_request', text: prompt } })
+  const input = { deliverableId: 'old', outputDeliverableId: 'new' }
+  const begin = await f.call('begin_correction', { input })
+  writeFileSync(revised, correctionBook(8, '3+1', true))
+  await assert.rejects(f.call('finish_correction', { input: { deliverableId: 'old', receiptId: begin.receiptId } }), /不匹配/)
+  const { receipt } = await f.call('finish_correction', { input })
+  assert.equal(receipt.request, prompt)
+  assert.deepEqual(receipt.locations.map((l: any) => [l.sheet, l.cell, l.text, l.change]), [['费用', 'C2', '8', undefined], ['费用', 'D2', '=3+1', undefined], ['费用', 'F4100', '8', undefined], ['费用', 'E2', '', 'cleared']])
+  const view = await f.http('GET', undefined, '&action=correction_location&receiptId=' + receipt.id + '&index=1&view=1')
+  assert.equal(view.value.workbook.sheets['sheet-1'].cellData['1']['3'].f, '=3+1')
+  assert.deepEqual(readFileSync(source), before)
 })
 
 function verificationFixture(t: any, content = '# 工期核验\n根据原始范围清单复核120天工期及施工资源，并逐项登记检验条件。') {

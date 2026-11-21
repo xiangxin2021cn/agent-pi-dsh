@@ -24,10 +24,10 @@ import { createTaskProcess, taskProcessCss } from './task-process.js'
 import { createTaskGuide, taskGuideCss } from './task-guide.js'
 import { createEngineeringPanel, engineeringPanelCss } from './engineering-panel.js'
 import { createSkillLifecycle, skillLifecycleCss } from './skill-lifecycle.js'
-import { createProfessionalTaskSummary, professionalTaskSummaryCss } from './professional-task-summary.js'
+import { createProfessionalTaskSummary, nativeTaskQuestion, openNativeTaskQuestion, professionalTaskSummaryCss } from './professional-task-summary.js'
 import { renderTenderResponseCoverage, tenderResponseCss } from './tender-response-panel.js'
 import { installProfessionalConversationView } from './professional-conversation-view.js'
-import { installNativeWorkFilePreviews, nativeWorkFilePreviewCss } from './native-work-file-preview.js'
+import { installNativeWorkFilePreviews, nativeWorkFilePreviewCss, openTaskDeliverable } from './native-work-file-preview.js'
 import { buildCodexTurnDelegation, resolveCodexTurnSelection } from '../codex-turn.ts'
 import { fileIconClass, fileIconMeta, fileIconName } from '../file-icons.ts'
 import {
@@ -6113,6 +6113,37 @@ const SearchSettings = createSearchSettings(React)
       return () => {const index=owners.indexOf(openView);if(index>=0)owners.splice(index,1);if(!owners.length)taskViews.delete(id)}
     }
     const openTaskView = (id, view) => taskViews.get(id)?.at(-1)?.(view, '')
+    const noSubscription = () => () => {}
+    const noSnapshot = () => undefined
+    const useQuestionSource = source => React.useSyncExternalStore(source?.subscribe || noSubscription, source?.getSnapshot || noSnapshot)
+    function questionSources(id) {
+      const projections = id && runtime.sessions?.binding?.(id)?.session.projections
+      return {
+        seats:runtime.uiSession?.pendingInteractions,
+        questions:runtime.userQuestionPanels ? projections?.faceOf?.('userQuestions') : undefined,
+        inbox:projections?.faceOf?.('inbox'),
+      }
+    }
+    function usePendingTaskQuestion(id) {
+      const sources = questionSources(id)
+      const readSeat = React.useCallback(()=>sources.seats?.getSnapshot().get(id),[sources.seats,id])
+      const card = React.useSyncExternalStore(sources.seats?.subscribe || noSubscription,readSeat)
+      const readAnswerableState = React.useCallback(()=>{
+        const state = card?.kind === 'question' && card.getSnapshot?.()
+        return state && !state.closed && state.channel !== 'none' ? state.state : null
+      },[card])
+      React.useSyncExternalStore((card?.kind === 'question' && card.subscribe) || noSubscription,readAnswerableState)
+      const questions = useQuestionSource(sources.questions)
+      const inbox = useQuestionSource(sources.inbox)
+      return nativeTaskQuestion(id, card, questions, inbox)
+    }
+    function openTaskQuestion(id, row) {
+      const open = taskViews.get(id)?.at(-1)
+      if (!open) return
+      if (!openNativeTaskQuestion(id,row,questionSources(id),runtime.userQuestionPanels,open)) {
+        showToast(langState.lang === 'zh' ? '此问题当前无法作答。' : 'This question is no longer available to answer.')
+      }
+    }
     const taskSubscriptions = (id, listener) => {
       const dsh = subscribeSessionWithChat(id, codexTurnAuthorities(id)?.session, listener)
       const changed = event => { if (event.detail?.sessionId === id) listener() }
@@ -6152,7 +6183,7 @@ const SearchSettings = createSearchSettings(React)
     }
     const TaskSummary = createProfessionalTaskSummary({ React, api,
       cwd: () => snapshotComposer()?.cwd || '', language: () => document.documentElement.lang || 'zh',
-      subscribe: taskSubscriptions, onOpenSource: openTaskSource, onUserAction: performTaskUserAction,
+      subscribe: taskSubscriptions, onOpenSource: openTaskSource, onUserAction: performTaskUserAction, onOpenQuestion: openTaskQuestion,
       onOpenChat: id => openTaskView(id, 'chat'),
       onOpenTask: id => openTaskView(id, 'agent-pi-task-guide'),
       onOpenWorkbench: openTaskWorkbench,
@@ -6161,9 +6192,10 @@ const SearchSettings = createSearchSettings(React)
     function ProfessionalSummary(props) {
       const id = props.sessionId || ''
       const capabilities = productCapabilities.use()
+      const pendingQuestion = usePendingTaskQuestion(id)
       useApLang()
       React.useEffect(() => rememberTaskView(id, props.openView), [id, props.openView])
-      return capabilities.taskGuide ? h(TaskSummary, { sessionId: id, visible: props.visible, onOpenTask: () => props.openView('agent-pi-task-guide', '') }) : null
+      return capabilities.taskGuide ? h(TaskSummary, { sessionId: id, visible: props.visible, pendingQuestion, onOpenTask: () => props.openView('agent-pi-task-guide', '') }) : null
     }
     const TaskProcess = createTaskProcess({
       React,
@@ -6177,7 +6209,12 @@ const SearchSettings = createSearchSettings(React)
       return h(TaskProcess, { sessionId: id })
     }
 
-    const TaskGuide = createTaskGuide({ React, api, onUserAction: performTaskUserAction,
+    const TaskGuide = createTaskGuide({ React, api, onUserAction: performTaskUserAction, onOpenQuestion: openTaskQuestion,
+      onOpenDeliverable: (deliverableId, sessionId) => {
+        if (!openTaskDeliverable(runtime.sidebarRight, sessionId, professionalTasks.get(sessionId)?.task, deliverableId)) {
+          throw new Error(langState.lang === 'zh' ? '当前会话无法打开这份成果，请刷新任务后重试。' : 'This deliverable cannot be opened in this conversation. Refresh the task and try again.')
+        }
+      },
       cwd: () => snapshotComposer()?.cwd || '',
       language: () => document.documentElement.lang || 'zh',
       subscribe: taskSubscriptions,
@@ -6188,8 +6225,9 @@ const SearchSettings = createSearchSettings(React)
     function TaskGuideView(props) {
       useApLang()
       const capabilities = productCapabilities.use()
+      const pendingQuestion = usePendingTaskQuestion(props.sessionId)
       React.useEffect(() => rememberTaskView(props.sessionId || '', props.openView), [props.sessionId, props.openView])
-      return capabilities.taskGuide ? h(TaskGuide, { sessionId: props.sessionId || '', onClose: () => props.openView('chat', '') }) : h('p', null, langState.lang === 'zh' ? '任务引导插件未启用。' : 'Task guide plugin is not enabled.')
+      return capabilities.taskGuide ? h(TaskGuide, { sessionId: props.sessionId || '', pendingQuestion, onClose: () => props.openView('chat', '') }) : h('p', null, langState.lang === 'zh' ? '任务引导插件未启用。' : 'Task guide plugin is not enabled.')
     }
 
     const ProfessionalDepth = createProfessionalDepth({
@@ -7739,6 +7777,14 @@ const SearchSettings = createSearchSettings(React)
       installProfessionalConversationView(ctx, React, ProfessionalSummary)
       installArchiveSessionView(ctx, { React, useLanguage: useApLang })
       installNativeWorkFilePreviews(ctx, { React, ReactDOM, FilePreviewOverlay })
+      ctx.inject(['uiSession'], (scope) => {
+        runtime.uiSession = scope.uiSession
+        scope.on('dispose', () => { runtime.uiSession = undefined })
+      })
+      ctx.inject(['userQuestionPanels'], (scope) => {
+        runtime.userQuestionPanels = scope.get('userQuestionPanels')
+        scope.on('dispose', () => { runtime.userQuestionPanels = undefined })
+      })
       ctx.inject(['sidebarRight'], (scope) => {
         runtime.sidebarRight = scope.sidebarRight
         scope.on('dispose', () => { runtime.sidebarRight = undefined })
