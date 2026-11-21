@@ -566,13 +566,28 @@ if (Test-Path $payload) {
   }
 }
 Write-Host "Archiving payload.7z..."
+$archiveLinks = Join-Path $nsisRoot "payload-link-exclusions.txt"
+$manifest = Get-Content -Raw -LiteralPath (Join-Path $unpackedDsh ".agent-pi-links.json") | ConvertFrom-Json
+if ($manifest.version -ne 1 -or -not $manifest.links.Count) { throw "Missing DSH link inventory for payload" }
+$exclusions = foreach ($link in $manifest.links) {
+  if ($link.from -notmatch '^(?:[^/\\:*?]+/)*[^/\\:*?]+$' -or $link.from -match '(?:^|/)\.{1,2}(?:/|$)') {
+    throw "Unsafe DSH archive exclusion: $($link.from)"
+  }
+  "resources\runtime\deepseek-harness\" + $link.from.Replace('/', '\')
+}
+[IO.File]::WriteAllLines($archiveLinks, [string[]]$exclusions, [Text.UTF8Encoding]::new($false))
 Push-Location $unpacked
-# -snl keeps junctions as links (repair re-points them after install).
-& $sevenZip a -t7z -mx=1 -md=1m -snl -snh -mtc=off -ms=off -bd `
-  $payload .
+# Exclude managed junctions; the installer re-creates them in its actual destination.
+# -snl prevents traversing any unexpected link; the archive check below rejects it.
+& $sevenZip a -t7z -mx=1 -md=1m -snl -snh -mtc=off -ms=off -bd -scsUTF-8 `
+  "-x@$archiveLinks" $payload .
 $archiveExit = $LASTEXITCODE
 Pop-Location
 if ($archiveExit -ne 0) { throw "7za archive failed: $archiveExit" }
+$unexpectedLinks = & $sevenZip l -slt -ba $payload |
+  Where-Object { $_ -match '^(?:Attributes = .*L|Symbolic Link = |Hard Link = )' } |
+  Select-Object -First 1
+if ($LASTEXITCODE -ne 0 -or $unexpectedLinks) { throw "Windows payload contains an unexpected link: $unexpectedLinks" }
 if ($IncludeLicensedUniver) {
   $payloadVerifyBase = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
   $payloadVerifyRoot = Join-Path $payloadVerifyBase ("agent-pi-payload-univer-{0}" -f [guid]::NewGuid().ToString("N"))

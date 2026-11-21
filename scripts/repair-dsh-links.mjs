@@ -135,38 +135,44 @@ function makeLinkWithRetry(target, dest) {
   }
 }
 
-export function repairLinks(dshRoot) {
+export function repairLinks(dshRoot, { required = false } = {}) {
   const manifestPath = join(dshRoot, MANIFEST)
   if (!existsSync(manifestPath)) {
     throw new Error(`missing ${manifestPath}; run write-dsh-link-manifest first`)
   }
   const { links } = JSON.parse(readFileSync(manifestPath, 'utf8'))
   let repaired = 0
-  let skipped = 0
-  for (const { from, to } of links ?? []) {
-    const dest = join(dshRoot, from)
-    const target = resolve(dirname(dest), to)
-    if (!existsSync(target)) {
-      skipped += 1
-      continue
-    }
-    if (linkTarget(dest) === target) {
-      skipped += 1
-      continue
-    }
-    mkdirSync(dirname(dest), { recursive: true })
-    if (existsSync(dest) || linkTarget(dest)) {
-      try {
-        const stat = lstatSync(dest)
-        rmSync(dest, { recursive: !stat.isSymbolicLink(), force: true })
-      } catch {
-        // replace below
+  // Alias targets can themselves be junctions created later in the manifest.
+  let pending = links
+  while (pending.length) {
+    const blocked = []
+    for (const { from, to } of pending) {
+      const dest = join(dshRoot, from)
+      const target = resolve(dirname(dest), to)
+      if (!existsSync(target)) {
+        blocked.push({ from, to })
+        continue
       }
+      if (linkTarget(dest) === target) continue
+      mkdirSync(dirname(dest), { recursive: true })
+      if (existsSync(dest) || linkTarget(dest)) {
+        try {
+          const stat = lstatSync(dest)
+          rmSync(dest, { recursive: !stat.isSymbolicLink(), force: true })
+        } catch {
+          // replace below
+        }
+      }
+      makeLinkWithRetry(target, dest)
+      repaired += 1
     }
-    makeLinkWithRetry(target, dest)
-    repaired += 1
+    if (blocked.length === pending.length) {
+      if (required) throw new Error(`DSH link target missing: ${blocked[0].from} -> ${blocked[0].to} (${blocked.length} unresolved)`)
+      break
+    }
+    pending = blocked
   }
-  return { repaired, skipped, total: links.length }
+  return { repaired, skipped: links.length - repaired, total: links.length }
 }
 
 const invoked = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
@@ -182,7 +188,7 @@ if (invoked) {
     const n = writeManifest(root, dest)
     process.stdout.write(`wrote ${n} links -> ${join(dest, MANIFEST)}\n`)
   } else if (mode === 'repair') {
-    const result = repairLinks(root)
+    const result = repairLinks(root, { required: process.argv[4] === '--required' })
     process.stdout.write(`repaired ${result.repaired}/${result.total} (skipped ${result.skipped})\n`)
   } else if (mode === 'strip') {
     const result = stripLinks(root)

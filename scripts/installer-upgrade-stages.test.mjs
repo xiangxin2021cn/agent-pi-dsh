@@ -80,7 +80,13 @@ if (process.argv[4] === '--workspace-typert') {
   write(join(source, 'agent-pi-DSH.exe'), 'new app executable')
   write(join(source, 'resources/app.asar'), 'new app archive')
   write(join(payloadDsh, 'node_modules/.pnpm/production/package.json'), 'new production dependency')
-  write(join(payloadDsh, '.agent-pi-links.json'), JSON.stringify({ version: 1, links: [{ from: 'node_modules/tools', to: '../packages/core/tools' }] }))
+  write(join(payloadDsh, '.agent-pi-links.json'), JSON.stringify({
+    version: 1,
+    links: [
+      { from: 'node_modules/tools', to: './tools-actual' },
+      { from: 'node_modules/tools-actual', to: '../packages/core/tools' },
+    ],
+  }))
   write(join(payloadProduct, 'vendor/dsh-univer-office/lib/client.js'), 'new Office client')
   const entry = path => ({ path, bytes: statSync(join(payloadDsh, path)).size, sha256: hash(readFileSync(join(payloadDsh, path))) })
   const receipt = { schemaVersion: dshBuildReceiptSchema, kind: 'agent-pi-dsh-official-build', dshCommit: expectedDshCommit, dshVersion: expectedDshVersion, dshPin: expectedDshCommit, buildCommands: dshBuildCommands, sourceFiles: sourcePaths.map(entry), artifacts: artifactPaths.map(entry) }

@@ -481,7 +481,7 @@ Section "Install"
   extract_ok:
   DetailPrint "Repairing DeepSeek Harness plugin links..."
   SetOutPath "$INSTDIR\resources\runtime"
-  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\repair-dsh-links.mjs" repair "deepseek-harness"'
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\repair-dsh-links.mjs" repair "deepseek-harness" --required'
   Pop $0
   StrCmp $0 "0" repair_ok
     Call RollbackUniverVendor
@@ -508,25 +508,43 @@ Section "Install"
   DetailPrint "Verifying installed DeepSeek Harness build receipt..."
   ; Keep this command below NSIS's string limit for long install directories.
   SetOutPath "$INSTDIR\resources\runtime"
-  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\dsh-build-receipt.mjs" verify-installed --dsh "deepseek-harness" --product "product" --receipt "deepseek-harness\DSH-BUILD-RECEIPT.json"'
+  StrCpy $6 "DSH build receipt"
+  nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "product\scripts\dsh-build-receipt.mjs" verify-installed --dsh "deepseek-harness" --product "product" --receipt "deepseek-harness\DSH-BUILD-RECEIPT.json"'
   Pop $0
+  Pop $1
   StrCmp $0 "0" installed_receipt_verified
   Goto installed_runtime_failed
   installed_receipt_verified:
   !if "${PRODUCT_EDITION}" == "mainline"
     DetailPrint "Checking installed workspace interfaces..."
-    nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "product\scripts\verify-dsh-runtime.mjs" "deepseek-harness" "product" --workspace-typert'
+    StrCpy $6 "Workspace Typert"
+    nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "product\scripts\verify-dsh-runtime.mjs" "deepseek-harness" "product" --workspace-typert'
     Pop $0
+    Pop $1
     StrCmp $0 "0" installed_runtime_verified
     Goto installed_runtime_failed
   !else
     Goto installed_runtime_verified
   !endif
   installed_runtime_failed:
+    DetailPrint "$6 failed ($0): $1"
+    StrCpy $7 "$0"
+    StrCpy $9 ""
+    ClearErrors
+    GetTempFileName $9 "$TEMP"
+    IfErrors installed_runtime_log_failed
+    FileOpen $8 "$9" w
+    IfErrors installed_runtime_log_failed
+    FileWriteUTF16LE /BOM $8 "${PRODUCT_NAME} ${APP_VERSION}$\r$\n$6 ($7)$\r$\n$1$\r$\n"
+    FileClose $8
+    Goto installed_runtime_rollback
+  installed_runtime_log_failed:
+    StrCpy $9 "（未能写入，请查看显示详情 / See Show details）"
+  installed_runtime_rollback:
     Call RollbackUniverVendor
     Call RollbackAppAsar
     SetErrorLevel 10
-    MessageBox MB_OK|MB_ICONSTOP "DSH 运行时完整性校验失败，安装尚未完成。请点「显示详情」查看缺失或变化的必需文件；不要启动此安装，请修复运行时后重试。 DeepSeek Harness runtime integrity verification failed. Setup is incomplete. See Show details for missing or changed required files. Do not launch this installation until its runtime is repaired."
+    MessageBox MB_OK|MB_ICONSTOP "DSH 运行时校验失败，安装尚未完成。请保留下面的诊断文件；暂勿启动此安装。$\r$\nDeepSeek Harness verification failed. Setup is incomplete.$\r$\n$6 ($7)$\r$\n$9"
     Abort
   installed_runtime_verified:
   SetOutPath "$INSTDIR"
