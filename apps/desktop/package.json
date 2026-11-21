@@ -119,6 +119,6 @@
   },
   "agentPiProduct": {
     "edition": "mainline",
-    "buildRevision": "rebuild.2"
+    "buildRevision": "hotfix.1"
   }
 }

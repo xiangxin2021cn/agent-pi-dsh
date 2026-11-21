@@ -186,6 +186,35 @@ test('installed verification permits old unused source and artifacts while stric
   }
 })
 
+test('installed verification ignores retired locale metadata but still validates declared plugin details', () => {
+  const value = fixture()
+  try {
+    const pkg = 'apps/cli'
+    mkdirSync(join(value.dsh, pkg, 'locale'))
+    const stale = join(value.dsh, pkg, 'locale/retired.json')
+    writeFileSync(stale, '{"meta":{"detail":"docs/retired.md"}}\n')
+    assert.throws(() => verifyDshBuildReceipt(value), /Plugin detail file missing.*retired\.md/)
+    assert.doesNotThrow(() => verifyDshBuildReceipt({ ...value, installed: true }))
+
+    const receipt = JSON.parse(readFileSync(value.receiptPath, 'utf8'))
+    const current = `${pkg}/locale/zh.json`
+    writeFileSync(join(value.dsh, current), '{"meta":{"detail":"docs/DETAIL.zh.md"}}\n')
+    receipt.sourceFiles.push(entry(value.dsh, current))
+    receipt.sourceFiles.sort((a, b) => a.path < b.path ? -1 : 1)
+    writeFileSync(value.receiptPath, JSON.stringify(receipt))
+    assert.throws(() => verifyDshBuildReceipt({ ...value, installed: true }), /Plugin detail file missing.*DETAIL\.zh\.md/)
+    const script = fileURLToPath(new URL('./dsh-build-receipt.mjs', import.meta.url))
+    const installed = spawnSync(process.execPath, [
+      script, 'verify-installed', '--dsh', value.dsh, '--product', value.product, '--receipt', value.receiptPath,
+    ], { encoding: 'utf8', windowsHide: true, timeout: 10000 })
+    assert.ifError(installed.error)
+    assert.equal(installed.status, 1)
+    assert.match(installed.stderr, /^Plugin detail file missing: apps\/cli\/docs\/DETAIL\.zh\.md/)
+  } finally {
+    rmSync(value.root, { recursive: true, force: true })
+  }
+})
+
 for (const [kind, path, replacement] of [
   ['source', 'packages/preset/agent-presets/presets/standard/agent.cordis.yml', 'plugins: {}\n'],
   ['artifact', 'packages/core/example/lib/index.js', 'evil\n'],

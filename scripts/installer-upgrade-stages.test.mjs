@@ -116,6 +116,7 @@ if (process.argv[4] === '--workspace-typert') {
   assert.match(gate, /--workspace-typert/)
   const cases = [
     { name: 'normal-upgrade', interrupted: false, fault: false, missingHelper: false, exitCode: 0 },
+    { name: 'obsolete-plugin-detail', staleDetail: true, exitCode: 0 },
     { name: 'interrupted-upgrade', interrupted: true, fault: false, missingHelper: false, exitCode: 0 },
     { name: 'legacy-without-root-receipt', legacy: true, interrupted: false, fault: false, missingHelper: false, exitCode: 0 },
     { name: 'legacy-interrupted-before-dependencies', legacy: true, interruptBeforeDeps: true, interrupted: false, fault: false, missingHelper: false, exitCode: 0 },
@@ -141,6 +142,9 @@ if (process.argv[4] === '--workspace-typert') {
     for (const path of [...sourcePaths, ...artifactPaths]) write(join(dsh, path), `old ${path}\n`)
     write(join(dsh, 'packages/retired/source.ts'), 'old unused source\n')
     write(join(dsh, 'packages/retired/lib/index.js'), 'old unused artifact\n')
+    if (item.staleDetail) {
+      write(join(dsh, 'packages/core/tools/locale/retired.json'), '{"meta":{"detail":"docs/retired.md"}}\n')
+    }
     const oldDev = join(dsh, 'node_modules/.pnpm/dev-only/package.json')
     const oldBuild = join(product, 'bundles/project-plan/target/lib/redundant.jar')
     write(oldDev, 'old dev dependency')
@@ -253,7 +257,8 @@ if (process.argv[4] === '--workspace-typert') {
     if (item.exitCode === 0) {
       const options = { dshRoot: dsh, productRoot: product, receiptPath: join(dsh, 'DSH-BUILD-RECEIPT.json') }
       assert.doesNotThrow(() => verifyDshBuildReceipt({ ...options, installed: true }))
-      assert.throws(() => verifyDshBuildReceipt(options), /inventory length mismatch/)
+      assert.throws(() => verifyDshBuildReceipt(options),
+        item.staleDetail ? /Plugin detail file missing.*retired\.md/ : /inventory length mismatch/)
       assert.equal(readFileSync(join(dsh, 'packages/retired/source.ts'), 'utf8'), 'old unused source\n')
       assert.equal(existsSync(oldDev), false)
       assert.equal(existsSync(oldBuild), false)

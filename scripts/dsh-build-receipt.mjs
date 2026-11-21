@@ -111,8 +111,10 @@ function walkFiles(root, directory = root, output = []) {
   return output
 }
 
-function runtimeInventory(dsh) {
-  const paths = walkFiles(dsh).sort()
+function runtimeInventory(dsh, expectedPaths) {
+  // Old overlay installs may keep files that are no longer part of this build.
+  // Apply the scope before validating locale metadata or opening files.
+  const paths = walkFiles(dsh).filter(path => !expectedPaths || expectedPaths.has(path)).sort()
   assertPluginDetailFiles(dsh, paths)
   for (const marker of ['apps/cli/lib/bin.js', 'apps/web/dist/index.html']) {
     if (!paths.includes(marker)) throw new Error(`official DSH build did not produce ${marker}`)
@@ -128,7 +130,12 @@ function assertPluginDetailFiles(dsh, paths) {
   for (const path of paths) {
     const locale = /^(.*)\/locale\/[^/]+\.json$/.exec(path)
     if (!locale || !present.has(`${locale[1]}/package.json`)) continue
-    const detail = JSON.parse(readFileSync(join(dsh, path), 'utf8'))?.meta?.detail
+    let detail
+    try {
+      detail = JSON.parse(readFileSync(join(dsh, path), 'utf8'))?.meta?.detail
+    } catch (cause) {
+      throw new Error(`Could not read plugin locale metadata: ${path}`, { cause })
+    }
     if (detail === undefined) continue
     if (typeof detail !== 'string' || !/\.(?:md|markdown)$/i.test(detail)
       || detail.includes('\\') || /^[A-Za-z][A-Za-z\d+.-]*:/.test(detail)
@@ -233,18 +240,13 @@ function assertEntries(actual, expected, label) {
 }
 
 function assertInstalledEntries(actual, expected, label) {
-  if (!Array.isArray(expected) || expected.length === 0) {
-    throw new Error(`${label} receipt has no file inventory`)
-  }
-  const expectedPaths = new Set(expected.map((entry) => entry?.path))
-  const selected = actual.filter((entry) => expectedPaths.has(entry.path))
-  const present = new Set(selected.map((entry) => entry.path))
+  const present = new Set(actual.map((entry) => entry.path))
   for (const entry of expected) {
     if (!present.has(entry?.path)) {
       throw new Error(`${label} missing receipted file: ${entry?.path}`)
     }
   }
-  assertEntries(selected, expected, label)
+  assertEntries(actual, expected, label)
 }
 
 export function verifyDshBuildReceipt({ dshRoot, productRoot, receiptPath, requireGit = false, installed = false }) {
@@ -267,15 +269,21 @@ export function verifyDshBuildReceipt({ dshRoot, productRoot, receiptPath, requi
   if (JSON.stringify(receipt.buildCommands) !== JSON.stringify(dshBuildCommands)) {
     throw new Error('DSH build receipt command list mismatch')
   }
-  const inventory = runtimeInventory(dsh)
+  let expectedPaths
+  if (installed) {
+    for (const [label, entries] of [['DSH source', receipt.sourceFiles], ['DSH artifact', receipt.artifacts]]) {
+      if (!Array.isArray(entries) || entries.length === 0) throw new Error(`${label} receipt has no file inventory`)
+    }
+    // Only compare paths discovered by the bounded walk. Never open a path
+    // supplied directly by the receipt.
+    expectedPaths = new Set([...receipt.sourceFiles, ...receipt.artifacts].map(entry => entry?.path))
+  }
+  const inventory = runtimeInventory(dsh, expectedPaths)
   if (requireGit) {
     const identity = assertExactCleanDsh(dsh, product)
     assertEntries(inventory.sourceFiles, trackedSourceInventory(identity.dsh), 'DSH source checkout')
   }
   if (installed) {
-    // Overlay upgrades can retain files removed by a previous DSH release.
-    // Select only paths found by the bounded runtime walk; receipt paths must
-    // never be used directly to read files outside the installed runtime.
     assertInstalledEntries(inventory.sourceFiles, receipt.sourceFiles, 'DSH source')
     assertInstalledEntries(inventory.artifacts, receipt.artifacts, 'DSH artifact')
   } else {
@@ -306,4 +314,15 @@ export function main(args = process.argv.slice(2)) {
   process.stdout.write(`DSH ${expectedDshVersion} ${command} receipt verified\n`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === 'verify-installed') {
+    try {
+      main()
+    } catch (error) {
+      // NSIS captures a bounded amount of output. Put the actual error and
+      // receipted path before the stack so they survive in the failure log.
+      process.stderr.write(`${error.message}\n${error.stack || ''}\n`)
+      process.exitCode = 1
+    }
+  } else main()
+}
