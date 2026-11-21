@@ -263,14 +263,14 @@
   {
     "version": "3.9.1",
     "edition": "mainline",
-    "buildRevision": "rebuild.1",
-    "releaseTag": "v3.9.1-rebuild.1",
+    "buildRevision": "rebuild.2",
+    "releaseTag": "v3.9.1-rebuild.2",
     "dshVersion": "0.2.2-rc.5",
     "dshPin": "964f5703d67eb5e2abcbbe19b5daa474978a6833",
     "sourceChannel": "official master snapshot",
     "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/964f5703d67eb5e2abcbbe19b5daa474978a6833",
     "upstreamReleaseTag": "dsh-v0.2.2-rc.5",
     "upstreamReleaseCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
-    "reason": "Keep the reviewed master-line workspace fixes and advance to the requested rc.5 alignment."
+    "reason": "Retain the reviewed rc.5 pin and rebuild the Windows payload without precreated junctions."
   }
 ]

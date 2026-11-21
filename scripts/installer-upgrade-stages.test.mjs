@@ -100,7 +100,7 @@ if (process.argv[4] === '--workspace-typert') {
   assert.equal(removed.status, 0, removed.stderr)
 
   const setup = readFileSync(new URL('./nsis/setup.nsi', import.meta.url), 'utf8')
-  const identityDefines = ['PRODUCT_NAME', 'PRODUCT_EXE', 'PRODUCT_ID', 'PRODUCT_EDITION', 'INSTALL_ROOT_RECEIPT', 'INSTALL_ROOT_RECEIPT_SECTION'].map(name => {
+  const identityDefines = ['APP_VERSION', 'PRODUCT_NAME', 'PRODUCT_EXE', 'PRODUCT_ID', 'PRODUCT_EDITION', 'INSTALL_ROOT_RECEIPT', 'INSTALL_ROOT_RECEIPT_SECTION'].map(name => {
     const line = setup.match(new RegExp(`^[ \\t]*!define ${name} [^\\r\\n]+$`, 'm'))?.[0]
     assert.ok(line, `missing production define ${name}`)
     return line
@@ -208,7 +208,7 @@ if (process.argv[4] === '--workspace-typert') {
     write(probe, `Unicode true\nName "Isolated production upgrade stage probe"\nRequestExecutionLevel user\nSilentInstall silent\nAutoCloseWindow true\n!include "LogicLib.nsh"\n!include "FileFunc.nsh"\nOutFile "${nsisString(binary)}"\nVar ProbePluginsDir\n${identityDefines}\n${functions}\nSection\nStrCpy $INSTDIR "${nsisString(install)}"\nStrCpy $ProbePluginsDir "${nsisString(plugins)}"\nCall ValidateInstallRoot\nCall PrepareUniverCleanup\n${recovered}\nCall EnsureInstallRootReceipt\nCall StageAppAsar\n${interruptedArchive}\nCall StageUniverVendor\nCall StageManagedRuntime\n${checkpoint('after-stage')}\nnsExec::ExecToLog '"$ProbePluginsDir\\7za.exe" x -y -aoa -bd "$ProbePluginsDir\\payload.7z" "-o$INSTDIR"'\nPop $0\nStrCmp $0 "0" overlay_ok\nSetErrorLevel 3\nQuit\noverlay_ok:\n${checkpoint('after-overlay')}\nSetOutPath "$INSTDIR\\resources\\runtime"\nnsExec::ExecToLog '"$ProbePluginsDir\\node.exe" "product\\scripts\\repair-dsh-links.mjs" repair "deepseek-harness"'\nPop $0\nStrCmp $0 "0" +3\nSetErrorLevel 7\nQuit\n${fault}\n${instrumentProduction(gate)}\nCall CompleteVerifiedRuntime\n${checkpoint('after-cleanup')}\nFileOpen $9 "$OUTDIR\\finalized.txt" w\nFileWrite $9 "verified"\nFileClose $9\nSectionEnd\n`)
     // No production Install/Uninstall section, registry, shortcuts, process
     // termination, user profile, or application startup enters this probe.
-    const compile = run(compiler, ['/V2', probe], area, join(area, 'compiler.log'))
+    const compile = run(compiler, ['/V2', '/INPUTCHARSET', 'UTF8', probe], area, join(area, 'compiler.log'))
     assert.equal(compile.status, 0, `${compile.stdout}\n${compile.stderr}`)
     if (item.interruptBeforeDeps) {
       const interrupted = run(binary, [], area, join(area, 'interrupted.log'))

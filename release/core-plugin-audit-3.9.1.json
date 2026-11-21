@@ -73,7 +73,7 @@
     "consumer": "packages/document/office-kit",
     "decision": "updated-staging-and-native-gate"
   },
-  "buildRevision": "rebuild.1",
+  "buildRevision": "rebuild.2",
   "dependencies": [
     {
       "name": "node",
