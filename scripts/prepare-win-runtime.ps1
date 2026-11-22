@@ -71,6 +71,11 @@ if (-not $copied) { throw "failed to copy node.exe into $nodeDest" }
 Copy-Item -LiteralPath $nodeLicense -Destination (Join-Path $NodeDir "LICENSE") -Force
 Get-ChildItem -LiteralPath $nodeSrc -Filter "*.dll" -ErrorAction SilentlyContinue |
   Copy-Item -Force -Destination $NodeDir
+# Native Office bindings load the app-local CRT from the directory of node.exe.
+foreach ($dll in @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+  Copy-Item -LiteralPath (Join-Path $Root "vendor\msvc-runtime-x64\$dll") -Destination $NodeDir -Force
+}
+Copy-Item -LiteralPath (Join-Path $Root "vendor\msvc-runtime-x64\MSVC-LICENSE.rtf") -Destination $NodeDir -Force
 
 foreach ($name in @("corepack", "corepack.cmd", "pnpm", "pnpm.CMD", "pnpm.ps1", "npm", "npm.cmd", "npx", "npx.cmd")) {
   $shim = Join-Path $nodeSrc $name

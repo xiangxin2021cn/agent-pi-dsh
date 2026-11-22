@@ -600,6 +600,7 @@ if ($IncludeLicensedUniver) {
     Write-Host "Verifying licensed Office bytes from payload.7z..."
     & $sevenZip x -y -bd $payload ("-o{0}" -f $payloadVerifyFull) `
       "-ir!resources\runtime\node\node.exe" `
+      "-ir!resources\runtime\node\*.dll" `
       "-ir!resources\runtime\product\scripts\*" `
       "-ir!resources\runtime\product\vendor\dsh-univer-office\*"
     if ($LASTEXITCODE -ne 0) { throw "licensed Office payload extraction failed: $LASTEXITCODE" }
@@ -610,6 +611,13 @@ if ($IncludeLicensedUniver) {
     foreach ($required in @($payloadNode, $payloadVerifier, (Join-Path $payloadProduct "vendor\dsh-univer-office\package.json"))) {
       if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "licensed Office payload verification input missing: $required"
+      }
+    }
+    foreach ($dll in @("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")) {
+      $sourceDll = Join-Path $Root "vendor\msvc-runtime-x64\$dll"
+      $packedDll = Join-Path (Split-Path -Parent $payloadNode) $dll
+      if ((Get-FileHash -Algorithm SHA256 -LiteralPath $packedDll).Hash -ne (Get-FileHash -Algorithm SHA256 -LiteralPath $sourceDll).Hash) {
+        throw "Packaged Visual C++ runtime differs from the bundled x64 library: $dll"
       }
     }
     & $payloadNode $payloadVerifier verify-product $payloadProduct --required

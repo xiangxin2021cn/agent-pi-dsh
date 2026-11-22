@@ -235,11 +235,14 @@ Function PrepareUniverCleanup
   ; Use this payload's Node and standalone helper even when an older install
   ; is incomplete. Never run cleanup through the tree being replaced.
   DetailPrint "Preparing safe Office cleanup..."
-  nsExec::ExecToLog '"$PLUGINSDIR\7za.exe" e -y -aoa -bd "$PLUGINSDIR\payload.7z" "-o$PLUGINSDIR" "resources\runtime\node\node.exe" "resources\runtime\product\scripts\installer-remove-univer-tree.mjs" "resources\runtime\product\scripts\installer-stage-runtime.mjs"'
+  nsExec::ExecToLog '"$PLUGINSDIR\7za.exe" e -y -aoa -bd "$PLUGINSDIR\payload.7z" "-o$PLUGINSDIR" "resources\runtime\node\node.exe" "resources\runtime\node\msvcp140.dll" "resources\runtime\node\vcruntime140.dll" "resources\runtime\node\vcruntime140_1.dll" "resources\runtime\product\scripts\installer-remove-univer-tree.mjs" "resources\runtime\product\scripts\installer-stage-runtime.mjs"'
   Pop $0
   StrCmp $0 "0" cleanup_runtime_files cleanup_runtime_failed
   cleanup_runtime_files:
   IfFileExists "$PLUGINSDIR\node.exe" 0 cleanup_runtime_failed
+  IfFileExists "$PLUGINSDIR\msvcp140.dll" 0 cleanup_runtime_failed
+  IfFileExists "$PLUGINSDIR\vcruntime140.dll" 0 cleanup_runtime_failed
+  IfFileExists "$PLUGINSDIR\vcruntime140_1.dll" 0 cleanup_runtime_failed
   IfFileExists "$PLUGINSDIR\installer-remove-univer-tree.mjs" 0 cleanup_runtime_failed
   IfFileExists "$PLUGINSDIR\installer-stage-runtime.mjs" cleanup_runtime_ready cleanup_runtime_failed
   cleanup_runtime_failed:
@@ -466,6 +469,9 @@ Section "Install"
   asar_ok:
   IfFileExists "$INSTDIR\${PRODUCT_EXE}.exe" 0 extract_fail
   IfFileExists "$INSTDIR\resources\runtime\node\node.exe" 0 extract_fail
+  IfFileExists "$INSTDIR\resources\runtime\node\msvcp140.dll" 0 extract_fail
+  IfFileExists "$INSTDIR\resources\runtime\node\vcruntime140.dll" 0 extract_fail
+  IfFileExists "$INSTDIR\resources\runtime\node\vcruntime140_1.dll" 0 extract_fail
   IfFileExists "$INSTDIR\resources\runtime\deepseek-harness\apps\cli\lib\bin.js" 0 extract_fail
   IfFileExists "$INSTDIR\resources\runtime\product\scripts\repair-dsh-links.mjs" 0 extract_fail
   IfFileExists "$INSTDIR\resources\runtime\product\scripts\installer-univer-lifecycle.mjs" 0 extract_fail

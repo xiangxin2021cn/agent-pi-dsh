@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, copyFileSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -126,6 +127,22 @@ test('Windows packaging rejects an explicit attempt to omit official Office befo
   assert.notEqual(result.status, 0)
   assert.match(`${result.stdout}\n${result.stderr}`, /require the complete official Univer Office plugin/)
   assert.deepEqual(result.log, [])
+})
+
+test('NSIS stages the signed x64 CRT beside both Node executables', () => {
+  const extraction = nsisSource.split(/\r?\n/).find(line => line.includes('7za.exe" e ') && line.includes('node.exe'))
+  for (const [dll, expectedHash] of [
+    ['msvcp140.dll', '8f141b4454fa78db34bc1f28c571b4da0e00cd2c43f7ad0e282f313036826aae'],
+    ['vcruntime140.dll', '0205071c36c17f1efbd70178c852cb7d49985c484202752b8704b7ac6b184e60'],
+    ['vcruntime140_1.dll', '963e45edd064545962e216c12d68071ced94dc8e11862a18f07f14eb2690a57c'],
+  ]) {
+    const bytes = readFileSync(join(root, 'vendor', 'msvc-runtime-x64', dll))
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), expectedHash, dll)
+    assert.ok(prepareRuntimeSource.includes('"' + dll + '"'), dll)
+    assert.ok(extraction?.includes('"resources\\runtime\\node\\' + dll + '"'), dll)
+    assert.ok(nsisSource.includes('IfFileExists "$PLUGINSDIR\\' + dll + '" 0 cleanup_runtime_failed'), dll)
+    assert.ok(nsisSource.includes('IfFileExists "$INSTDIR\\resources\\runtime\\node\\' + dll + '" 0 extract_fail'), dll)
+  }
 })
 
 test('Windows packaging preserves and validates the explicit clean CAD runtime', () => {

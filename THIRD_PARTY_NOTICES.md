@@ -248,6 +248,13 @@ upstream license files and rebuild instructions are distributed in
 `bundles/project-plan`. See `bundles/project-plan/THIRD_PARTY_NOTICES.md` for
 component licenses, corresponding-source locations and replacement instructions.
 
+## Microsoft Visual C++ runtime for Windows
+
+The Windows installer and bundled Node runtime include Microsoft Corporation’s
+64-bit Visual C++ runtime libraries (14.44.35208.0) for native Office bindings.
+The Microsoft-signed DLLs are distributed unmodified. The original license is
+provided beside them in `resources/runtime/node/MSVC-LICENSE.rtf`.
+
 ## Official DSH Office runtime
 
 DSH 0.1.7-rc.2 includes `@deepseek-ai/libreoffice-kit` 0.1.1 (MPL-2.0),
