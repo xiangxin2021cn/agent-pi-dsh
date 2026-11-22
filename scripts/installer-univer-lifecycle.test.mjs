@@ -134,6 +134,23 @@ test('required verification rejects an absent bundle and executes the locked nat
   assert.match(cli.stderr, /required licensed dsh-univer-office is not bundled/)
 })
 
+test('Windows Office verifier finds Node’s private CRT and preserves the inherited Path', { skip: process.platform !== 'win32' }, (t) => {
+  const { product, root } = fixture(t)
+  writeVerifiedPlugin(product)
+  const observedPath = join(root, 'observed-path.txt')
+  write(join(product, 'scripts', 'dsh-univer-office-runtime.package-lock.json'), '{}')
+  write(join(product, 'scripts', 'install-univer-runtime-deps.mjs'),
+    `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(observedPath)}, process.env.PATH)`)
+  const inheritedPath = join(root, '原有 path')
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'path'))
+  const result = spawnSync(process.execPath, [
+    fileURLToPath(new URL('./installer-univer-lifecycle.mjs', import.meta.url)),
+    'verify-product', product, '--required',
+  ], { encoding: 'utf8', env: { ...env, Path: inheritedPath }, windowsHide: true })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(observedPath, 'utf8'), [dirname(process.execPath), inheritedPath].join(';'))
+})
+
 test('post-extract verification rejects an old DSH client or a mixed vendor receipt', (t) => {
   const legacy = fixture(t)
   writeVerifiedPlugin(legacy.product, {

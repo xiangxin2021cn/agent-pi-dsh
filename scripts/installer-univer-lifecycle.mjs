@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { delimiter, dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import {
@@ -92,8 +92,18 @@ function verifyLockedUniverRuntime(pluginRoot, productRoot) {
   if (!existsSync(verifier) || !existsSync(lock)) {
     throw new Error('required licensed dsh-univer-office runtime verifier or lock is missing')
   }
+  let env
+  if (process.platform === 'win32') {
+    // libuv loads addons with the addon's directory first, so expose Node's private CRT explicitly.
+    env = { ...process.env }
+    for (const key of Object.keys(env)) {
+      if (key.toLowerCase() === 'path') delete env[key]
+    }
+    env.PATH = [dirname(process.execPath), process.env.PATH].filter(Boolean).join(delimiter)
+  }
   const result = spawnSync(process.execPath, [verifier, '--verify-only', pluginRoot], {
     cwd: productRoot,
+    env,
     encoding: 'utf8',
     windowsHide: true,
   })
