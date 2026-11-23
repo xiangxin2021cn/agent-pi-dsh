@@ -12,12 +12,15 @@ import { DIST_TAG } from "./channels.js";
 import { resolveHeadCommit } from "./accelerate.js";
 import { inProbe } from "./probe-context.js";
 import { marketFetch } from "./net.js";
+import { registryFor } from "./npmrc.js";
+import { pinnedVersion } from "./policy.js";
 import { publishedReleaseUpdate } from "./release-updates.js";
 import { activeRegion, githubRoutesFor, rememberGithubRoute, throughProxy } from "./regions.js";
 import { isNumericReleaseAgeWindow, readMinimumReleaseAgeMs } from "./install.js";
 import { isStableReleaseVersion, selectMatureUpdate, versionMaturity } from "./release-candidates.js";
 import { hasDshManifest, profileDir, readGitResolutionCommit, readInstalled, readInstalledVersion, readLockCommits, readProfileBundles } from "./profile.js";
 import { userPatchPackageReferences } from "./patch.js";
+import { activeReleaseBlockers, headlineBlocker } from "./release-blockers.js";
 import { catalogRepoKey, gitCommitOfTarget, gitRefOfTarget, gitUploadPackUrl, hasSemverSelector, hostedRepoKey, githubCommitOfTarget, githubRefOfTarget, isGenerationLink, isGitHostedSpec, lookupRepoFromUrl, parseGitHubRemote, repoOfTarget } from "./sources.js";
 /**
  * Whether a direct dependency is a plugin the update channel can apply (#793).
@@ -213,7 +216,14 @@ export function setUpdateRegistry(base) {
 }
 /** A registry URL for `path`, on whichever registry is currently in force. */
 function npmUrl(path) {
-    return `${registryBase}/${path}`;
+    // The first segment is the encoded package name. A scope an `.npmrc` routes
+    // to a private registry is asked there, not on the region's registry.
+    let name = '';
+    try {
+        name = decodeURIComponent(path.split('/')[0] ?? '');
+    }
+    catch { /* leave the default registry */ }
+    return `${name === '' ? registryBase : registryFor(name, registryBase)}/${path}`;
 }
 /** Read observable profile policy; do not infer effective external settings. */
 function readReleaseAgeExclusions(dir, name) {
@@ -541,6 +551,14 @@ async function tagVersion(name, tag) {
     }
 }
 export async function fetchNpmLatest(name) {
+    // An administrator's pin IS the newest release this machine may be offered.
+    const pin = pinnedVersion(name);
+    if (pin !== undefined)
+        return pin;
+    return await fetchRegistryLatest(name);
+}
+/** What the registry itself calls `latest`, whatever a pin says (the desktop path checks the registry's identity against it). */
+export async function fetchRegistryLatest(name) {
     try {
         const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`)));
         if (typeof meta.version === 'string')
@@ -718,6 +736,22 @@ async function releaseAgeHold(name, latest, profile, activeProfileDir) {
     }
     const until = age.at + windowMs;
     return until > Date.now() ? { until: new Date(until).toISOString(), estimated: false } : 'past';
+}
+/**
+ * Mark the updates a known profile-level blocker would turn into a failed
+ * click (#1252). Applied to what is served, not to the cached registry
+ * answer, so a blocker learned a second ago and one that just ended both show
+ * on the very next read without another round of registry traffic.
+ * @param holds - which offered updates the blocker stops; every one by default.
+ */
+export function applyProfileBlockers(statuses, activeProfileDir, now = Date.now(), holds = () => true) {
+    if (!Object.entries(statuses).some(([name, status]) => status.updateAvailable === true && holds(name)))
+        return statuses;
+    const blocker = headlineBlocker(activeReleaseBlockers(activeProfileDir, now));
+    if (blocker === null)
+        return statuses;
+    const profileBlocked = { name: blocker.name, version: blocker.version, readyAt: blocker.readyAt };
+    return Object.fromEntries(Object.entries(statuses).map(([name, status]) => [name, status.updateAvailable === true && holds(name) ? { ...status, updateAvailable: false, profileBlocked } : status]));
 }
 /** A hold expiration invalidates evidence; it cannot itself authorize an install. */
 function nextHoldRecheck(data) {
@@ -929,10 +963,14 @@ options = {}) {
                     }
                 }
                 const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`), true));
-                const stable = typeof meta?.version === 'string' && parseSemver(meta.version) !== null ? meta.version : null;
-                if (meta !== undefined && stable === null)
+                const registryStable = typeof meta?.version === 'string' && parseSemver(meta.version) !== null ? meta.version : null;
+                if (meta !== undefined && registryStable === null)
                     throw new Error('npm latest response has no valid version');
-                const channel = channelFor.get(name);
+                // A pin from the organization's policy replaces what the registry
+                // calls newest, and a channel cannot go past it.
+                const pin = pinnedVersion(name);
+                const stable = pin ?? registryStable;
+                const channel = pin !== undefined ? undefined : channelFor.get(name);
                 const latest = channel === undefined ? stable : await versionOnChannel(name, channel, stable);
                 // Forwards is an update; a difference in the other direction is a
                 // channel switch and is reported as one, under its own field.
@@ -961,7 +999,7 @@ options = {}) {
                     && isStableReleaseVersion(version)
                     && !/^https?:/i.test(spec) && !spec.includes(':') && !spec.includes('/');
                 const mature = desktopStable && upgrade
-                    ? await resolveDesktopMatureUpdate(name, version, profile, activeProfileDir, stable)
+                    ? await resolveDesktopMatureUpdate(name, version, profile, activeProfileDir, registryStable, pin)
                     : null;
                 if (mature?.nextMaturityAt !== null && mature?.nextMaturityAt !== undefined) {
                     nextCandidateMaturityAt = Math.min(nextCandidateMaturityAt, mature.nextMaturityAt);

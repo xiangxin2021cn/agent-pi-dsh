@@ -902,7 +902,14 @@ export function buildBundleLayers(profileDirectory, bundleNames, specs, dshInsta
         // shadow, never evidence for the layer the running host loaded (#371).
         // Keep walking the profile anchor's parent search paths: Desktop heals an
         // authoritative host fallback at <profiles>/node_modules.
-        const ignoredProfilePackage = dshInstallDir === null && hostProvided
+        //
+        // The same holds for ANY official-scope bundle while the installation is
+        // out of sight, not only the ones INBOX_BUNDLES names (#1281): pnpm lays
+        // `@deepseek-ai/dsh-mcp-client` into the profile as a community plugin's
+        // peer, and that npm copy carries no `dsh.bundle.patch`, because the one
+        // the host loads comes from the installation. Judging the copy declared
+        // the profile unbootable and rolled back every install and update.
+        const ignoredProfilePackage = dshInstallDir === null && (hostProvided || officialScope)
             ? join(profileDirectory, 'node_modules', name)
             : undefined;
         const anchors = [
@@ -1155,7 +1162,10 @@ export function findResidualDirectories(profileDirectory, declared) {
     const out = [];
     // pnpm's staging name, from its own rename: `<name>_tmp_<pid>_<n>`.
     const tmpShape = /^(.+)_tmp_\d+_\w+$/;
-    const consider = (directory, entry, relative) => {
+    // `scope` is '@x/' when `directory` is a scope root: the name a package
+    // is declared under is the FULL name, so the exemption and the report both
+    // need it (#1261).
+    const consider = (directory, entry, relative, scope = '') => {
         // pnpm's own bookkeeping lives in here beside the packages: `.pnpm` (the
         // virtual store), `.bin`, `.modules.yaml`, `.ignored`. None of them is a
         // package, so none of them is a broken one.
@@ -1176,10 +1186,31 @@ export function findResidualDirectories(profileDirectory, declared) {
             return;
         const tmp = tmpShape.exec(entry);
         if (tmp !== null) {
-            out.push({ name: tmp[1], path: join(relative, entry), kind: 'tmp-directory', declared: declared.has(tmp[1]) });
+            out.push({ name: scope + tmp[1], path: join(relative, entry), kind: 'tmp-directory', declared: declared.has(scope + tmp[1]) });
             return;
         }
-        if (declared.has(entry))
+        // A scope root (`@x`) never has a package.json of its own: it only holds
+        // packages. Judge each child by the same rules, and never report the
+        // root while a valid package may live in it — in a hoisted layout those
+        // are in-use plugins and their dependencies (#1261).
+        if (scope === '' && entry.startsWith('@')) {
+            let children;
+            try {
+                children = readdirSync(join(directory, entry));
+            }
+            catch {
+                return;
+            }
+            if (children.length === 0) {
+                out.push({ name: entry, path: join(relative, entry), kind: 'empty-directory', declared: false });
+                return;
+            }
+            for (const child of children)
+                consider(join(directory, entry), child, join(relative, entry), `${entry}/`);
+            return;
+        }
+        const fullName = scope + entry;
+        if (declared.has(fullName))
             return;
         let readable = false;
         try {
@@ -1188,7 +1219,7 @@ export function findResidualDirectories(profileDirectory, declared) {
         }
         catch { /* missing or unparseable — that is the finding */ }
         if (!readable)
-            out.push({ name: entry, path: join(relative, entry), kind: 'incomplete-package', declared: false });
+            out.push({ name: fullName, path: join(relative, entry), kind: 'incomplete-package', declared: false });
     };
     const nodeModules = join(profileDirectory, 'node_modules');
     try {

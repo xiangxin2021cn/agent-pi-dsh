@@ -13,6 +13,7 @@ import { compareSemver, isSemver, satisfiesRange } from "./check.js";
 import { classifyPeer, crossesImplicitCeiling } from "./compatibility.js";
 import { openDiscoveryCache } from "./discovery-cache.js";
 import { marketFetch } from "./net.js";
+import { registryFor } from "./npmrc.js";
 import { isStableReleaseVersion } from "./release-candidates.js";
 import { activeRegion, githubRoutesFor, rememberGithubRoute, throughProxy } from "./regions.js";
 import { parseSourceUrl } from "./sources.js";
@@ -391,7 +392,7 @@ export class DiscoveryManifestIndex {
         return await request;
     }
     async readNpmManifest(name, version, registry) {
-        const response = await this.fetcher(`${registry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`, {
+        const response = await this.fetcher(`${registryFor(name, registry)}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`, {
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
             headers: { accept: 'application/json', 'user-agent': 'dsh-market' },
         });
@@ -502,7 +503,7 @@ export class DiscoveryManifestIndex {
 export async function findCompatibleVersion(npmName, hostVersion, hostPackages, registry, fetcher = marketFetch, minimumVersionExclusive = null, stableOnly = false) {
     let doc;
     try {
-        const res = await fetcher(`${registry}/${encodeURIComponent(npmName)}`, { signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json', 'user-agent': 'dsh-market' } });
+        const res = await fetcher(`${registryFor(npmName, registry)}/${encodeURIComponent(npmName)}`, { signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json', 'user-agent': 'dsh-market' } });
         if (!res.ok)
             return null;
         doc = await res.json();

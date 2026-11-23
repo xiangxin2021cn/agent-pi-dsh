@@ -110,7 +110,7 @@ test('fixed voice rows remain disabled when enabled later through the official p
   const rows = applyEntryPatches(base, [
     { insert: voice.map(id => ({ id, name: 'fixture-' + id, disabled: false })) },
     ...voice.map(id => ({ id, disabled: false })), ...overlay,
-  ], () => {})
+  ], () => {}).data
   assert.deepEqual(rows[0], base[0])
   for (const id of voice) assert.equal(rows.find(row => row.id === id).disabled, true)
 })

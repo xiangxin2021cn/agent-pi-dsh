@@ -94,7 +94,7 @@ jobs:
       matrix: ${{ fromJSON(needs.platform-matrix.outputs.matrix) }}
     env:
       GH_TOKEN: ${{ github.token }}
-      NODE_RUNTIME_VERSION: ${{ (inputs.tag == 'v3.8.7' || inputs.tag == 'v3.8.8' || inputs.tag == 'v3.8.9') && '24.22.2' || '24.22.1' }}
+      NODE_RUNTIME_VERSION: ${{ inputs.tag == 'v3.9.2' && '24.22.3' || (inputs.tag == 'v3.8.7' || inputs.tag == 'v3.8.8' || inputs.tag == 'v3.8.9') && '24.22.2' || '24.22.1' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:

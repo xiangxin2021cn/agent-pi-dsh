@@ -22,11 +22,14 @@ const univer037Alpha4PeerRange = univer037AdaptedPeerRange + ' || 0.2.1-alpha.4'
 const univer037Alpha5PeerRange = univer037Alpha4PeerRange + ' || 0.2.1-alpha.5'
 const univer037Rc3PeerRange = univer037Alpha5PeerRange + ' || 0.2.1-rc.3'
 const univer038PeerRange = univer036PeerRange + ' || ^0.2.1-rc.3'
+const univer050PeerRange = univer038PeerRange + ' || ^0.2.2-rc.1'
+const univer051Alpha2PeerRange = univer050PeerRange + ' || 0.2.3-alpha.2'
 const univerNativePeerRanges = new Map([
   ['0.3.8', univer038PeerRange],
   ['0.3.9', univer038PeerRange],
   ['0.4.0', univer038PeerRange],
-  ['0.5.0', univer038PeerRange + ' || ^0.2.2-rc.1'],
+  ['0.5.0', univer050PeerRange],
+  ['0.5.1', univer050PeerRange],
 ])
 const univer038VendorPeers = {
   '@deepseek-ai/cordis': ['^4.0.2'],
@@ -37,12 +40,22 @@ const univerVendorPeers = {
   '@deepseek-ai/schemastery': ['^3.18.1', '^3.18.1 || 3.18.5-alpha.1'],
 }
 
+function vendorPeerRanges(version) {
+  if (version === '0.5.1') return {
+    '@deepseek-ai/cordis': ['^4.0.2', '^4.0.2 || 4.2.0-alpha.1'],
+    '@deepseek-ai/schemastery': ['^3.18.1', '^3.18.1 || 3.20.0-alpha.1'],
+  }
+  return univerNativePeerRanges.has(version) ? univer038VendorPeers : univerVendorPeers
+}
+
 /** Extends only the Office-facing APIs and vendor versions reviewed for this pin. */
 export function patchUniver020PeerRanges(source) {
   const manifest = JSON.parse(source)
   const nativeRange = univerNativePeerRanges.get(manifest.version)
   if (manifest.name !== 'dsh-univer-office' || (!nativeRange && !['0.3.5', '0.3.6', '0.3.7'].includes(manifest.version)) || !manifest.peerDependencies) return source
-  const ranges = nativeRange
+  const ranges = manifest.version === '0.5.1'
+    ? [nativeRange, univer051Alpha2PeerRange]
+    : nativeRange
     ? [nativeRange]
     : manifest.version === '0.3.7'
     ? [univer036PeerRange, univer036AdaptedPeerRange, univer037AdaptedPeerRange, univer037Alpha4PeerRange, univer037Alpha5PeerRange, univer037Rc3PeerRange]
@@ -56,22 +69,22 @@ export function patchUniver020PeerRanges(source) {
     }
     manifest.peerDependencies[name] = adaptedRange
   }
-  for (const [name, ranges] of Object.entries(nativeRange ? univer038VendorPeers : univerVendorPeers)) {
+  for (const [name, ranges] of Object.entries(vendorPeerRanges(manifest.version))) {
     if (!ranges.includes(manifest.peerDependencies[name])) throw new Error('unexpected Univer vendor peer range: ' + name)
     manifest.peerDependencies[name] = ranges.at(-1)
   }
-  return nativeRange ? source : JSON.stringify(manifest, null, 2) + '\n'
+  return nativeRange && manifest.version !== '0.5.1' ? source : JSON.stringify(manifest, null, 2) + '\n'
 }
 
 export function assertUniver020PeerRanges(manifest) {
   if (!manifest.peerDependencies) return
   const nativeRange = univerNativePeerRanges.get(manifest.version)
-  const adaptedRange = nativeRange ?? (manifest.version === '0.3.7' ? univer037Rc3PeerRange
+  const adaptedRange = manifest.version === '0.5.1' ? univer051Alpha2PeerRange : nativeRange ?? (manifest.version === '0.3.7' ? univer037Rc3PeerRange
     : manifest.version === '0.3.6' ? univer036AdaptedPeerRange : univer021PeerRange)
   for (const name of univerDshPeers) {
     if (manifest.peerDependencies[name] !== adaptedRange) throw new Error('Univer DSH peer adaptation missing: ' + name)
   }
-  for (const [name, ranges] of Object.entries(nativeRange ? univer038VendorPeers : univerVendorPeers)) {
+  for (const [name, ranges] of Object.entries(vendorPeerRanges(manifest.version))) {
     if (manifest.peerDependencies[name] !== ranges.at(-1)) throw new Error('Univer vendor peer adaptation missing: ' + name)
   }
 }
@@ -337,7 +350,7 @@ export function patchUniverForDshAlpha1({ pluginRoot }) {
       return '017-adapted'
     }
     assertUniverClientCompatibility({ version: manifest.version, source })
-    if (manifest.version === '0.4.0' || manifest.version === '0.5.0') {
+    if (['0.4.0', '0.5.0', '0.5.1'].includes(manifest.version)) {
       const hostPath = join(pluginRoot, 'lib/index.js')
       const original = readFileSync(hostPath, 'utf8')
       const patched = patchUniverRc3Host(original)

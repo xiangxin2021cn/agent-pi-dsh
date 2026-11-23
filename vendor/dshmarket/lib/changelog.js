@@ -22,6 +22,7 @@
  */
 import { absoluteTarballUrl, fileFromTarball } from "./catalog-npm.js";
 import { marketFetch } from "./net.js";
+import { registryFor } from "./npmrc.js";
 import { activeRegion, routesFor } from "./regions.js";
 import { profileDir, readGitResolutionCommit, readInstalled, readInstalledRepoEvidence, readInstalledVersion, readLockCommits } from "./profile.js";
 import { githubRepoOfRemote, hostedRepoKey, isGitHostedSpec, lookupRepoFromUrl, parseHostShorthand, parseSourceUrl, repoOf, repoOfTarget } from "./sources.js";
@@ -269,7 +270,7 @@ export async function npmPublishTimes(name) {
     const hit = timesCache.get(name);
     if (hit !== undefined && Date.now() - hit.at < TIMES_TTL_MS)
         return hit.data;
-    const registry = routesFor(activeRegion()).npmRegistry;
+    const registry = registryFor(name, routesFor(activeRegion()).npmRegistry);
     const res = await marketFetch(`${registry}/${encodeURIComponent(name)}`, {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { accept: 'application/json', 'user-agent': 'dsh-market' },

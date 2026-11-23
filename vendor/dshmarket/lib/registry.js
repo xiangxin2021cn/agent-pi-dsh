@@ -8,6 +8,7 @@ import { configuredProxy, marketFetch } from "./net.js";
 import { catalogFromPackage } from "./catalog-npm.js";
 import { activeRegion, catalogSourcesFor, routesFor } from "./regions.js";
 import { NPM_NAME_RE } from "./sources.js";
+import { catalogConfig, forgetExtraCatalogs, loadExtra, mergeSources, PUBLIC_LABEL, } from "./catalogs.js";
 /**
  * How long a successful catalog load may take before it leaves a line behind.
  *
@@ -138,6 +139,9 @@ function asRegistry(value) {
 export function forgetCatalog() {
     served = null;
     pendingCatalog = null;
+    pendingMerged = null;
+    lastMerged = null;
+    forgetExtraCatalogs();
     catalogRevision += 1;
 }
 /**
@@ -161,7 +165,7 @@ export function forgetCatalog() {
  * would rebuild exactly the fallback this replaced.
  * @throws when the catalog cannot be fetched or does not look like one.
  */
-export function loadRegistry(region = activeRegion()) {
+function loadPublicCatalog(region) {
     const ownSources = routesFor(region).catalog.length;
     const catalogSources = catalogSourcesFor(region);
     const key = JSON.stringify([region, ownSources, catalogSources.map(sourceKey)]);
@@ -174,6 +178,89 @@ export function loadRegistry(region = activeRegion()) {
     });
     pendingCatalog = { key, result };
     return result;
+}
+/** Every source failed (or the only one did): the message for the page, and what each source said. */
+export class CatalogLoadError extends Error {
+    sources;
+    constructor(message, sources) {
+        super(message);
+        this.name = 'CatalogLoadError';
+        this.sources = sources;
+    }
+}
+let pendingMerged = null;
+/** The last merge, reused while none of its inputs changed (callers key caches on the object). */
+let lastMerged = null;
+/**
+ * The catalog, revalidated on each new load: the public catalog plus whatever
+ * the organization's policy and the user added.
+ *
+ * With nothing configured this IS {@link loadPublicCatalog} — the same
+ * requests, the same object — which is the promise that a user with no policy
+ * and no extra catalogs sees no change. Otherwise every source is read on its
+ * own, in parallel: one that fails costs the user that source and is reported
+ * in `sources`, never the others.
+ * @throws when nothing could be loaded; {@link CatalogLoadError} carries the per-source detail.
+ */
+export function loadRegistry(region = activeRegion()) {
+    const config = catalogConfig();
+    if (!config.active)
+        return loadPublicCatalog(region);
+    const key = JSON.stringify([region, config.signature]);
+    if (pendingMerged?.key === key)
+        return pendingMerged.result;
+    const result = loadMerged(region, config).finally(() => {
+        if (pendingMerged?.result === result)
+            pendingMerged = null;
+    });
+    pendingMerged = { key, result };
+    return result;
+}
+async function loadMerged(region, config) {
+    const publicLoad = config.publicEnabled
+        ? loadPublicCatalog(region).then(registry => ({ registry }), (error) => ({ error }))
+        : null;
+    const extras = await Promise.all(config.extras.map(source => loadExtra(source)));
+    const publicResult = publicLoad === null ? null : await publicLoad;
+    const publicRegistry = publicResult !== null && 'registry' in publicResult ? publicResult.registry : null;
+    const publicInfo = {
+        id: 'public',
+        kind: 'public',
+        label: PUBLIC_LABEL,
+        where: '',
+        status: publicResult === null ? 'off' : publicRegistry !== null ? 'ok' : 'failed',
+        count: publicRegistry?.plugins.length ?? 0,
+        skipped: 0,
+        locked: config.policy.publicCatalog === false,
+        ...(publicResult !== null && 'error' in publicResult
+            ? { error: { code: 'network', detail: (publicResult.error instanceof Error ? publicResult.error.message : String(publicResult.error)).slice(0, 400) } }
+            : {}),
+    };
+    const loaded = extras.filter(extra => extra.registry !== null);
+    if (publicRegistry === null && loaded.length === 0) {
+        const sources = [...(publicResult === null ? [] : [publicInfo]), ...extras.map(extra => extra.info)];
+        // The public catalog's own explanation reads best when it is the only
+        // source there is; otherwise name the first thing that broke.
+        const message = publicResult !== null && 'error' in publicResult && config.extras.length === 0
+            ? (publicResult.error instanceof Error ? publicResult.error.message : String(publicResult.error))
+            : sources.map(source => `${source.id}: ${source.error?.code ?? 'off'}${source.error?.detail ? ` ${source.error.detail}` : ''}`).join(' · ');
+        throw new CatalogLoadError(message === '' ? 'no catalog is available' : message, sources);
+    }
+    const inputs = [publicRegistry, ...extras.map(extra => extra.registry)];
+    const stamp = JSON.stringify([config.policy.allow, config.policy.pins, publicInfo, extras.map(extra => extra.info)]);
+    if (lastMerged !== null && lastMerged.allow === stamp
+        && lastMerged.inputs.length === inputs.length && lastMerged.inputs.every((value, index) => value === inputs[index])) {
+        return lastMerged.out;
+    }
+    const out = mergeSources({
+        publicRegistry,
+        publicInfo: publicResult === null ? null : publicInfo,
+        extras,
+        allow: config.policy.allow,
+        pins: config.policy.pins,
+    });
+    lastMerged = { inputs, allow: stamp, out };
+    return out;
 }
 async function fetchCatalog(region, ownSources, catalogSources, revision) {
     const started = Date.now();
@@ -333,7 +420,7 @@ export function describeFetchFailure(error, elapsedMs, attempts = 2, failures = 
     return parts.join(' · ');
 }
 export function applyAgentPiUniverPolicy(registry) {
-    const bundled = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office', added: '2026-09-16', description: { zh: '官方 Office 插件 0.5.0 已预装，可创建、编辑和预览文档、表格及演示文稿；完整保留上游组件及许可证。', en: 'Official Office plugin 0.5.0 is preinstalled for creating, editing and previewing docs, sheets and slides; upstream components and licenses are retained.' } };
+    const bundled = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office', added: '2026-09-16', description: { zh: '官方 Office 插件 0.5.1 已预装，可创建、编辑和预览文档、表格及演示文稿；完整保留上游组件及许可证。', en: 'Official Office plugin 0.5.1 is preinstalled for creating, editing and previewing docs, sheets and slides; upstream components and licenses are retained.' } };
     const plugins = registry.plugins.map(plugin => plugin.name === bundled.name || plugin.npm === bundled.npm ? { ...plugin, description: bundled.description } : plugin);
     if (!plugins.some(plugin => plugin.name === bundled.name || plugin.npm === bundled.npm))
         plugins.push(bundled);

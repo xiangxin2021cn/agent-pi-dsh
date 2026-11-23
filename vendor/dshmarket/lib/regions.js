@@ -18,6 +18,7 @@
  * fallbacks; those come and go, and a user whose routes have died needs a way
  * out that is not "wait for the next release".
  */
+import { getPolicy } from "./policy.js";
 /** Every region a user may pick. */
 export const REGIONS = ['global', 'china'];
 /** Narrow an untrusted value to a Region, or null. */
@@ -211,9 +212,18 @@ export function setCustomGithubProxy(proxy) {
     customGithubProxy = next;
     resetGithubRoutePreferences();
 }
+/** The policy's GitHub prefix, when it names a usable one. */
+function policyGithubProxy() {
+    const value = getPolicy().mirrors.githubProxy;
+    return value === undefined ? null : normalizeGithubProxy(value);
+}
+/** Whether an administrator's policy (not just the environment) fixed the GitHub route. */
+export function githubProxyByPolicy() {
+    return policyGithubProxy() !== null;
+}
 /** Whether the operator-owned environment variable disables UI changes. */
 export function githubProxyManaged(env = process.env) {
-    return override(env, 'DSHM_GITHUB_PROXY') !== null;
+    return policyGithubProxy() !== null || override(env, 'DSHM_GITHUB_PROXY') !== null;
 }
 /** Remember one verified route without changing other GitHub services. */
 export function rememberGithubRoute(service, route) {
@@ -258,9 +268,12 @@ function withCustomProxy(proxy, base) {
  */
 export function routesFor(region, env = process.env) {
     const base = ROUTES[region];
-    const npmMirror = override(env, 'DSHM_NPM_MIRROR');
-    const githubProxy = override(env, 'DSHM_GITHUB_PROXY') ?? customGithubProxy;
-    const catalog = override(env, 'DSHM_REGISTRY_URL');
+    // An administrator's policy outranks the environment and the region: it is
+    // the one setting a user cannot be left to override (src/policy.ts).
+    const mirrors = getPolicy().mirrors;
+    const npmMirror = mirrors.npm ?? override(env, 'DSHM_NPM_MIRROR');
+    const githubProxy = policyGithubProxy() ?? override(env, 'DSHM_GITHUB_PROXY') ?? customGithubProxy;
+    const catalog = mirrors.catalog ?? override(env, 'DSHM_REGISTRY_URL');
     const registry = npmMirror ?? base.npmRegistry;
     const githubRoutes = githubProxy === null
         ? {

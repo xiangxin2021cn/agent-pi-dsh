@@ -6,6 +6,8 @@ import { test } from 'node:test'
 import { isUpdatablePlugin } from '../vendor/dshmarket/lib/updates.js'
 import { bundlesDroppedFromProfile, hasLoadableEntry, readProfileManifestSnapshot } from '../vendor/dshmarket/lib/profile.js'
 import { sourceFallbackFor } from '../vendor/dshmarket/lib/sources.js'
+import { resetPolicyCache } from '../vendor/dshmarket/lib/policy.js'
+import { readTelemetryState, sendHeartbeat, sendOpened, setTelemetryEnabled } from '../vendor/dshmarket/lib/telemetry.js'
 import { classifyPnpmFailure } from '../vendor/dshmarket/lib/pnpm-compat.js'
 import { restartReachableFrom, trustedRestartRequest } from '../vendor/dshmarket/lib/restart.js'
 
@@ -103,4 +105,40 @@ test('desktop store drift offers restart migration without unsafe live-reinstall
     if (previous === undefined) delete process.env.AGENT_PI_DESKTOP
     else process.env.AGENT_PI_DESKTOP = previous
   }
+})
+
+test('market usage counts require a saved opt-in, including on first open', async t => {
+  const f = fixture(t)
+  const file = join(f.root, 'telemetry.json')
+  const previousPolicy = process.env.DSH_MARKET_POLICY
+  f.write('policy.json', {})
+  process.env.DSH_MARKET_POLICY = join(f.root, 'policy.json')
+  t.after(() => {
+    if (previousPolicy === undefined) delete process.env.DSH_MARKET_POLICY
+    else process.env.DSH_MARKET_POLICY = previousPolicy
+    resetPolicyCache()
+  })
+  const calls = []
+  const options = { file, env: {}, version: '1.80.0', kind: () => 'desktop', hostVersion: () => '0.2.3-alpha.2',
+    region: () => 'global', fetch: async (_url, request) => { calls.push(JSON.parse(request.body)); return { status: 204 } } }
+  for (const stored of [undefined, '{', {}, { enabled: 'true' }, { enabled: false }]) {
+    if (stored !== undefined) f.write('telemetry.json', stored)
+    assert.equal(readTelemetryState(file).enabled, false)
+    assert.equal(await sendHeartbeat(options), 'skipped')
+    assert.equal(await sendOpened(options), 'skipped')
+  }
+  assert.equal(calls.length, 0)
+  setTelemetryEnabled(true, file)
+  assert.equal(await sendOpened({ ...options, env: { DO_NOT_TRACK: '1' } }), 'skipped')
+  assert.equal(await sendOpened(options), 'sent')
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].opened, true)
+  f.write('policy.json', { telemetry: false })
+  resetPolicyCache()
+  assert.equal(await sendOpened({ ...options, now: () => Date.now() + 86400000 }), 'skipped')
+  f.write('policy.json', {})
+  resetPolicyCache()
+  setTelemetryEnabled(false, file)
+  assert.equal(await sendHeartbeat({ ...options, now: () => Date.now() + 86400000 }), 'skipped')
+  assert.equal(calls.length, 1)
 })

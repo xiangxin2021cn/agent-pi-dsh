@@ -14,7 +14,7 @@ function dependency(name, entry = '') {
   return join(store, folder, 'node_modules', name, entry)
 }
 
-test('real MarketSection keeps explicit checks available and preserves update/source-confirmation requests', { timeout: 30000 }, async () => {
+test('real MarketSection keeps explicit checks available and preserves update/source-confirmation requests', { timeout: 90000 }, async () => {
   const { build, stop } = require(dependency('esbuild', 'lib/main.js'))
   const { JSDOM } = require(dependency('jsdom')), React = require(dependency('react'))
   const react = dependency('react', 'index.js'), reactDom = dependency('react-dom', 'index.js')

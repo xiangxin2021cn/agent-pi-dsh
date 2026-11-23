@@ -1,0 +1,59 @@
+{
+  "schema": "agent-pi-dsh/core-plugin-audit/v1",
+  "checkedAt": "2026-11-23",
+  "edition": "mainline",
+  "appVersion": "3.9.2",
+  "dsh": {
+    "version": "0.2.3-alpha.2",
+    "commit": "267805d20da3ba5417bd8d8f3f92cfb7fe232d71",
+    "source": "https://github.com/deepseek-ai/deepseek-harness/commit/267805d20da3ba5417bd8d8f3f92cfb7fe232d71",
+    "packageManager": "pnpm@11.28.5"
+  },
+  "plugins": [
+    {
+      "name": "dshmarket",
+      "from": "1.73.21",
+      "version": "1.80.0",
+      "sourceCommit": "8747e07367df7f16d6186e1c9047daecee3e8174",
+      "decision": "updated official npm build and matching source; preserved owner authorization, scoped updates, restart, queue and history behavior; market telemetry requires explicit opt-in",
+      "receipt": "vendor/dshmarket/AGENT-PI-ADAPTATION.json"
+    },
+    {
+      "name": "dsh-univer-office",
+      "from": "0.5.0",
+      "version": "0.5.1",
+      "sourceCommit": "3368ee72f57d196372884abcb20435a3310536c6",
+      "decision": "updated locally with authenticated Peer adapter",
+      "receipt": "vendor/dsh-univer-office/AGENT-PI-VENDOR-RECEIPT.json",
+      "nativeBindings": "1.2.0",
+      "redistribution": "Product redistribution of the Pro SDK is pending confirmation."
+    },
+    {
+      "name": "@anysearch/anysearch-dsh",
+      "version": "0.1.8",
+      "sourceCommit": "d20ab97727b36b4341977e53d7c9b7d2e93d3d03",
+      "decision": "retained current npm release and adapted exact host prerelease versions",
+      "receipt": "vendor/anysearch-dsh/AGENT-PI-ADAPTATION.json"
+    },
+    {
+      "name": "@dsh-external/dsh-super-injector",
+      "version": "0.3.5",
+      "sourceCommit": "735c212b136e3fb3f9769e1f07266cd091570a55",
+      "source": "https://github.com/yjh051108/dsh-super-injector/releases/tag/v0.3.5",
+      "decision": "retained latest published release; added exact host peers and kept the React settings and host error policy adapters"
+    },
+    {
+      "name": "dsh-router-standard",
+      "version": "0.1.0-product-compatibility-snapshot",
+      "latestPublished": "0.3.0",
+      "pinnedCommit": "b39112dce54b90e67b50b166c2773861d7945d1f",
+      "source": "https://github.com/yjh051108/dsh-router-standard",
+      "decision": "retained the reviewed preset with snapshotEvents; replacing it with the separate v0.3.0 execution path requires adapting its Session.events access and validating Git Bash sandbox behavior"
+    }
+  ],
+  "officeEngine": {
+    "name": "@deepseek-ai/libreoffice-kit",
+    "version": "0.2.3",
+    "consumer": "packages/document/office-kit"
+  }
+}

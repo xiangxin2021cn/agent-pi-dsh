@@ -33,6 +33,7 @@ import { asChannel } from "./channels.js";
 import { asRegion, normalizeGithubProxy } from "./regions.js";
 import { findDshInstallDir } from "./dsh-install.js";
 import { logEvent } from "./log.js";
+import { MAX_USER_CATALOGS, validUserCatalog } from "./catalogs.js";
 import { bundlePatchTargets, declaredBundlePatchFiles, entryArtifactExists } from "./profile.js";
 /**
  * Profile-scoped resolution for hot-mount imports: turn a bare package name into
@@ -310,6 +311,20 @@ export const MAX_BLOCKED_NAME = 214;
 function favoriteUrls(value) {
     return uniqueStrings(value).filter(url => url.startsWith('http://') || url.startsWith('https://'));
 }
+/** Saved user catalogs: well-formed, de-duplicated, capped; stored state is untrusted. */
+function userCatalogsFromUnknown(value) {
+    if (!Array.isArray(value))
+        return [];
+    const out = [];
+    for (const raw of value) {
+        const entry = validUserCatalog(raw);
+        if (entry !== null && !out.some(other => other.id === entry.id))
+            out.push(entry);
+        if (out.length >= MAX_USER_CATALOGS)
+            break;
+    }
+    return out;
+}
 /** Package names, non-empty, order preserved, capped. */
 function cappedPackageNames(value, cap) {
     const trimmed = Array.isArray(value)
@@ -456,6 +471,7 @@ export function readMarketState(profileDir) {
             }
         }
         const githubProxy = normalizeGithubProxy(state.githubProxy);
+        const userCatalogs = userCatalogsFromUnknown(state.userCatalogs);
         const brokenPlugins = brokenPluginsFromUnknown(state.brokenPlugins);
         const installTimes = installTimesFromUnknown(state.installTimes);
         // The order and the map are two halves of one fact, and a state file can
@@ -485,15 +501,14 @@ export function readMarketState(profileDir) {
             ...(typeof state.backgroundUpdateChecks === 'boolean' ? { backgroundUpdateChecks: state.backgroundUpdateChecks } : {}),
             ...(isUpdateCheckIntervalHours(state.backgroundUpdateIntervalHours) ? { backgroundUpdateIntervalHours: state.backgroundUpdateIntervalHours } : {}),
             ...(githubProxy === null ? {} : { githubProxy }),
+            ...(userCatalogs.length === 0 ? {} : { userCatalogs }),
             ...(brokenPlugins === undefined ? {} : { brokenPlugins }),
             ...(installTimes === undefined ? {} : { installTimes }),
             // true AND false are both preserved: on a host with no settings page
             // this switch is the market's only entry, so "the user turned it off"
             // must be distinguishable from "nobody has chosen yet" (#846).
             ...(typeof state.sidebarEntry === 'boolean' ? { sidebarEntry: state.sidebarEntry } : {}),
-            // Only `false` is a stored answer here: shown is the default, and a
-            // state file that says anything else reads as "never touched".
-            ...(state.settingsSection === false ? { settingsSection: false } : {}),
+            ...(typeof state.settingsSection === 'boolean' ? { settingsSection: state.settingsSection } : {}),
             ...(state.pluginsTab === false ? { pluginsTab: false } : {}),
             buildEnv: buildEnvFromUnknown(state.buildEnv),
         };
@@ -595,6 +610,7 @@ function writeState(profileDir, state, ownStamps) {
         ? state.regionAuto
         : onDisk.regionAuto;
     const favorites = state.favorites ?? onDisk.favorites ?? [];
+    const userCatalogs = state.userCatalogs ?? onDisk.userCatalogs ?? [];
     const blocked = state.blocked ?? onDisk.blocked ?? [];
     const updateExempt = state.updateExempt ?? onDisk.updateExempt ?? [];
     const backgroundUpdateChecks = state.backgroundUpdateChecks ?? onDisk.backgroundUpdateChecks;
@@ -626,6 +642,7 @@ function writeState(profileDir, state, ownStamps) {
         groups: state.groups,
         groupOrder: state.groupOrder,
         ...(favorites.length > 0 ? { favorites } : {}),
+        ...(userCatalogs.length > 0 ? { userCatalogs } : {}),
         ...(blocked.length > 0 ? { blocked } : {}),
         ...(updateExempt.length > 0 ? { updateExempt } : {}),
         ...(typeof backgroundUpdateChecks === 'boolean' ? { backgroundUpdateChecks } : {}),
@@ -653,7 +670,7 @@ function writeState(profileDir, state, ownStamps) {
         ...(typeof sidebarEntry === 'boolean' ? { sidebarEntry } : {}),
         // Only the OFF is written; `true` means "the default", so re-enabling
         // clears the field rather than pinning today's default forever (#1015).
-        ...(settingsSection === false ? { settingsSection: false } : {}),
+        ...(typeof settingsSection === 'boolean' ? { settingsSection } : {}),
         ...(pluginsTab === false ? { pluginsTab: false } : {}),
         ...(state.region === undefined ? {} : { region: state.region }),
         ...(state.regionAuto === true ? { regionAuto: true } : {}),
@@ -724,6 +741,24 @@ export function forgetInstalled(profileDir, name) {
     delete map[name];
     state.installTimes = trimInstallTimes(map);
     writeState(profileDir, state, true);
+}
+/**
+ * Forget every hot mount. Called when the market's routes unload.
+ *
+ * The trees these tables point at hang off the market's own instance, so
+ * they go down with it. The tables do not: they are module state, and a
+ * module the host did not replace — its file did not change — is still
+ * loaded when the next instance starts (src/self-reload.ts). Left as they
+ * are, the new instance would believe a plugin is still mounted that its
+ * predecessor took down: its shim would never be mounted again, and
+ * "switch off" would dispose a handle that is already gone while the plugin,
+ * brought back by the host's own composition, kept running.
+ */
+export function resetHotState() {
+    hotHandles.clear();
+    hotTrees.clear();
+    hotTreeOf.clear();
+    shimNames.clear();
 }
 /** Package names whose hot-mount trees are still attached and can be removed. */
 export function listHotMounts() {

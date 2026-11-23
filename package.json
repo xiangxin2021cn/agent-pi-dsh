@@ -1,12 +1,12 @@
 {
   "name": "agent-pi-dsh",
-  "version": "3.9.1",
+  "version": "3.9.2",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
   "description": "Agent Pi DSH professional workspace",
   "engines": {
-    "node": ">=24.9.0"
+    "node": "^24.22.3 || >=26.13.1"
   },
   "scripts": {
     "test:engineering": "node scripts/test-engineering.mjs",
@@ -26,7 +26,6 @@
   },
   "agentPiProduct": {
     "edition": "mainline",
-    "buildRevision": "hotfix.3",
     "artifactStem": "Agent-Pi-DSH",
     "releaseTagPrefix": "v"
   }

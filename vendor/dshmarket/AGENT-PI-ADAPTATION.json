@@ -1,54 +1,47 @@
 {
   "schema": "agent-pi-dsh/market-adaptation/v1",
-  "checkedAt": "2026-11-19",
+  "checkedAt": "2026-11-23",
   "source": {
     "name": "dshmarket",
-    "version": "1.73.21",
-    "integrity": "sha512-68L+xgsE6BblwB1hTDtxnJFvkBV7f9pjIYndHS18BJUf+JFVBgscXoKo/zm8iRI1KOwVe21hSNdDjOEyX364oA==",
-    "shasum": "ba21b3fe8acf415318b3cdca80f5d1ef91550299",
-    "archiveBytes": 973899,
-    "sourceCommit": "850329ffaa08ab7dd4b47652a020f810d6855447",
-    "publishedAt": "2026-11-18T14:04:23.044Z",
+    "version": "1.80.0",
+    "integrity": "sha512-TIM9/tMPOZ/kY/hIojeYbglI3noNQXEA2uQR0CCvVakyzCxAPxRLjRkktPPOp5BJiEX74el6ynlrdaSEzunuYA==",
+    "shasum": "9b0729fef8a89eecdb4d4ce0a9d865c6d127205c",
+    "archiveBytes": 1104892,
+    "sourceCommit": "8747e07367df7f16d6186e1c9047daecee3e8174",
+    "publishedAt": "2026-11-22T16:06:52Z",
     "adaptation": "vendor/dshmarket/AGENT-PI-ADAPTATION.json",
-    "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.73.21.tgz"
+    "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.80.0.tgz"
   },
-  "sourceArchive": {
-    "url": "https://codeload.github.com/dsh-market/dsh-market/tar.gz/850329ffaa08ab7dd4b47652a020f810d6855447",
-    "sha256": "c91a19da6401811285a2dc1c9086d899d8fff7d243098a9e27848ad5e61244fe",
-    "note": "Official npm 1.73.21 omits src; retain exact fixed-commit sources for product adaptations and reproducible build."
+  "sourceGit": {
+    "repository": "https://github.com/dsh-market/dsh-market",
+    "tag": "v1.80.0",
+    "commit": "8747e07367df7f16d6186e1c9047daecee3e8174",
+    "tree": "0612291dac63544dd1f2b4e8f9427f2182c9e2eb"
   },
   "adaptations": [
-    "Preserve Agent Pi host peer compatibility and managed Team/compaction boundaries, including the new drain entrypoint",
-    "Delegate desktop restart to Electron",
-    "Retain complete Office 0.5.0 integration and exact reviewed IM/email compatibility gates",
-    "Retain Intel optional-native capability exclusions",
-    "Retain upstream drain barriers, release-age and profile-policy preservation",
-    "Rebuild adapted source with the pinned DSH toolchain",
-    "Expose a permanent market update check with bounded requests and reuse the existing self-update/source-confirmation route",
-    "Show actionable desktop pnpm-layout migration guidance; product startup performs backed-up migration before loading plugins",
-    "Permit only three exact verified product bundled links to switch to registry releases after explicit source confirmation; retain and verify original-source rollback",
-    "Disclose that independent community-market upgrades replace product market UI adaptations while preserving DSH, project data and host migration protection",
-    "Translate market maintenance actions and source confirmation into ten product languages and translate existing check status on language changes",
-    "Accept reviewed IM 5.9.1 and email 0.21.2 only with the fixed DSH source pin and exact verified runtime file hashes",
-    "Explicit market self-check scopes the existing update reader to installed market identities and never waits for the unrelated catalog; one full listing shares one fresh catalog read",
-    "Unknown update results remain visibly unconfirmed in ten languages; scoped self results retain other plugin status and survive a later failed full listing",
-    "Recovered update/uninstall queues require fresh successful inventory snapshots on each mount; failed or malformed update reads never grant execution readiness or clear the durable queue",
-    "Distinguish retained historical pnpm-store failures from a fresh present installed-package inventory without rewriting failure evidence",
-    "Keep new patch-carrier self-target validation inside the resolved package directory across Windows separators and filesystem links",
-    "Merge complete official 1.73.19 release-source, dynamic settings, pnpm recovery, changelog and update fixes",
-    "Use rc.3 authenticated live owner Peer admission while preserving legacy-host compatibility; anonymous, revoked and non-owner access remains refused",
-    "Merge complete official 1.73.20 release-source, dynamic settings, pnpm recovery, changelog and update fixes",
-    "Retain per-mount fresh inventory authorization for restored queued work while adopting upstream shared update notification state",
-    "Preserve independent market-only checks and visible unknown-network states in all ten product languages",
-    "Merge official 1.73.21 lost-reply, catalog, component switching and recovery fixes and undici 7.30.2 while retaining product-specific clearing and rollback boundaries",
-    "Keep a first full update check when automatic region detection confirms the already-active registry; still invalidate on an actual route change",
-    "Normalize the market client loader header, virtual CSS paths and CSS class-map order with upstream build helpers"
+    "Build the complete 1.80.0 npm runtime with the matching official Git sources and preserve the upstream operation, source and rollback checks.",
+    "Allow the exact alpha.2 host peers; retain live-owner authorization for desktop plugin management and the managed Team and compaction boundaries.",
+    "Delegate desktop restarts to Electron, retain pnpm store migration guidance and confirm source changes for bundled links before applying updates.",
+    "Track current inventory separately from historical failures and require fresh installed and update snapshots before recovering queued mutations.",
+    "Retain a bounded, market-only self-update check, confirmed results, network failure indicators, and source/restart explanations across ten desktop languages.",
+    "Keep the bundled Office version visible; preserve Intel native capability checks and existing hash-bound user plugin compatibility decisions.",
+    "Keep heartbeat and page-open telemetry off until the user explicitly saves enabled: true. Preserve explicit opt-outs and environment/organization restrictions."
   ],
   "modifiedFiles": [
     {
+      "file": "README.md",
+      "upstreamSha256": "da680ade70f260defaa5c4e47a74a3119196833c36a87608832998f6a6d27ab9",
+      "adaptedSha256": "44772a9f6566645e7cdb51385363a8b8d02aae989da9e0bfe667024279c65685"
+    },
+    {
+      "file": "README.zh.md",
+      "upstreamSha256": "059bc5edd827d93137e5cda4918c66c537417ba5c3527d30f86df01c61649fa6",
+      "adaptedSha256": "0bd48fca295eefe8de68e53b7049c2f2b9bd6b1cb0f9044d701768428f7c9396"
+    },
+    {
       "file": "client/client.js",
-      "upstreamSha256": "0512d901f46ba0979e5bb7d7fb322521812947dae0116ee17f2b99065bf12eed",
-      "adaptedSha256": "aea05ed802d4215755fe4aa7e5d98fd970629bcaec315cd22519457630c21f63"
+      "upstreamSha256": "2ff669becf044ab7a44369ebae22665dd9538d747ab001d6e394d6e8105bc054",
+      "adaptedSha256": "c5295bc524b239dc2b5fd63cf1eac2ae08b28502b6351096da6c1b0d9c12f12e"
     },
     {
       "file": "lib/accelerate.js",
@@ -57,23 +50,28 @@
     },
     {
       "file": "lib/backup.js",
-      "upstreamSha256": "7d6d7ec38b64aee20afa2a3781338ee223bd0ea99f1c3ad06b7ef2cf32d157f8",
-      "adaptedSha256": "1eaf9b317645005b2def3d55531ceac6b53bb7923a68b75b8d09c2b65fe38318"
+      "upstreamSha256": "a1c228dc834e1bda6a50e92cb226176824aa7f7ef6006b671cbb3e168f8f6d5b",
+      "adaptedSha256": "b74abdc9867e1b438ade1d584377509fc66809f429baadab9f3622b3892702ea"
     },
     {
       "file": "lib/catalog-npm.js",
-      "upstreamSha256": "b5d48c4ed69079f2e7bcf6da263d4bf126adf1d31e3ae3b72ae6c6b41e89a0a0",
-      "adaptedSha256": "df7275eee25b265bfb748fd347becdad7f7fa2fa478a2d6c62a6bae9517bf56e"
+      "upstreamSha256": "3c497333387e77da2a2f8cf6c274aac046fd00baa8475e059b255f02c0b1edf9",
+      "adaptedSha256": "09ee68d14787feff433e8bfff1e57e69661c335182bc5bf75ece7a91cd11429c"
+    },
+    {
+      "file": "lib/catalogs.js",
+      "upstreamSha256": "2aa9ce8039d50499eb9fb44533ad8d00cd6f7a1601f6451dd526a56cacf3669e",
+      "adaptedSha256": "856d8995487bd60cc9210a6042a6b7f2554f2af00da890432f95caf8e2e2c980"
     },
     {
       "file": "lib/changelog.js",
-      "upstreamSha256": "81786b9c7986b51e307f5489056e0542079afb09c61d5146f6bfd8463c1e59f6",
-      "adaptedSha256": "28aba0678849609b70a37231404e2c7a0be797db547dda2eb5dc12164a406125"
+      "upstreamSha256": "b4a6973d45635f764fad4d3bedead0ed1a8a2ec09b775f27d3061b8f62b1b82a",
+      "adaptedSha256": "154014b93c0d2e2a2c7696852e7ada1596d777bc701ae964395bb5147f749430"
     },
     {
       "file": "lib/check.js",
-      "upstreamSha256": "df2de2f3da13db309ca60f25f7e37164c6998fa3a93507a914da9e0eb11f3733",
-      "adaptedSha256": "c267128ef714e53d49adabfd9cbf6ba11a72a947257f3ec5f3decd5c3c50d41d"
+      "upstreamSha256": "0923b1f663024c3a33d7bad75ae2cab0798dd15565da1107cbe5375f770209a6",
+      "adaptedSha256": "6481023ed37c3f6ddb3aa44227c3c386a8253c546fa5f1bd016620b0be35c0b0"
     },
     {
       "file": "lib/compatibility.js",
@@ -82,8 +80,8 @@
     },
     {
       "file": "lib/discovery-compatibility.js",
-      "upstreamSha256": "f519f5b3c29b3041982b9f48da77b6c9a3c5ef0049d35648b81811e064d1d21e",
-      "adaptedSha256": "01715568647879a31060d4baf6fd0205a98492a50f0ae797b3aa2efe78b47736"
+      "upstreamSha256": "bc8a105b87f318be91332250f4f699e7301cd206d6f482d8e67425f5ad1af935",
+      "adaptedSha256": "bfd5e55da76a059b8fb9ed5e7c8202fb2ee34a0250bc7f0c48f16e54b2487050"
     },
     {
       "file": "lib/drain-journal.js",
@@ -97,13 +95,18 @@
     },
     {
       "file": "lib/dsh-cli.js",
-      "upstreamSha256": "8ee62fdd2e1cbb11c36958f98cafa964323f1fb240dc9d2929f4f8862dca8e1b",
-      "adaptedSha256": "48562e8b45a283d5e09ba55e5eea22dbe945e25570e0de9afb8dec005ff3861a"
+      "upstreamSha256": "398588ed97a67af66c1e9a6dc496677fb9bb2c3583939a29506b9819c480797d",
+      "adaptedSha256": "0419e073a3de89d84379604b44f7853b696addeb6894d4087308cd90554209a9"
+    },
+    {
+      "file": "lib/find-plugin.js",
+      "upstreamSha256": "0ef9b2505f5611e063c37a16fef19b867497517e2ee0732cb99cd63b00679889",
+      "adaptedSha256": "49313b313ec6d871d4c0d3248be27ca3a3b9a90dc6723920088cb20d1a407e60"
     },
     {
       "file": "lib/gist.js",
-      "upstreamSha256": "9630b58c8f8d8210815906f271e73339b8a205a330bb3a8443c2f54e3e25dcfd",
-      "adaptedSha256": "ecdc76356722125d79624f3ae384ce4aae28be3f11230c06b558b0c4c4d150d3"
+      "upstreamSha256": "944f6fb6c736e42c9077e9c7eb16c467b486bf2774b05732345fd6384df40b04",
+      "adaptedSha256": "0fc4b0aef98ef4ea05cf8e51a932ae5b7561f54d2f47b008ff5b8700626fbca7"
     },
     {
       "file": "lib/github-install-target.js",
@@ -117,23 +120,23 @@
     },
     {
       "file": "lib/hot.js",
-      "upstreamSha256": "bbf04b03b8ed1886b480ba3cfddea43c844857b399faa87242b3621cc711a601",
-      "adaptedSha256": "ba6a187a6a84731dbbcb084e52f3a6ea6331dd3f6bf811755b6d0552c4d6f446"
+      "upstreamSha256": "5353d24919e5217c68d707c7bd5458ec6c4c0a455dd6462726a9f01489e94c99",
+      "adaptedSha256": "db5d16a15a3d0839336be08fa9f4b8e67c99a2d890bfb4824666645bd07347d2"
     },
     {
       "file": "lib/http.js",
-      "upstreamSha256": "a2534e44a3fa24cfa30b2f21dd0233f512a3f2918a1362e68c5222c1eddbe065",
-      "adaptedSha256": "ae35439831e47de417e9a09c68d00de080f3a80be1ca829667e98a5b51560c6f"
+      "upstreamSha256": "a704de5f33f35a19f7692b2fc53a2675deb4f87d28a835ee34355ad78d689eae",
+      "adaptedSha256": "a65518f8d03df5a4ac1f94b52aee4ca8bacafc12f0913b0a2e87cbf20f263c2a"
     },
     {
       "file": "lib/index.js",
-      "upstreamSha256": "4f44acfffeef980197436dc57fe69a984bb5bc8cc6ddecda112032f940427e01",
-      "adaptedSha256": "2c3096aa21f3701d4f9c95d1ddeea7693ddbc8ea07759a7b4151c557a3977785"
+      "upstreamSha256": "6f404ccc404f79d684610edfdcc15982116507430ac79b787d4ef9a6b3de77b6",
+      "adaptedSha256": "469c4a5cf1557b5343a796b67340d7bd955dda5102dfc214c09e36f2afca301d"
     },
     {
       "file": "lib/install.js",
-      "upstreamSha256": "0f30dfe0d1e1be88838721635fa53b51ac9e09dc6c3b94d99539b3b46c707ec9",
-      "adaptedSha256": "9d8f695d945f18012ff9d833949cbb5b04f2a00e2bf3e7b02d8b84b1a08b8d2a"
+      "upstreamSha256": "f2899ec18f10234fd4ea4706a7fe471a43cae49de99d1a3f99436f0dfae3d9d3",
+      "adaptedSha256": "8633406a45e480d1f3495df5c20bdd96a1448ce15f90eeff64a08035eef76e3e"
     },
     {
       "file": "lib/log.js",
@@ -141,9 +144,24 @@
       "adaptedSha256": "5bff9781a8224866b98cbc52b6ac25e8e9ee16dbb273792f91ec84ac02d3e995"
     },
     {
+      "file": "lib/net.js",
+      "upstreamSha256": "f202bd380d83cb65349617d772a80b57ac2a95c2c7f24f8a709a37c9d079b589",
+      "adaptedSha256": "5d1cbc23bd448ab3b4d992f8956b8def7a565c409f70ab7515c184e44109b4a8"
+    },
+    {
+      "file": "lib/npmrc.js",
+      "upstreamSha256": "ea6d0ce80a4eddc2f9a53f4fc23cec7ce2543ae1750756de730975395c0af418",
+      "adaptedSha256": "d5faa6caa7cdd9d181cec486c92593407d9d767f9a1b4b0e82f83849f98e8f50"
+    },
+    {
       "file": "lib/official-desktop.js",
-      "upstreamSha256": "dbf3d1025b4c79eb2e70d5c177b9cd21902a08f8e55e8e855f4876155c6f5de9",
-      "adaptedSha256": "2a7592dab3d10b2119bee25e62dcf93c843ac84783e7eda09a23e8abf4be63b9"
+      "upstreamSha256": "0a7710bcfc98e0fdc02a0e9a3dce3cc1ba6300df0c6587cc90f84675b61d7f77",
+      "adaptedSha256": "3a4cd4c73a96f9cf61c60353b7eeb0f33084329d9ff590a6f3e3d82306f3ee71"
+    },
+    {
+      "file": "lib/offline.js",
+      "upstreamSha256": "c8f752eb932223bf7639973230f2dde28b76926a041614e1f0216b6f3f89ec87",
+      "adaptedSha256": "1943cf83ab3d9ae0385461f6277f52d18a5504746dea2f56578edc852d10d90b"
     },
     {
       "file": "lib/order.js",
@@ -156,19 +174,29 @@
       "adaptedSha256": "f8a83472d8d007f85caa68d9fc2d056e86a62ac305440ef628226840527d732b"
     },
     {
+      "file": "lib/pending-checkout-links.js",
+      "upstreamSha256": "f43b9254e20cae65b8b1cb50cfb0ffb52d3fb78b11b41f564b22976f508511ce",
+      "adaptedSha256": "7b0932c178d399c5189fca77b281b2c2e7626001281af4d9cb34dea85b5e4d18"
+    },
+    {
       "file": "lib/pending-rows.js",
       "upstreamSha256": "40cafb3c7b0591699431082bd01d511428d06115c514ae2c1d9c8a804fd45b44",
       "adaptedSha256": "7629695f2ee33d7a4bff3c4505800ccb2b79a0dc38524d77bb11de31e05e6d64"
     },
     {
       "file": "lib/pending-updates.js",
-      "upstreamSha256": "5a1231c1db33738d8ce204d11e44121aa0836ebf18bfa3b86bda3357083176b6",
-      "adaptedSha256": "344007691a28f550af83e33e610b6cca364b85859ab7d9fa4d946cce55e4e864"
+      "upstreamSha256": "a383925f9d5ece5ead99e9982aaee3245d62018eec7e3763f38514b0f4962c3b",
+      "adaptedSha256": "65f4ad5fe93a060456ca4111ee89176a9f0c3d3a671c0b7ba8ba3d4cbf39de50"
     },
     {
       "file": "lib/pnpm-compat.js",
       "upstreamSha256": "4d0d727b59ec9875d4a283f1cbfab08623a0a4218531d7cea6235e26bcd9654f",
       "adaptedSha256": "c808f0d1f315b127a0d2722506488939adfe442b7bc953c1e6646e54c654fca0"
+    },
+    {
+      "file": "lib/policy.js",
+      "upstreamSha256": "31bf171627237c842309a7aeb34d64296d0c4356646dbbfc3a969607a4e3c00b",
+      "adaptedSha256": "2d39b444c680e177b8b3fa0a2394cae0525732308d3e6f608eac9eec296fc664"
     },
     {
       "file": "lib/presets.js",
@@ -191,9 +219,19 @@
       "adaptedSha256": "0ba25a7047e9f21c9bd42337907df88b1297c42beae5d38d607d5d9040c84ea1"
     },
     {
+      "file": "lib/regions.js",
+      "upstreamSha256": "fa6072fd0a61d9051b5eb590f8e187120915b3530b1a9f39c9a5f40e52d76cea",
+      "adaptedSha256": "b2070cb4a6a3fd95916084c8cf30f33f294c0394aa7337d1afa3b2b9c89badc7"
+    },
+    {
       "file": "lib/registry.js",
-      "upstreamSha256": "c10defff02b9c97eed6c4983e932b48062e6f7aff91040262e71be95a87a53db",
-      "adaptedSha256": "b7b1f365e6b8843a6360d789cc01fa82cf3e2e1da36fcfcac81d73731d8fae8d"
+      "upstreamSha256": "53fc02b2d5770f51b4287521b5b7cda8d2bc23c92b462c3e2ce2170efd47ca3d",
+      "adaptedSha256": "946559e90b71c8186efeaf6bc69682c52958c17f15284dbe6b996aa4447b51fd"
+    },
+    {
+      "file": "lib/release-history.js",
+      "upstreamSha256": "20fd598f08886f945c63c2e5b854ab1b0ada6b7a0d038180174d0442850b3afd",
+      "adaptedSha256": "07745fe94681442bc61d2641175535415a2c0a5ff758dbe032b75694dbcc32d0"
     },
     {
       "file": "lib/release-updates.js",
@@ -207,8 +245,13 @@
     },
     {
       "file": "lib/routes.js",
-      "upstreamSha256": "0ae3b8ef4ded65ed353d4ec7274e40ea203485e588929ef6597c7ce05dfa4b7b",
-      "adaptedSha256": "e022da521c74194fedf2549f8838ac28192a67d8729c2cc440c3ebc39ecc4135"
+      "upstreamSha256": "b24eb3c7444e3a0ab0c725422bad4090c4a67ee0bd4e4d6c771ec0ec36a4e768",
+      "adaptedSha256": "3ae94fba99b8d66112a2410e185f28ff67ad3608b9e81e6b51008b2c03aa4602"
+    },
+    {
+      "file": "lib/self-reload.js",
+      "upstreamSha256": "fc8fac9daaa526fce90a44632b3daae67ad092bdc59918f31fc996646d82385d",
+      "adaptedSha256": "9f1730fdbe6e6b5e9deefe1be81f886c46fa2374effa7b543a683b8b3a4f8ddb"
     },
     {
       "file": "lib/settings.js",
@@ -227,13 +270,23 @@
     },
     {
       "file": "lib/sources.js",
-      "upstreamSha256": "1c7b7838197d38a9c1c0909b90eab49ef5e38910bbec8b083dfd03cecfc55e13",
-      "adaptedSha256": "ddc4b42f3d421738204ac2ebac016a0fe5f1dfeebcca10a0594899009cd400b5"
+      "upstreamSha256": "9f24791b8939667f9c4e7aa867e8137f06ca62d847d10bab91a51b59ba191b4a",
+      "adaptedSha256": "1e3f53c2ec5b9e8c5676351fc67fb99347dad8bde891a30b8361c33d4f72f3e4"
+    },
+    {
+      "file": "lib/startup-repair-report.js",
+      "upstreamSha256": "e09556a20bf9a6d4f939703140f620c30fa9e92492c66a8ce160509122c6578e",
+      "adaptedSha256": "50349f10608d06206c9219e92db5c61287d2edeeb60f9ac095cae25c5f00faf8"
     },
     {
       "file": "lib/store.js",
       "upstreamSha256": "57c75ad44d4d98f21ce95d7e7a7430a8cda0f3cc4835adf0e4ce4bc04feab316",
       "adaptedSha256": "7cb2e1537b4e168f571f9827eb4875c3ccbb7858a6c4b9dda9664855231bcea1"
+    },
+    {
+      "file": "lib/telemetry.js",
+      "upstreamSha256": "79ebd341e09a5f4864f44290b06c8f72f6acbe030965d0a7a5cc1eda6112d56d",
+      "adaptedSha256": "99041ad09a4b98cb05932f7cbe1926f4c1ef676cb14f553713a52229bbbae0d6"
     },
     {
       "file": "lib/themes.js",
@@ -247,13 +300,13 @@
     },
     {
       "file": "lib/update-notifications.js",
-      "upstreamSha256": "ba158f73510862f0ca045469aadbdf414b68a291f6b5d5f2509fb26bc300ca04",
-      "adaptedSha256": "9b464b53fdc20924cfc49f700952212b6a3d35d53766f3b7df7e7c3438da2426"
+      "upstreamSha256": "276785f32d7aa1392d43498f4901ae5f72a90c6e1482cb6f5cf8968ae6ab7539",
+      "adaptedSha256": "98bf18841dff05b40125f13f2d2603aa6f4e5da91cb3ea751c07b76b134e89b4"
     },
     {
       "file": "lib/updates.js",
-      "upstreamSha256": "24414cc943b502d4c6e964c3cd42a437a6add1236e11ea3c32584e90804d9855",
-      "adaptedSha256": "a850f8a46a903a1efd50d838810a47d6cdee80b71d1fffc82f045e4a70d40c5d"
+      "upstreamSha256": "bed2b189fcce6930fc078c0df1700c18cf034f22462d6b42625b65130b248b12",
+      "adaptedSha256": "7c4b5c49a0e7eb903700d45df6ffaf7eb51541bf197e4be1ccb22e3cea59b401"
     },
     {
       "file": "lib/verify.js",
@@ -261,29 +314,74 @@
       "adaptedSha256": "749eea5b872a279779b5e82ea1243f9c196084046e6d6df223dcd296a5667f46"
     },
     {
-      "file": "src/client/MarketSection.tsx",
-      "upstreamSha256": "abc6f10122cb266998efcec06dcc1fa8ee555af8d489b76f5771baba86688294",
-      "adaptedSha256": "aa7e5e744fed50ffddf16dfa3b5e9b5b79784d1046a2e11140cd08c01bf2b543"
+      "file": "lib/webdav-secret.js",
+      "upstreamSha256": "5c86b822c28d0c1fccc84565454be4b09754259ceff300bd089ca416fe50dd7b",
+      "adaptedSha256": "bfa9d4f65a13428accd7041118e05e40a0be792ff7f6df57cfa44c951157f43a"
+    },
+    {
+      "file": "package.json",
+      "upstreamSha256": "64b9a09a3e4933687bb5fb8f9f318f400b41b788d916691a1ea1eac7cc90d932",
+      "adaptedSha256": "ef8755481395b103e55733373cbe6572fa48d5d2ec4d14a866db3ac094f0e63e"
+    },
+    {
+      "file": "src/client/InstalledTab.tsx",
+      "upstreamSha256": "0530bfd8de649b1efcb01848f33593cc43e1c9e0a3d59fe64b4304abe39266ae",
+      "adaptedSha256": "f3e6318e6b7b8f66e66aab2da41364f37c3d11d7adab845105cfbe9fa13c6ae8"
+    },
+    {
+      "file": "src/client/MarketDialogs.tsx",
+      "upstreamSha256": "11c7aee68272b6de8fc6b271832f20b76f2fa32a7d850a6ef2b205bb67707188",
+      "adaptedSha256": "2bf6296d0817ba660bd288ae6ab29aa841ef8cadde2749b284f18e082f50b503"
+    },
+    {
+      "file": "src/client/MarketHead.tsx",
+      "upstreamSha256": "59276d1aa61e4d4221d985e70e472a03b8183fa85465ddb5b6743b7e0dfa73cf",
+      "adaptedSha256": "19cd5cc3a534a63c4607fa23d1aaba732063b11de40973b8153fac316724a2c5"
+    },
+    {
+      "file": "src/client/MarketStatusParts.tsx",
+      "upstreamSha256": "5afe1538bcd30ca2c55ed897b05371d18f8e92374159ef98fd5f7983f8bc4009",
+      "adaptedSha256": "4cb1396d7adb9e8539aa7c0f04dc74bd6b85aeadaccdd57ed79698c58341f25d"
     },
     {
       "file": "src/client/OperationsPanel.tsx",
-      "upstreamSha256": "557aa7837d45e6b33551c6f193860864681e635f4cb9bf29c9c7a174ddfc2920",
-      "adaptedSha256": "d5d60b1d84c9f4e893e9a949a90dad04efbbc0426133b2343699fd9132ac0dcb"
+      "upstreamSha256": "a9695ce917faeb5da5dbc8be1dd094b84ddcd732eafe7e10c30944d217fe27a6",
+      "adaptedSha256": "8ac05edfe9db39897d8f2c7780001e0052c501043aa66549832474f23faa4838"
     },
     {
       "file": "src/client/index.ts",
-      "upstreamSha256": "8345d24548c2f0fa154a9de57b0fd8393b3ab865cc663c9f08b3cc94d2564b7e",
-      "adaptedSha256": "afa136321c3e1392090c3e3406240f988b66ba36603453cdf4397a0eab0d4078"
+      "upstreamSha256": "98651f43999989d8b4a0a4ddcdafb517b3ec975f323dae66a2f7a57bdffed2f0",
+      "adaptedSha256": "6787681d7a44a8a3ad8b82987de86f3f1db1e5b85b5415d3ad8981c0989b137e"
     },
     {
       "file": "src/client/locales.ts",
-      "upstreamSha256": "60a3b526a51be60028bae9ce1756fac0f384b94c10c69f2ec93f5c0a27fd7a33",
-      "adaptedSha256": "c86e5d82da2cfa0e32f787d6a38d867aed6c089340a09577d6a3f55cb14c2588"
+      "upstreamSha256": "5f41882f6f8ca6af53f0ba4f625aaf5ff362387bc9ff4e0bbcbc702987c404e0",
+      "adaptedSha256": "5681be0834d33f9c0886465381b5ef3bb8269e378f5d1263f2d9e133d36c9127"
     },
     {
       "file": "src/client/market-data.ts",
-      "upstreamSha256": "f1d8ad81c6164441e0f57313bb2aa23864653e55ec6bb3953dda6f41e14551b9",
-      "adaptedSha256": "9ccd86e2f39ad4329c3ca326ee047b7a8e886e9b95edd96a00d1d54dd44a6b73"
+      "upstreamSha256": "690b24976545b55159d3935e2dcda31fb6e918dd7a09d638418cf42e6ca341e9",
+      "adaptedSha256": "b951be85c6c2858bedf70bf6a1086f3c7bd219f906021eabe578588a18c3d5be"
+    },
+    {
+      "file": "src/client/market-operations.ts",
+      "upstreamSha256": "5df1faa311a009468456af27eb16dfe1fdfe6ee653c3737c58f05ef9fc2e5f23",
+      "adaptedSha256": "a17a7cd01e9e04a5bf43be504fdcab190aa41ee6d7f927a0aeca8c1003937372"
+    },
+    {
+      "file": "src/client/market-render.tsx",
+      "upstreamSha256": "d2915ad830edb027e16baaca05e5d6c9c9d9330881c15e65faa55f2b06014e8f",
+      "adaptedSha256": "17e0136094d414339724e3176b5373ce47775ec955ab200d32d75021d8a45568"
+    },
+    {
+      "file": "src/client/market-state.tsx",
+      "upstreamSha256": "76dd41882e3737fe606e4eaee88e1393bb6166b775544ed1cf5fc06004969fed",
+      "adaptedSha256": "f81ce857a330a001b8e07fea11f26a6493fa371df10321770a816e6aff8e5a57"
+    },
+    {
+      "file": "src/client/market-sync.ts",
+      "upstreamSha256": "d024cfabab099bd84797d6aca904d087e0f01397bb6f3aed24f312369cf85cd2",
+      "adaptedSha256": "5397b9d732dc131b4522c980ce796307b06d84fc78db1db248a2de1e839fe526"
     },
     {
       "file": "src/client/operations.ts",
@@ -292,18 +390,18 @@
     },
     {
       "file": "src/hot.ts",
-      "upstreamSha256": "ada0491568deca1ead178863a67ed0efab3730653ae72610c9d6a6c6f54fa5ad",
-      "adaptedSha256": "4816aba388da6fb3374fd2b3f8c8e17ba2492f1871969c3ca9af063ca274112f"
+      "upstreamSha256": "2fedada15ab2c9c8a9cc9e725bedcdebff6b1db691e21f6750d09ba01d83cd94",
+      "adaptedSha256": "8d1673c8bc869c3a11ce5f6c2f02fd8397157da1b07351aa4a5369843c5663fa"
     },
     {
       "file": "src/http.ts",
-      "upstreamSha256": "af970fb2695904e999905bdf5d421c3a17893b4879a30e47e198f062851c2dab",
-      "adaptedSha256": "ff5100ce986dd52e9f7c2b4d94b96f9d7a9ec725915236eb02f8c5d1232b1b7f"
+      "upstreamSha256": "4fc1aac9f47ec7c80060dd29f275531f0863f848d5779a9f3bac11b716494da0",
+      "adaptedSha256": "f9184f4e59d3fcd00517953afdcefc83c6ae3c145361f0239e201feff216b8c3"
     },
     {
       "file": "src/index.ts",
-      "upstreamSha256": "818d6a2f1defb68f13a76c3f8b7385afafbcbf46d86e9b4bf2b571320749e25a",
-      "adaptedSha256": "64bab31a64b1489242ed81225ad8ca2e4bf79ff6b5cce3f470fb8e314b27c667"
+      "upstreamSha256": "04b3a2a89b6f8cea2b6d87341fb7b771428fc0719564f63f0c17663f12158ad7",
+      "adaptedSha256": "ab579581d80bfe7e4b83467ca27f010c1308dc85a5c243b194ec54b5d1d184a8"
     },
     {
       "file": "src/pnpm-compat.ts",
@@ -317,8 +415,8 @@
     },
     {
       "file": "src/registry.ts",
-      "upstreamSha256": "8258998e69e9e8c1ce980d4bd70f5b647ccb4f5b19e0236539d6b8b9fcbe9adf",
-      "adaptedSha256": "1bce60184cc64a07533f28ca2f1687f5793ae5011e7f1438cfae1f948c8357cc"
+      "upstreamSha256": "c1478c05ce2ce992b8cc121aaec3214059c2e8df21c28e54008c9196a63dd9e5",
+      "adaptedSha256": "f6ee3d322f7a2f53ca61c3005cb243c4ca4a548f1e4c73c70a9f0547785e6ad6"
     },
     {
       "file": "src/restart.ts",
@@ -327,8 +425,8 @@
     },
     {
       "file": "src/routes.ts",
-      "upstreamSha256": "d887b6054105618c9ee6f6900e49f4bc65c1a2958df4e7bde118704b06f516a8",
-      "adaptedSha256": "04e00dc67f82b142f25b54a742e4755f71299c37c2961ec4f0e954739784f028"
+      "upstreamSha256": "e39a99dcebf501f724479c9df18f0391c46c81cbde18e0e58dcc6f4cff58cffe",
+      "adaptedSha256": "c971ddc414343b3622af7283205215127a888de202d883065de5270cf63ace5c"
     },
     {
       "file": "src/settings.ts",
@@ -342,13 +440,18 @@
     },
     {
       "file": "src/sources.ts",
-      "upstreamSha256": "e76870e63eb2354fffb54bd695061301530288cc6a4fc28dedaee3b019f12170",
-      "adaptedSha256": "68cdc7df8b12d21dcc3ded0c73a4eac5a811a39d00b66d391dcdd68316ef387f"
+      "upstreamSha256": "099dd75ff3a552fdb54e0abb6771c15dead194039f20c1afaf23b9c0d61ac2ae",
+      "adaptedSha256": "88747613e279397c3e3e399812aed02ded89ec58d092e89a94842adbe236c2d1"
+    },
+    {
+      "file": "src/telemetry.ts",
+      "upstreamSha256": "38db67e62a8787278ace7eff0d80e3c7483d654b7485bbbb986bd320ce16a7d0",
+      "adaptedSha256": "eade01cb8a641fc089820106918bbec41eaba5c88ca3f531b8ea26476ab289ff"
     },
     {
       "file": "src/updates.ts",
-      "upstreamSha256": "ce4fb966afd45b44315338d8e62c8bd1adaee2bea1031f51361fa5c00a1727eb",
-      "adaptedSha256": "0c499dd62b4b6914d22cd5f14bf22fdc751ea7bfe8487226aaec97dc3342671a"
+      "upstreamSha256": "8bebe5fdc33294dd4c57339649a6522e1ec3bd671b6d6b007c9d8a8140e6158a",
+      "adaptedSha256": "58c32442668ca64210f106ecbf31428bda82f67c2b21abd271760b781424479e"
     },
     {
       "file": "src/verify.ts",
@@ -357,8 +460,8 @@
     },
     {
       "file": "tsdown.config.ts",
-      "upstreamSha256": "46a3b039e04a9b44c7685ad56c272accb01fe25c900488c67e819265d2c313e6",
-      "adaptedSha256": "f5d2fd1c83aca679095bcd58615f69e7ad38f7245b2ca7dc41a552f37a1e888e"
+      "upstreamSha256": "2c2b9274d4e187870b09dc21a759030762739a97e4e78877c85abdeb2972b12d",
+      "adaptedSha256": "662e2197d1547afc619dd23ee0dade034ebfcc3b2b2a5820ddf69737e4a4e981"
     }
   ],
   "productFiles": [
@@ -368,11 +471,11 @@
     },
     {
       "file": "data/registry-snapshot.json",
-      "sha256": "90686c02da3a9e8550bcda3a6bade7fe38129f0ba2062d85929b18b44c9691d8"
+      "sha256": "118b2b58a700a81b244210d18be8593ff32a8d39be6f04354d6066bc790b8d4b"
     },
     {
       "file": "tests/restart-host.test.mjs",
-      "sha256": "568dd6f088ce0cb088987bc8893f5212adf6d2c4d22ab61a9a7cb15dc2e78a8f"
+      "sha256": "aaa13daf5ac7a1f6558d62a80401d0601801d66ae97269572e1951a1ba0fa162"
     }
   ]
 }

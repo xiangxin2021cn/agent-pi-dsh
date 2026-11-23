@@ -1,20 +1,21 @@
 {
-  "checkedAt": "2026-11-17",
+  "checkedAt": "2026-11-23",
   "packages": [
     {
       "name": "dshmarket",
-      "version": "1.73.20",
-      "integrity": "sha512-rK5vfarRJa4hRoU4TiDkX8Wdr36Miu5WVrM8yQxV4uA+uogyKn1o7/PGSsxxEFFQCx5PARWmvrotRX3HEuVwJw==",
-      "shasum": "e4eb57a0b93cce1a1ec2a8f92a5bead17a78a3c1",
-      "archiveBytes": 939491,
-      "sourceCommit": "88de9575946485c1dac5e1a5fbe57fa1f3c3988c",
-      "publishedAt": "2026-11-15T20:45:23.139Z",
+      "version": "1.80.0",
+      "integrity": "sha512-TIM9/tMPOZ/kY/hIojeYbglI3noNQXEA2uQR0CCvVakyzCxAPxRLjRkktPPOp5BJiEX74el6ynlrdaSEzunuYA==",
+      "shasum": "9b0729fef8a89eecdb4d4ce0a9d865c6d127205c",
+      "archiveBytes": 1104892,
+      "sourceCommit": "8747e07367df7f16d6186e1c9047daecee3e8174",
+      "publishedAt": "2026-11-22T16:06:52Z",
       "adaptation": "vendor/dshmarket/AGENT-PI-ADAPTATION.json",
-      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.73.20.tgz",
-      "sourceArchive": {
-        "url": "https://codeload.github.com/dsh-market/dsh-market/tar.gz/88de9575946485c1dac5e1a5fbe57fa1f3c3988c",
-        "sha256": "2749ce687ab97dd33d4d07f6d3889cd20f279f00bdfe16bd069de00401bc56f0",
-        "note": "Official npm 1.73.20 omits src; retain exact fixed-commit sources for product adaptations and reproducible build."
+      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.80.0.tgz",
+      "sourceGit": {
+        "repository": "https://github.com/dsh-market/dsh-market",
+        "tag": "v1.80.0",
+        "commit": "8747e07367df7f16d6186e1c9047daecee3e8174",
+        "tree": "0612291dac63544dd1f2b4e8f9427f2182c9e2eb"
       }
     },
     {
@@ -34,7 +35,8 @@
     "sha256": "49dc9c868704da0e73658976b37b55050bfefa8c22be5606dc290cdb77906f41",
     "adaptations": [
       "React settings supplied by Agent Pi",
-      "Preserve host unhandled rejection policy"
+      "Preserve host unhandled rejection policy",
+      "Add only the reviewed alpha.2 DSH, Cordis and Schemastery prereleases to the published peer ranges"
     ]
   }
 }

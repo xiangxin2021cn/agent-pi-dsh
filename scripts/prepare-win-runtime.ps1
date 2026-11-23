@@ -54,6 +54,10 @@ if (-not (Test-Path $iconIco) -and (Test-Path $IconSrc)) {
 
 $node = (Get-Command node).Source
 $nodeSrc = Split-Path $node
+$requiredNode = (Get-Content -LiteralPath (Join-Path $Dsh "package.json") -Raw | ConvertFrom-Json).engines.node
+$nodeVersion = & $node -p "process.versions.node"
+& $node (Join-Path $nodeSrc "node_modules\npm\node_modules\semver\bin\semver.js") --range $requiredNode $nodeVersion | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "DSH requires Node.js $requiredNode, found $nodeVersion" }
 $nodeDest = Join-Path $NodeDir "node.exe"
 $nodeLicense = Join-Path $nodeSrc "LICENSE"
 if (-not (Test-Path -LiteralPath $nodeLicense -PathType Leaf)) { throw "Official Node LICENSE is missing: $nodeLicense" }

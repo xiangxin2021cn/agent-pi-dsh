@@ -21,6 +21,7 @@
 import { gunzipSync } from 'node:zlib';
 import { fetchBodyWhileProgressing } from "./body-progress.js";
 import { marketFetch } from "./net.js";
+import { registryFor } from "./npmrc.js";
 /** Long enough for a multi-megabyte tarball on a slow link, short enough to fall back. */
 const TIMEOUT_MS = 20_000;
 /**
@@ -157,7 +158,8 @@ file = 'package/plugins.json') {
  * @param pkg - package name.
  * @param file - exact entry name inside the tarball (`package/cordis.patch.yml`).
  */
-export async function packageFileFromRegistry(registry, pkg, file) {
+export async function packageFileFromRegistry(base, pkg, file) {
+    const registry = registryFor(pkg, base);
     try {
         const metaRes = await marketFetch(`${registry}/${encodeURIComponent(pkg)}/latest`, {
             signal: AbortSignal.timeout(TIMEOUT_MS),

@@ -30,7 +30,7 @@ const repairStates = {
 } as const
 const repairCauses = {
   'version-changed': 'startupRepairVersion', refused: 'startupRepairRefused', 'not-composed': 'startupRepairNotComposed',
-  timeout: 'startupRepairTimeout', unknown: 'startupRepairUnknown', abandoned: 'startupRepairAbandoned',
+  timeout: 'startupRepairTimeout', 'kept-old': 'startupRepairKeptOld', unknown: 'startupRepairUnknown', abandoned: 'startupRepairAbandoned',
 } as const
 const checkoutRecoveryCauses = {
   'profile-busy': 'checkoutRecoveryBusy',
@@ -56,6 +56,8 @@ export type DescribePlugin = (name: string) => {
 }
 
 export interface OperationsPanelProps {
+  /** Render nothing while there is nothing to show; another control opens it. */
+  hideWhenQuiet?: boolean
   t: Translate
   /** Active UI language — used to pick one half of bilingual wire errors. */
   lang: 'zh' | 'en'
@@ -323,6 +325,8 @@ export function OperationsPanel(props: OperationsPanelProps) {
   // the old idle-only <button> skipped the wrapper and jumped on first open.
   const quiet = records.length === 0 && !showStartupRepairBadge && !needsCheckoutRecovery && !open
 
+  if (props.hideWhenQuiet === true && quiet) return null
+
   return (
     <div className={css.opWrap} ref={wrapRef}>
       <button
@@ -397,7 +401,7 @@ export function OperationsPanel(props: OperationsPanelProps) {
                     <div className={css.opName} title={entry.name}>{entry.name}</div>
                     <div className={css.opStatus}>{t(entry.state === 'pending'
                       ? repairCauses[entry.cause] ?? 'startupRepairUnknown' : repairStates[entry.state])}</div>
-                    {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && (
+                    {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && entry.cause !== 'kept-old' && (
                       <div className={css.opStatus}>{t('startupRepairPending')}</div>
                     )}
                   </div>

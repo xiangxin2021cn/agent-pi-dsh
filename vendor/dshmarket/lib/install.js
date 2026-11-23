@@ -11,6 +11,7 @@ import { findDshInstallDir } from "./dsh-install.js";
 import { classifyPnpmFailure, HOST_NAMESPACE_RE } from "./pnpm-compat.js";
 import { conflictingEntryIds, dropFromManifest, hasDshManifest, hasLoadableEntry, mergeDuplicateReleaseAgeExcludes, pluginSubdirs, profileDir, readGitResolutionCommit, readInstalled, readInstalledVersion, readLockCommits, readManifestDeps, readProfileBundles, dropUnparseableBuildKeys } from "./profile.js";
 import { logEvent } from "./log.js";
+import { clearReleaseBlockers, parseReleaseAgeBlockers, recordReleaseBlockers } from "./release-blockers.js";
 import { registryNameOf } from "./official-desktop.js";
 import { hostedRepoKey, NPM_NAME_RE } from "./sources.js";
 import { cleanOrphanedIgnored, cleanOrphanedStore } from "./store.js";
@@ -120,6 +121,8 @@ export function isUnpublishedHostPeer(pkg, profile, explicitDir) {
  */
 export async function withHoistRecovery(run, profile, pluginArgs, profileDirectory, options = {}) {
     const marketFlags = options.marketFlags !== false;
+    /** The release-age bypass ran, so a success proves nothing about the lockfile (#1252). */
+    let bypassed = pluginArgs.includes(RELEASE_AGE_OVERRIDE);
     // An already verified mature update must not rewrite the user's workspace
     // policy as a side effect of market-level recovery (#991).
     const repairProfilePolicy = options.preserveProfilePolicy !== true;
@@ -213,6 +216,7 @@ export async function withHoistRecovery(run, profile, pluginArgs, profileDirecto
             }
             else {
                 logEvent('warn', 'install', `a too-young release blocks pnpm's lockfile verification (#39) — retrying once with ${RELEASE_AGE_OVERRIDE}`);
+                bypassed = true;
                 result = await run(profile, [pluginArgs[0], RELEASE_AGE_OVERRIDE, ...pluginArgs.slice(1)]);
             }
         }
@@ -420,6 +424,7 @@ export async function withHoistRecovery(run, profile, pluginArgs, profileDirecto
             logEvent('warn', 'install', `could not merge minimumReleaseAgeExclude after success (#883, #878): ${String(error)}`);
         }
     }
+    learnReleaseBlockers(profile, profileDirectory, pluginArgs, result, bypassed);
     // After every mutation — success, failure, and cancel. Garbage lands in
     // `.ignored` on the NEXT pnpm run, so a success-only hook would miss the
     // run that just moved it there (#974). Must not fail the user's command.
@@ -431,6 +436,34 @@ export async function withHoistRecovery(run, profile, pluginArgs, profileDirecto
     }
     catch { /* cleanup must never fail the install */ }
     return result;
+}
+/**
+ * Keep what the last run taught about the profile's young lockfile entries
+ * (#1252): a refusal names them, a success without the bypass proves there
+ * are none. Must never fail the user's command.
+ */
+function learnReleaseBlockers(profile, profileDirectory, pluginArgs, result, bypassed) {
+    try {
+        const verb = pluginArgs.find(argument => !argument.startsWith('-'));
+        const mutates = verb === 'add' || verb === 'remove' || verb === 'install' || verb === 'update';
+        if (!mutates || result.cancelled)
+            return;
+        const dir = profileDir(profile, profileDirectory);
+        if (result.exitCode === 0 && !result.timedOut) {
+            if (!bypassed)
+                clearReleaseBlockers(dir);
+            return;
+        }
+        const output = `${result.stderr}\n${result.stdout}`;
+        if (classifyPnpmFailure(output, result.exitCode, { profileDirectory })?.code !== 'release-age-violation')
+            return;
+        const blockers = parseReleaseAgeBlockers(output, readMinimumReleaseAgeMs(profile, profileDirectory));
+        if (blockers.length === 0)
+            return;
+        recordReleaseBlockers(dir, blockers);
+        logEvent('warn', 'install', `the profile's lockfile holds ${blockers.length} release(s) still inside the safety wait (${blockers.slice(0, 3).map(blocker => `${blocker.name}@${blocker.version}${blocker.readyAt === null ? ' (end unknown)' : ` until ${blocker.readyAt}`}`).join(', ')}) — updates are held until then (#1252)`);
+    }
+    catch { /* bookkeeping must never fail the install */ }
 }
 /**
  * The tail of the diagnostics file the dsh CLI pointed at, when it pointed at

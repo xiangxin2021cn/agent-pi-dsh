@@ -13,6 +13,8 @@ import { mountMarketRoutes } from "./routes.js";
 import { installDesktopMarketSettings, installMarketSettings } from "./settings.js";
 import { MAX_AUTO_REPAIR_ATTEMPTS } from "./pending-updates.js";
 import { observeStartupRepair } from "./startup-repair-report.js";
+import { modelAccess, registerFindPlugin, setModelAccess } from "./find-plugin.js";
+import { loadRegistry } from "./registry.js";
 export const name = 'dsh-market';
 /**
  * How long after the market mounts an interrupted update is repaired.
@@ -440,5 +442,26 @@ export function apply(ctx, config) {
                 };
             }, 'dsh-market: Desktop http routes and package operations');
         });
+    });
+    // The user's own model, for `/find-plugin` and the market's AI search. Both
+    // services are read at call time: a host without them answers "no model".
+    setModelAccess({
+        llm: () => ctx.get('llm'),
+        defaultSelection: () => {
+            const config = ctx.get('agentDefaultModel');
+            try {
+                return config?.currentSelection();
+            }
+            catch {
+                return undefined;
+            }
+        },
+    });
+    // `/find-plugin` in the chat. Only hosts that ship the command registry
+    // (dsh-commands) offer it; on an older host this never runs and nothing
+    // else depends on it.
+    ctx.inject(['commands'], (commandsCtx) => {
+        const commands = commandsCtx.commands;
+        commandsCtx.effect(() => registerFindPlugin(commands, () => loadRegistry(), modelAccess()), 'dsh-market: /find-plugin command');
     });
 }

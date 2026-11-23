@@ -30,6 +30,7 @@
  * networking stays as the host configured it.
  */
 import { Agent, EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
+import { authorizationFor } from "./npmrc.js";
 /**
  * Hand the host's own undici the dispatcher our import took (#861).
  *
@@ -122,7 +123,14 @@ let directAgent = null;
  * through this module's own agent when it has none. Both paths pass the
  * dispatcher described on this module.
  */
-export async function marketFetch(url, init) {
+export async function marketFetch(url, given) {
+    // A private npm registry's credential (an `.npmrc` scope routes there) rides
+    // along; a caller that set its own Authorization keeps it. A cross-origin
+    // redirect drops the header again, per the fetch spec.
+    const credential = given?.headers !== undefined && Object.keys(given.headers).some(name => name.toLowerCase() === 'authorization')
+        ? null
+        : authorizationFor(url);
+    const init = credential === null ? given : { ...given, headers: { ...given?.headers, authorization: credential } };
     const { http, https } = proxyFromEnv();
     if (http === null && https === null) {
         directAgent ??= new Agent();

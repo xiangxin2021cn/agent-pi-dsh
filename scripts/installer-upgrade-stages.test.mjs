@@ -77,6 +77,9 @@ if (process.argv[4] === '--workspace-typert') {
 }
 `)
   write(join(source, 'resources/runtime/node/node.exe'), readFileSync(process.execPath))
+  for (const name of ['msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll']) {
+    copyFileSync(join(repository, 'vendor/msvc-runtime-x64', name), join(source, 'resources/runtime/node', name))
+  }
   write(join(source, 'agent-pi-DSH.exe'), 'new app executable')
   write(join(source, 'resources/app.asar'), 'new app archive')
   write(join(payloadDsh, 'node_modules/.pnpm/production/package.json'), 'new production dependency')

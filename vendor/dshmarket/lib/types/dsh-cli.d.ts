@@ -194,6 +194,12 @@ export interface InstallResult {
      * an ordinary failure without parsing a sentence.
      */
     refusalCode?: string;
+    /**
+     * The desktop host refused with `bundle-in-use` after an update already
+     * settled behind a restart in this process (#1253): the answer is "restart",
+     * not "that plugin is in use".
+     */
+    needsRestart?: boolean;
     /** Package names pnpm reported as having ignored build scripts (ndjson). */
     ignoredBuilds?: string[];
     /**
@@ -388,6 +394,26 @@ export declare function lastPnpmProbeFailure(): {
  * publishes a broken invocation cannot make things worse than they were.
  */
 export declare function probePnpm(): Promise<boolean>;
+/**
+ * The cwd to hand a provisioning child.
+ *
+ * `corepack enable`, `npm i -g` and `npm prefix -g` read no project files, so
+ * they gain nothing from inheriting this process's directory — and a host
+ * whose boot directory was deleted loses everything to it: the child dies
+ * inside `getcwd()` before running a line of its own logic, which is how a
+ * one-click setup ended up reporting `npm -g: exit=7` with `syscall:
+ * 'uv_cwd'` (#1270).
+ *
+ * A readable directory is still inherited unchanged, so a healthy machine
+ * behaves exactly as before, including the per-project `.npmrc` npm would
+ * read from it. Only an unreadable one is replaced, and then with a directory
+ * that exists by definition.
+ *
+ * `process.cwd()` throws instead of returning a stale path, so the call
+ * itself is the test.
+ * @returns `undefined` to inherit, or a directory that is known to exist.
+ */
+export declare function provisionCwd(): string | undefined;
 /**
  * Provision pnpm without user involvement: corepack (ships with Node) first,
  * a global npm install as fallback.

@@ -131,8 +131,8 @@ test('product profile preserves native preset tools and routes only the goal dri
   const warnings: string[] = []
   const warn = (message: string) => warnings.push(message)
   const parse = parseEntryYaml
-  const base = applyEntryPatches([], parse(readFileSync(new URL('../../../vendor/deepseek-harness/packages/bundle/base/cordis.patch.yml', import.meta.url), 'utf8')), warn)
-  const composed = applyEntryPatches(base, parse(patch), warn)
+  const base = applyEntryPatches([], parse(readFileSync(new URL('../../../vendor/deepseek-harness/packages/bundle/base/cordis.patch.yml', import.meta.url), 'utf8')), warn).data
+  const composed = applyEntryPatches(base, parse(patch), warn).data
   assert.deepEqual(warnings, [])
   assert.equal(composed.find(row => row.id === 'goal-round-driver')?.disabled, true)
   assert.deepEqual(composed.filter(row => row.name === 'dsh-tender-host/goal-round-driver'), [

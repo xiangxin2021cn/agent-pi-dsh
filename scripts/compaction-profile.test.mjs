@@ -221,12 +221,12 @@ function composeWrappers(fixture) {
   const warnings = []
   const warn = message => warnings.push(message)
   let entries = applyEntryPatches([], parse(readFileSync(join(sourceRoot,
-    'vendor/deepseek-harness/packages/bundle/base/cordis.patch.yml'), 'utf8')), warn)
-  entries = applyEntryPatches(entries, parse(readFileSync(join(sourceRoot, 'bundles/tender-host/cordis.patch.yml'), 'utf8')), warn)
+    'vendor/deepseek-harness/packages/bundle/base/cordis.patch.yml'), 'utf8')), warn).data
+  entries = applyEntryPatches(entries, parse(readFileSync(join(sourceRoot, 'bundles/tender-host/cordis.patch.yml'), 'utf8')), warn).data
   const defaults = parse(readFileSync(fixture.patchPath, 'utf8')).filter(patch =>
     patch.id === 'fs-observation-policy' || patch.insert?.some(row => row.id === 'agent-pi-oar-codex'))
-  entries = applyEntryPatches(entries, defaults, warn)
-  entries = applyEntryPatches(entries, parse(readFileSync(fixture.userPatchPath, 'utf8')), warn)
+  entries = applyEntryPatches(entries, defaults, warn).data
+  entries = applyEntryPatches(entries, parse(readFileSync(fixture.userPatchPath, 'utf8')), warn).data
   return { entries, warnings }
 }
 

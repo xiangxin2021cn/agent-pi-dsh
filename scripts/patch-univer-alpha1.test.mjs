@@ -258,14 +258,25 @@ test('Viewer tunnel preserves the ticket and queued/live text and binary frames'
   assert.deepEqual(received,[{data:'reply',binary:false}])
 })
 
-for (const version of ['0.3.8', '0.3.9', '0.4.0', '0.5.0']) test(`Office ${version} preserves the original manifest and rejects unreviewed peer layouts`, () => {
+for (const version of ['0.3.8', '0.3.9', '0.4.0', '0.5.0', '0.5.1']) test(`Office ${version} admits only reviewed DSH peer versions`, () => {
   const original = '^0.1.5-rc.3 || ^0.1.7-rc.1 || ^0.2.0-rc.1 || ^0.2.1-rc.3'
-    + (version === '0.5.0' ? ' || ^0.2.2-rc.1' : '')
+    + (['0.5.0', '0.5.1'].includes(version) ? ' || ^0.2.2-rc.1' : '')
   const peers = Object.fromEntries(['attachment', 'host-webserver', 'llm', 'session', 'settings', 'skill', 'tools'].map(name => ['@deepseek-ai/dsh-' + name, original]))
   peers['@deepseek-ai/cordis'] = '^4.0.2'
   peers['@deepseek-ai/schemastery'] = '^3.18.1'
   const source = JSON.stringify({ name: 'dsh-univer-office', version, peerDependencies: peers }) + '\n'
-  assert.equal(patchUniver020PeerRanges(source), source)
+  const patched = patchUniver020PeerRanges(source)
+  if (version === '0.5.1') {
+    const actual = JSON.parse(patched).peerDependencies
+    for (const [name, range] of Object.entries(peers)) {
+      const version = name === '@deepseek-ai/cordis' ? '4.2.0-alpha.1'
+        : name === '@deepseek-ai/schemastery' ? '3.20.0-alpha.1' : '0.2.3-alpha.2'
+      assert.equal(actual[name], range + ' || ' + version)
+    }
+    assert.equal(patchUniver020PeerRanges(patched), patched)
+  } else {
+    assert.equal(patched, source)
+  }
   assert.throws(() => patchUniver020PeerRanges(source.replaceAll('^0.2.1-rc.3', '^0.9.0')), /unexpected Univer DSH peer range/)
   assert.throws(() => patchUniver020PeerRanges(source.replace('^4.0.2', '^5.0.0')), /unexpected Univer vendor peer range/)
 })

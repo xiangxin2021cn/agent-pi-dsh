@@ -272,5 +272,17 @@
     "upstreamReleaseTag": "dsh-v0.2.2-rc.5",
     "upstreamReleaseCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
     "reason": "Link task corrections to verified Word paragraphs and Excel cells in the Windows mainline build."
+  },
+  {
+    "version": "3.9.2",
+    "edition": "mainline",
+    "releaseTag": "v3.9.2",
+    "dshVersion": "dsh-v0.2.3-alpha.2",
+    "dshPin": "267805d20da3ba5417bd8d8f3f92cfb7fe232d71",
+    "sourceChannel": "official master snapshot",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/267805d20da3ba5417bd8d8f3f92cfb7fe232d71",
+    "upstreamReleaseTag": "dsh-v0.2.3-alpha.2",
+    "upstreamReleaseCommit": "4b399c39a6d1479cd84ca591b4d7c88e24d38a96",
+    "reason": "Upgrade the Windows mainline from 3.9.1 hotfix.3 to the selected official DSH alpha.2 source and update compatible bundled plugins."
   }
 ]

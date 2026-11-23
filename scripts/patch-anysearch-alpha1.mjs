@@ -3,10 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const dshRange = '*'
-const dshVersion = '0.2.2-rc.5'
-const cordisVersion = '4.1.0'
-const schemasteryVersion = '3.19.0'
+const dshVersion = '0.2.3-alpha.2'
+const cordisVersion = '4.2.0-alpha.1'
+const schemasteryVersion = '3.20.0-alpha.1'
 const dshPeers = ['credentials', 'system-prompt', 'tool-web', 'tools', 'web'].map(name => '@deepseek-ai/dsh-' + name)
 // Git may materialize LF sources as CRLF on Windows; hash normalized source text.
 const text = value => value.toString().replaceAll('\r\n', '\n')
@@ -17,17 +16,19 @@ export function patchAnySearchManifest(source) {
   if (manifest.name !== '@anysearch/anysearch-dsh' || manifest.version !== '0.1.8') throw new Error('Unreviewed AnySearch version; refusing compatibility adaptation')
   for (const name of dshPeers) {
     const range = manifest.peerDependencies?.[name]
-    if (![dshRange].includes(range)) throw new Error('Unexpected AnySearch DSH peer: ' + name)
-    manifest.peerDependencies[name] = dshRange
+    if (range !== '*' && range !== dshVersion) throw new Error('Unexpected AnySearch DSH peer: ' + name)
+    manifest.peerDependencies[name] = dshVersion
   }
   const vendor = [
-    [manifest.peerDependencies, '@deepseek-ai/cordis', '>=4.0.1-rc.1 <5 || 4.0.5-alpha.1'],
-    [manifest.dependencies, '@deepseek-ai/schemastery', '>=3.18.1-rc.1 <4 || 3.18.5-alpha.1'],
+    [manifest.peerDependencies, '@deepseek-ai/cordis', '>=4.0.1-rc.1 <5 || 4.0.5-alpha.1', cordisVersion],
+    [manifest.dependencies, '@deepseek-ai/schemastery', '>=3.18.1-rc.1 <4 || 3.18.5-alpha.1', schemasteryVersion],
   ]
-  for (const [owner, name, original] of vendor) {
-    if (owner?.[name] !== original) throw new Error('Unexpected AnySearch vendor range: ' + name)
+  for (const [owner, name, original, reviewed] of vendor) {
+    const range = original + ' || ' + reviewed
+    if (owner?.[name] !== original && owner?.[name] !== range) throw new Error('Unexpected AnySearch vendor range: ' + name)
+    owner[name] = range
   }
-  if (manifest.engines.dsh !== undefined && !['0.2.1-alpha.4', '0.2.1-alpha.5', '0.2.1-rc.3', '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.3', dshVersion].includes(manifest.engines.dsh)) throw new Error('Unexpected AnySearch DSH engine')
+  if (manifest.engines.dsh !== undefined && !['0.2.1-alpha.4', '0.2.1-alpha.5', '0.2.1-rc.3', '0.2.2-alpha.2', '0.2.2-alpha.3', '0.2.2-rc.1', '0.2.2-rc.3', '0.2.2-rc.5', dshVersion].includes(manifest.engines.dsh)) throw new Error('Unexpected AnySearch DSH engine')
   manifest.engines.dsh = dshVersion
   return JSON.stringify(manifest, null, 2) + '\n'
 }
@@ -115,7 +116,7 @@ const adaptedHashes = {
   'lib/tools/batch.d.ts': '64f3171e2a311c00dbe0a6c34f314f55823d81a4a287920b113923683a538139',
 }
 const sourceManifestSha256 = '08f8475f10ce3f854c351793395975ebfe6bea4ed7ab3a3cc64a56c0e8f09d2f'
-const adaptedManifestSha256 = '863277a2fc3fb4c91e8c0c1c520bc4660f6cf2ee7becc47bd81948ba66982ea3'
+const adaptedManifestSha256 = 'd3740a5523a182735db47ffcc17263dc97c470cb268c22504b5e29984eb317b1'
 
 export function verifyAnySearchDirectory(directory) {
   const source = text(readFileSync(join(directory, 'package.json'), 'utf8'))
@@ -151,7 +152,7 @@ export function patchAnySearchDirectory(directory) {
     files[path] = { originalSha256, adaptedSha256: sha(after) }
   }
   for (const [path, value] of writes) writeFileSync(path, value)
-  writeFileSync(receiptPath, JSON.stringify({ upstream: 'https://github.com/anysearch-team/anysearch-dsh', version: '0.1.8', license: 'MIT', dsh: dshVersion, cordis: cordisVersion, schemastery: schemasteryVersion, sourceManifestSha256, adaptedManifestSha256: sha(manifest), changes: [`exact reviewed DSH ${dshVersion} engine and stable vendor compatibility`, 'search count 1..10 and content format', 'safe upstream diagnostics without credential-bearing messages', 'per-request credential resolution retained', 'product probe reuses the registered client and credential reference'], files }, null, 2) + '\n')
+  writeFileSync(receiptPath, JSON.stringify({ upstream: 'https://github.com/anysearch-team/anysearch-dsh', version: '0.1.8', license: 'MIT', dsh: dshVersion, cordis: cordisVersion, schemastery: schemasteryVersion, sourceManifestSha256, adaptedManifestSha256: sha(manifest), changes: [`exact reviewed DSH ${dshVersion} engine and exact vendor prereleases`, 'search count 1..10 and content format', 'safe upstream diagnostics without credential-bearing messages', 'per-request credential resolution retained', 'product probe reuses the registered client and credential reference'], files }, null, 2) + '\n')
   verifyAnySearchDirectory(directory)
   return files
 }

@@ -5,6 +5,17 @@ const root = resolve(process.argv[2] || 'vendor/dsh-super-injector')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 if (pkg.version !== '0.3.5') throw new Error('Review the product integration before updating Super Injector')
 
+// Stable semver ranges exclude these prerelease host packages.
+const peerVersions = {
+  '@deepseek-ai/dsh-tools': '0.2.3-alpha.2',
+  '@deepseek-ai/cordis': '4.2.0-alpha.1',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.1',
+}
+for (const [name, version] of Object.entries(peerVersions)) {
+  if (!pkg.peerDependencies[name].split(' || ').includes(version)) pkg.peerDependencies[name] += ' || ' + version
+}
+writeFileSync(join(root, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
+
 const clientPath = join(root, 'lib/client.js')
 let client = readFileSync(clientPath, 'utf8').replaceAll('\r\n', '\n')
 const clientMarker = '// Agent Pi provides React settings; the upstream DOM slot is incompatible.'

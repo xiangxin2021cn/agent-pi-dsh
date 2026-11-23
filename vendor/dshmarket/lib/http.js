@@ -241,6 +241,19 @@ export function sameOrigin(request) {
         return false;
     }
 }
+/** Read a request body as bytes, refusing anything over `maxBytes` (stops reading as soon as it is over). */
+export async function readRawBody(request, maxBytes) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += buffer.length;
+        if (size > maxBytes)
+            throw new Error('request body too large');
+        chunks.push(buffer);
+    }
+    return Buffer.concat(chunks);
+}
 /** Read and parse a JSON request body, rejecting anything over 4 KiB. */
 export async function readJsonBody(request, maxBytes = 4096) {
     const chunks = [];

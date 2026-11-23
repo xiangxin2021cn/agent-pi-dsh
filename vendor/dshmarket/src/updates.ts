@@ -13,6 +13,8 @@ import { DIST_TAG, type Channel } from './channels.ts'
 import { resolveHeadCommit } from './accelerate.ts'
 import { inProbe } from './probe-context.ts'
 import { marketFetch } from './net.ts'
+import { registryFor } from './npmrc.ts'
+import { pinnedVersion } from './policy.ts'
 import { publishedReleaseUpdate, type CatalogReleaseSource } from './release-updates.ts'
 import { activeRegion, githubRoutesFor, rememberGithubRoute, throughProxy, type Region } from './regions.ts'
 import type { GitToNpmMigration, NpmRenameMigration } from './source-migration.ts'
@@ -20,6 +22,7 @@ import { isNumericReleaseAgeWindow, readMinimumReleaseAgeMs } from './install.ts
 import { isStableReleaseVersion, selectMatureUpdate, versionMaturity, type MatureUpdateSelection, type NpmPackument } from './release-candidates.ts'
 import { hasDshManifest, profileDir, readGitResolutionCommit, readInstalled, readInstalledVersion, readLockCommits, readProfileBundles } from './profile.ts'
 import { userPatchPackageReferences } from './patch.ts'
+import { activeReleaseBlockers, headlineBlocker } from './release-blockers.ts'
 import { catalogRepoKey, gitCommitOfTarget, gitRefOfTarget, gitUploadPackUrl, hasSemverSelector, hostedRepoKey, githubCommitOfTarget, githubRefOfTarget, isGenerationLink, isGitHostedSpec, lookupRepoFromUrl, parseGitHubRemote, repoOfTarget } from './sources.ts'
 
 export interface UpdateStatus {
@@ -98,6 +101,14 @@ export interface UpdateStatus {
    * `until` is when the newer held release should become installable.
    */
   heldUpdate?: { latest: string; until: string; estimated?: true }
+  /**
+   * An update exists, but ANOTHER release already in this profile's lockfile
+   * is still inside the safety wait, and pnpm refuses every change until it is
+   * past (#1252). Separate from {@link heldUpdate}, which is about this
+   * plugin's own target. `readyAt` is null when the end time is unknown.
+   * `updateAvailable` is false while this is set.
+   */
+  profileBlocked?: { name: string; version: string; readyAt: string | null }
   /**
    * The version this package's channel points at, when it differs from what
    * is installed and is NOT newer.
@@ -300,7 +311,11 @@ export function setUpdateRegistry(base: string): void {
 
 /** A registry URL for `path`, on whichever registry is currently in force. */
 function npmUrl(path: string): string {
-  return `${registryBase}/${path}`
+  // The first segment is the encoded package name. A scope an `.npmrc` routes
+  // to a private registry is asked there, not on the region's registry.
+  let name = ''
+  try { name = decodeURIComponent(path.split('/')[0] ?? '') } catch { /* leave the default registry */ }
+  return `${name === '' ? registryBase : registryFor(name, registryBase)}/${path}`
 }
 
 type ReleaseAgeExclusions = { exemptPackage: boolean; exemptVersions: Set<string> }
@@ -633,6 +648,14 @@ async function tagVersion(name: string, tag: string): Promise<string | null> {
 }
 
 export async function fetchNpmLatest(name: string): Promise<string | null> {
+  // An administrator's pin IS the newest release this machine may be offered.
+  const pin = pinnedVersion(name)
+  if (pin !== undefined) return pin
+  return await fetchRegistryLatest(name)
+}
+
+/** What the registry itself calls `latest`, whatever a pin says (the desktop path checks the registry's identity against it). */
+export async function fetchRegistryLatest(name: string): Promise<string | null> {
   try {
     const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`))) as { version?: string }
     if (typeof meta.version === 'string') return meta.version
@@ -816,6 +839,27 @@ async function releaseAgeHold(name: string, latest: string | null, profile: stri
   }
   const until = age.at + windowMs
   return until > Date.now() ? { until: new Date(until).toISOString(), estimated: false } : 'past'
+}
+
+/**
+ * Mark the updates a known profile-level blocker would turn into a failed
+ * click (#1252). Applied to what is served, not to the cached registry
+ * answer, so a blocker learned a second ago and one that just ended both show
+ * on the very next read without another round of registry traffic.
+ * @param holds - which offered updates the blocker stops; every one by default.
+ */
+export function applyProfileBlockers(
+  statuses: Record<string, UpdateStatus>,
+  activeProfileDir: string,
+  now = Date.now(),
+  holds: (name: string) => boolean = () => true,
+): Record<string, UpdateStatus> {
+  if (!Object.entries(statuses).some(([name, status]) => status.updateAvailable === true && holds(name))) return statuses
+  const blocker = headlineBlocker(activeReleaseBlockers(activeProfileDir, now))
+  if (blocker === null) return statuses
+  const profileBlocked = { name: blocker.name, version: blocker.version, readyAt: blocker.readyAt }
+  return Object.fromEntries(Object.entries(statuses).map(([name, status]) =>
+    [name, status.updateAvailable === true && holds(name) ? { ...status, updateAvailable: false, profileBlocked } : status]))
 }
 
 /** A hold expiration invalidates evidence; it cannot itself authorize an install. */
@@ -1029,9 +1073,13 @@ export async function checkUpdates(
           }
         }
         const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`), true)) as { version?: unknown } | null | undefined
-        const stable = typeof meta?.version === 'string' && parseSemver(meta.version) !== null ? meta.version : null
-        if (meta !== undefined && stable === null) throw new Error('npm latest response has no valid version')
-        const channel = channelFor.get(name)
+        const registryStable = typeof meta?.version === 'string' && parseSemver(meta.version) !== null ? meta.version : null
+        if (meta !== undefined && registryStable === null) throw new Error('npm latest response has no valid version')
+        // A pin from the organization's policy replaces what the registry
+        // calls newest, and a channel cannot go past it.
+        const pin = pinnedVersion(name)
+        const stable = pin ?? registryStable
+        const channel = pin !== undefined ? undefined : channelFor.get(name)
         const latest = channel === undefined ? stable : await versionOnChannel(name, channel, stable)
         // Forwards is an update; a difference in the other direction is a
         // channel switch and is reported as one, under its own field.
@@ -1060,7 +1108,7 @@ export async function checkUpdates(
           && isStableReleaseVersion(version)
           && !/^https?:/i.test(spec) && !spec.includes(':') && !spec.includes('/')
         const mature = desktopStable && upgrade
-          ? await resolveDesktopMatureUpdate(name, version, profile, activeProfileDir, stable)
+          ? await resolveDesktopMatureUpdate(name, version, profile, activeProfileDir, registryStable, pin)
           : null
         if (mature?.nextMaturityAt !== null && mature?.nextMaturityAt !== undefined) {
           nextCandidateMaturityAt = Math.min(nextCandidateMaturityAt, mature.nextMaturityAt)
