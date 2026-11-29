@@ -835,6 +835,28 @@ export function readLockCommits(profile: string, explicitDir?: string): Map<stri
 }
 
 /**
+ * The repository key and commit an archive tarball URL names, or null for a
+ * URL none of the supported hosts serves.
+ *
+ * The same shapes `readLockCommits` scans for, applied to one URL: a
+ * `resolution:` block records the archive it fetched, and that URL is the
+ * only place the commit appears in it.
+ */
+function archiveIdentityOf(url: string): { key: string, commit: string } | null {
+  for (const shape of ARCHIVE_COMMIT_SHAPES) {
+    // These patterns are global for `matchAll` above; `exec` advances
+    // `lastIndex`, so both ends are reset rather than shared.
+    shape.lastIndex = 0
+    const m = shape.exec(url)
+    shape.lastIndex = 0
+    if (m === null) continue
+    const host = m[1]!.toLowerCase() === 'codeload.github.com' ? 'github.com' : m[1]!.toLowerCase()
+    return { key: `${host}/${archivePath(m[2]!).toLowerCase()}`, commit: m[3]!.toLowerCase() }
+  }
+  return null
+}
+
+/**
  * Commit recorded for a non-codeload git resolution (`type: git` in pnpm's
  * lockfile). Matched against the install spec so a Gitea/GitLab URL can
  * compare HEAD without mistaking a same-named npm package (#525).
@@ -843,6 +865,16 @@ export function readLockCommits(profile: string, explicitDir?: string): Map<stri
  * by pnpm's `path:` selector, so the spec's subpath has to match too — and
  * when the spec names no subpath while several entries of that remote do,
  * there is no answer rather than the first sibling's commit (#632).
+ *
+ * A `type: git` block is not the only shape: every host the market supports
+ * resolves its install to an archive of that host, whose resolution carries
+ * `gitHosted: true`, the commit inside `tarball:` and the subpackage in
+ * `path:` — no `commit:` and no `repo:` (#632, #637). Reading only the git
+ * block left a monorepo subpackage with no identity of its own, so callers
+ * fell back to `readLockCommits`, which keeps one slot per repository: with
+ * any sibling still on an older commit, that sibling answered for every
+ * subpackage, and an update that really happened was reported as STALE
+ * (#1296).
  *
  * The key on both sides of the comparison is `hostedRepoKey`, the identity
  * the rest of the market already compares specs by (#851). This function
@@ -872,14 +904,29 @@ export function readGitResolutionCommit(
       const body = m[1]!
       const commit = /\bcommit:\s*([0-9a-f]{40})\b/i.exec(body)
       const repo = /\brepo:\s*([^\s,}]+)/.exec(body)
-      if (commit === null || repo === null) continue
-      if (hostedRepoKey(repo[1]!) !== want) continue
-      const entryPath = /\bpath:\s*([^\s,}]+)/.exec(body)?.[1]?.replace(/^\/+|\/+$/g, '').toLowerCase() ?? null
+      let recorded: string | null = null
+      let fromArchive = false
+      if (commit !== null && repo !== null) {
+        if (hostedRepoKey(repo[1]!) === want) recorded = commit[1]!.toLowerCase()
+      } else {
+        const archive = archiveIdentityOf(/\btarball:\s*([^,}]+)/.exec(body)?.[1].trim() ?? '')
+        if (archive !== null && archive.key === want) {
+          recorded = archive.commit
+          fromArchive = true
+        }
+      }
+      if (recorded === null) continue
+      const rawPath = /\bpath:\s*([^\s,}]+)/.exec(body)?.[1]
+      const entryPath = rawPath === undefined ? null : rawPath.replace(/^\/+|\/+$/g, '').toLowerCase() || null
       if (wantPath !== null) {
-        if (entryPath === wantPath) return commit[1]!.toLowerCase()
+        if (entryPath === wantPath) return recorded
         continue
       }
-      matches.push(commit[1]!.toLowerCase())
+      // An archive entry is one subpackage, named by its `path:`. A spec that
+      // names no subpath is that repository's root, not the sibling pnpm
+      // happened to list last.
+      if (fromArchive && entryPath !== null) continue
+      matches.push(recorded)
     }
   } catch { /* no lockfile */ }
   // Exactly one entry for this remote is an identity; several are siblings
@@ -1010,6 +1057,11 @@ export function bundleExpressionRowIds(dir: string): string[] {
   return declaredPatchRowIds(dir, 'expressionIds')
 }
 
+/** The `group: true` rows a package gates with an expression (#1305). */
+export function bundleGroupGateRowIds(dir: string): string[] {
+  return declaredPatchRowIds(dir, 'groupGateIds')
+}
+
 /**
  * Row ids a package's own patch sources declare for one role — the loop the
  * two readers above and below share.
@@ -1027,7 +1079,7 @@ export function bundleExpressionRowIds(dir: string): string[] {
  * one (`readBundlePatchRows`) refuses the whole declaration, because the host
  * loads none of a patch it cannot read completely.
  */
-function declaredPatchRowIds(dir: string, role: 'insertedIds' | 'disabledIds' | 'expressionIds'): string[] {
+function declaredPatchRowIds(dir: string, role: 'insertedIds' | 'disabledIds' | 'expressionIds' | 'groupGateIds'): string[] {
   const ids = new Set<string>()
   const read = (file: string): void => {
     try {
@@ -1082,12 +1134,13 @@ export function shippedInsertedRowIds(dir: string): string[] {
  * answer with a literal of its own, because the host re-evaluates the
  * condition on every compose and no user-layer value can stand in for it.
  */
-export function parsePatchRows(text: string): { names: string[]; ids: string[]; insertedIds: string[]; disabledIds: string[]; expressionIds: string[] } {
+export function parsePatchRows(text: string): { names: string[]; ids: string[]; insertedIds: string[]; disabledIds: string[]; expressionIds: string[]; groupGateIds: string[] } {
   const names: string[] = []
   const ids: string[] = []
   const insertedIds: string[] = []
   const disabledIds: string[] = []
   const expressionIds: string[] = []
+  const groupGateIds: string[] = []
   {
     // CRLF too, for consistency with the hot-mount parser, which a
     // Windows-authored patch genuinely broke. Here it changes no outcome
@@ -1265,6 +1318,10 @@ export function parsePatchRows(text: string): { names: string[]; ids: string[]; 
         // An expression-decided row is the third shape: neither opt-in nor
         // plain, and the market must not write over it (#1043).
         if (payloadIndent === null && rowDeclaresExpressionDisabled(i) && !expressionIds.includes(id[1])) expressionIds.push(id[1])
+        // The parent of a package's components, gated by an expression: its
+        // switch is the market's alone, because the plugins page toggles the
+        // components under it, never the group itself (#1305).
+        if (payloadIndent === null && rowDeclaresExpressionDisabled(i) && rowDeclaresGroup(i) && !groupGateIds.includes(id[1])) groupGateIds.push(id[1])
         // A top-level `- id:` row closes any open insert block: it is a
         // sibling of `- insert:`, not a member of it.
         if (insertIndent !== null && indent > insertIndent) {
@@ -1275,7 +1332,7 @@ export function parsePatchRows(text: string): { names: string[]; ids: string[]; 
       }
     }
   }
-  return { names, ids, insertedIds, disabledIds, expressionIds }
+  return { names, ids, insertedIds, disabledIds, expressionIds, groupGateIds }
 }
 
 /**

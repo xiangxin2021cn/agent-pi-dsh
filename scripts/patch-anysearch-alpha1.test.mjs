@@ -23,12 +23,12 @@ test('the exact reviewed peers retain upstream ranges and reject unknown version
   const result = patchAnySearchManifest(source)
   assert.equal(patchAnySearchManifest(result), result)
   const manifest = JSON.parse(result)
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.2.3-alpha.2')
-  assert.equal(manifest.engines.dsh, '0.2.3-alpha.2')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.2.3-alpha.3')
+  assert.equal(manifest.engines.dsh, '0.2.3-alpha.3')
   assert.equal(patchAnySearchManifest(JSON.stringify({ ...manifest, engines: { ...manifest.engines, dsh: '0.2.2-alpha.3' } })), result)
   assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, engines: { ...manifest.engines, dsh: '0.2.2-rc.2' } })), /Unexpected AnySearch DSH engine/)
-  assert.match(manifest.peerDependencies['@deepseek-ai/cordis'], /4\.2\.0-alpha\.1$/)
-  assert.match(manifest.dependencies['@deepseek-ai/schemastery'], /3\.20\.0-alpha\.1$/)
+  assert.match(manifest.peerDependencies['@deepseek-ai/cordis'], /4\.2\.0-alpha\.2$/)
+  assert.match(manifest.dependencies['@deepseek-ai/schemastery'], /3\.20\.0-alpha\.2$/)
   assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, version: '0.1.9' })), /Unreviewed/)
   manifest.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.1.0'
   assert.throws(() => patchAnySearchManifest(JSON.stringify(manifest)), /Unexpected/)
@@ -123,24 +123,48 @@ test('batch preserves ordered independent success and safe quota failures', asyn
   assert.doesNotMatch(JSON.stringify(result), /password|secret/)
 })
 
-test('actual pinned DSH registry accepts all input schemas and exposes shared plugin client', async () => {
+test('pinned DSH exposes the shared AnySearch client and owns web_fetch visibility per Agent', async t => {
   const require = createRequire(new URL('../vendor/anysearch-dsh/package.json', import.meta.url))
   const { Context } = await import(pathToFileURL(require.resolve('@deepseek-ai/cordis')).href)
   const { default: SystemPrompt } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-system-prompt')).href)
-  const { default: ToolRuntime } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tools')).href)
+  const requireSystemPrompt = createRequire(require.resolve('@deepseek-ai/dsh-system-prompt'))
+  const { default: SessionProjections } = await import(pathToFileURL(requireSystemPrompt.resolve('@deepseek-ai/dsh-session-projection')).href)
+  const { default: ToolRuntime, projectToolSchema } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tools')).href)
+  const requireTools = createRequire(require.resolve('@deepseek-ai/dsh-tools'))
+  const NativeToolRegistry = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/dsh-tool-registry-native')).href)
+  const ToolWeb = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tool-web')).href)
   const ctx = new Context()
   try {
+    await ctx.plugin(SessionProjections)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     ctx.provide('credentials', { resolve: async () => undefined })
     const search = [], fetch = []
-    ctx.provide('web', { registerSearchProvider: value => search.push(value), registerFetchProvider: value => fetch.push(value) })
+    const agent = { model: { current: () => ({ provider: 'ready' }) } }
+    const unavailable = { model: { current: () => ({ provider: 'unavailable' }) } }
+    ctx.provide('agents', { list: () => [agent, unavailable] })
+    ctx.provide('web', {
+      registerSearchProvider: value => search.push(value),
+      registerFetchProvider: value => fetch.push(value),
+      fetchReady: async provider => provider === 'ready',
+      fetch: (request, signal) => fetch[0].fetch(request, signal),
+    })
     apply(ctx, { apiKeyEnv: 'CUSTOM_SEARCH_KEY' })
-    const schemas = ctx.tools.schemas()
+    assert.equal(ctx.tools.get('web_fetch'), undefined, 'the plugin respects a disabled host Web tool')
+    const nativeWeb = await ctx.plugin(ToolWeb, { search: false })
+    const schemas = ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, false))
     for (const schema of schemas) assert.equal(schema.parameters.type, 'object', schema.name)
     assert.deepEqual(schemas.map(value => value.name).sort(), ['anysearch_batch_search', 'anysearch_capabilities', 'anysearch_search', 'web_fetch'])
     assert.equal(ctx.get('agentPiAnySearch').apiKeyRef, 'CUSTOM_SEARCH_KEY')
     assert.equal(search[0].id, 'anysearch')
     assert.equal(fetch[0].id, 'anysearch')
+    assert.equal(ctx.tools.get('web_fetch', unavailable), undefined)
+    const url = 'https://example.com/tender'
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ code: 0, message: 'success', data: { url, title: 'Tender', content: 'Verified source' } }))
+    const output = await ctx.tools.get('web_fetch', agent).execute({ url }, { agent, signal: new AbortController().signal })
+    assert.equal(output.body.content, 'Verified source')
+    await nativeWeb.dispose()
+    assert.equal(ctx.tools.get('web_fetch', agent), undefined)
   } finally { await ctx.fiber.dispose() }
 })

@@ -12,7 +12,6 @@ import {
   type InstalledRepoIdentities,
   type InstalledSort,
   type InstallStamp,
-  localizeBilingual,
   type MarketStatus,
   marketUiLocale,
   pluginName,
@@ -257,7 +256,7 @@ const t = props.t
     props.themeStore.getSnapshot,
   )
   const compatibility = useSyncExternalStore(discoveryScan.subscribe, discoveryScan.getSnapshot)
-  const { catalog: data, enabled: compatibleWithHost, hostVersion, verdicts: hostCompatibility } = compatibility
+  const { catalog: data, catalogPreview, enabled: compatibleWithHost, hostVersion, verdicts: hostCompatibility } = compatibility
   const [loadError, setLoadError] = useState<string | null>(null)
   /**
    * The host answered 404 on one of the market's own routes (#962).
@@ -330,16 +329,17 @@ const t = props.t
     }
   }, [props.preferredSubsectionId])
   const [confirming, setConfirming] = useState<RegistryPlugin | null>(null)
-  // A plugin someone asked to open from outside this page (the /find-plugin
-  // card, AI search): show its install dialog once the catalog can name it.
+  const [openPluginUnavailable, setOpenPluginUnavailable] = useState(false)
+  const openPluginUnavailableDone = useCallback(() => setOpenPluginUnavailable(false), [])
+  // The /find-plugin card names a specific catalog entry by repository URL.
   const openRequest = useSyncExternalStore(subscribeOpenPlugin, pendingOpenPlugin, () => null)
   useEffect(() => {
     if (openRequest === null || data === null) return
-    const entry = data.plugins.find(plugin => plugin.name === openRequest || plugin.npm === openRequest)
-    if (entry === undefined) return
-    claimOpenPlugin(openRequest)
+    if (!claimOpenPlugin(openRequest)) return
+    const entry = data.plugins.find(plugin => plugin.url === openRequest)
     setTab('discover')
-    setConfirming(entry)
+    setOpenPluginUnavailable(entry === undefined)
+    setConfirming(entry ?? null)
   }, [openRequest, data])
   /** The plugin whose comment thread is open, or null. */
   const [commentsFor, setCommentsFor] = useState<RegistryPlugin | null>(null)
@@ -470,10 +470,12 @@ const t = props.t
       const options = row.updateOptions !== null && typeof row.updateOptions === 'object'
         ? row.updateOptions as Record<string, unknown> : {}
       const verdict = queuedRowApplies({ kind, name, restore: options.restore === true,
+        ...(typeof options.compatVersion === 'string' ? { compatVersion: options.compatVersion } : {}),
+        ...(typeof options.compatibleVersion === 'string' ? { compatibleVersion: options.compatibleVersion } : {}),
         ...(typeof options.eligibleVersion === 'string' ? { eligibleVersion: options.eligibleVersion } : {}),
         ...(url === undefined ? {} : { url }) }, { installed, updates, plugins: data.plugins })
       if (verdict !== null) return stale(verdict === 'target-changed'
-        ? localizeBilingual('更新目标已变化，已跳过。请重新选择更新。 / The update target changed, so this task was skipped. Choose the update again.', lang)
+        ? t('updateTargetChanged')
         : verdict === 'gone' ? t('agentQueueStaleGone') : t('agentQueueStaleNoUpdate'))
       if (kind === 'install' && url === undefined) return []
       const updateOptions = kind === 'update' ? {
@@ -481,6 +483,7 @@ const t = props.t
         restore: options.restore === true,
         ...(typeof options.compatVersion === 'string' ? { compatVersion: options.compatVersion } : {}),
         ...(typeof options.eligibleVersion === 'string' ? { eligibleVersion: options.eligibleVersion } : {}),
+        ...(typeof options.compatibleVersion === 'string' ? { compatibleVersion: options.compatibleVersion } : {}),
       } : undefined
       return [{ ok: true as const, row: { kind, name, ...(url === undefined ? {} : { url }), updateOptions } }]
     })
@@ -697,7 +700,7 @@ const t = props.t
   const notesRequest = useRef<AbortController | null>(null)
   useEffect(() => () => notesRequest.current?.abort(), [])
   // Plugin blocked by pnpm's fresh-release safety wait; arms the update-now button.
-  const [staleName, setStaleName] = useState<string | null>(null)
+  const [staleUpdate, setStaleUpdate] = useState<{ name: string; exactVersion?: string; compatibleVersion?: string } | null>(null)
   // Local link:/file: restore — a modal asks before swapping to the catalog.
   const [restoreConfirm, setRestoreConfirm] = useState<{ name: string; entry: RegistryPlugin; verified: boolean } | null>(null)
   /** A release whose declared host requirement this host does not meet (#404). kind distinguishes the update dialog from the fresh-install dialog. */
@@ -1360,7 +1363,7 @@ const t = props.t
     activationWarnings, activations, addPanel, addQuery, addSelected, agentsConfirm, assignFor,
     autoBackup, backupBusy, backupMessage, backupRestored, blockError, blockErrorDone, blockNotice,
     blockNoticeDone, blockOpGen, blockedNames, bodyRef, bootId, bootIdRef, brokenPluginNames,
-    brokenPlugins, buildsSkipped, busyUrl, cancelling, capsOpen, cat, catalogVersionTip,
+    brokenPlugins, buildsSkipped, busyUrl, cancelling, capsOpen, cat, catalogPreview, catalogVersionTip,
     catsFloorRef, catsOpen, catsSentinel, catsStuck, catsWrapRef, checkingUpdates, checkoutRecovery,
     clearingStale, cmdOpen, collapsedGroups, commentsFor, compatibility, compatibilityDemandOwner,
     compatibilityNotice, compatibleWithHost, configNamespaceIssues, confirming, creatingGroup, data,
@@ -1377,7 +1380,7 @@ const t = props.t
     installedSort, installedView, lang, lightbox, loadError, loadedDisabled, localDescriptions,
     marketGone, migrationConfirm, mounted, mountedRef, newGroupName, nextRecordId, noteDraft, notes,
     notesFor, notesRequest, notesState, notificationSnapshot, notingName, openInHost, openLightbox,
-    openOperations, operationsOpen, patchDisabledNames, pendingBackup, pendingDependencies,
+    openOperations, openPluginUnavailable, openPluginUnavailableDone, operationsOpen, patchDisabledNames, pendingBackup, pendingDependencies,
     pendingUpdate, pluginMenuUrl, pluginsYRef, presetOpen, profileBlockRef, profileBlocked,
     profileName, progressCurrent, progressDone, progressLine, progressPct, progressPhase, q,
     qFavorites, qInstalled, qThemes, reconnectRound, reconnecting, records, recoveredInstall,
@@ -1411,13 +1414,13 @@ const t = props.t
     setRestartNames, setRestartNoticeDismissed, setRestartReachable, setRestarting,
     setRestoreBlocked, setRestoreConfirm, setRestoreConfirmOpen, setRestoreErrors, setRollingBack,
     setShowTheirs, setShowTop, setSidebarTipDismissed, setSkins, setSortDir, setSortField,
-    setStaleName, setStartupRepair, setStuckExpanded, setSupervisor, setTab, setThemePanel,
+    setStaleUpdate, setStartupRepair, setStuckExpanded, setSupervisor, setTab, setThemePanel,
     setThemePick, setThemeSortDir, setThemeSortField, setThemeTimeRange, setThemesFullscreen,
     setTimeRange, setToggleRestart, setToggled, setTogglingName, setUpdateExemptError,
     setUpdateExemptNames, setUpdateExemptNotice, setUpdateNotes, setUpdatedNames, setUpdatingAll,
     setUpdatingName, setVersion, setVisibleCats, setWebdavNeedsPassword, setWebdavPassword,
     setWebdavSaved, setWebdavUrl, setWebdavUser, setWhyOpen, settledHostRef, showSidebarAdded, showSidebarTip,
-    showTheirs, showTop, sidebarTipError, sidebarTipSaving, skins, sortDir, sortField, staleName,
+    showTheirs, showTop, sidebarTipError, sidebarTipSaving, skins, sortDir, sortField, staleUpdate,
     startupRepair, statusRef, stuckExpanded, supervisor, surface, t, tab, themePanel, themePick,
     themeSearchReset, themeSnap, themeSortDir, themeSortField, themeTimeRange, themesFullscreen,
     timeRange, toggleRestart, toggled, toggledDone, togglingName, uiLocale, unbundledNames,

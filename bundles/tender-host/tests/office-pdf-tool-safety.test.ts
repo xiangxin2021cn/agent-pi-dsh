@@ -88,16 +88,20 @@ test('queued cancellation drains without detaching and concurrent non-target lau
   assert.equal(f.printed(), 1); assert.equal(secondStarted, true); f.clean()
 })
 
-test('the actual alpha.2 pipeline retains canonical values, deferred context, terminal markers and cancellation', async () => {
+test('the actual native pipeline retains canonical values, deferred context, terminal markers and cancellation', async () => {
   const require = createRequire(new URL('../../../vendor/dsh-univer-office/package.json', import.meta.url))
   const { Context } = require('@deepseek-ai/cordis')
   const tools: any = await importDsh('packages/core/tools/lib/index.js')
+  const projections: any = await importDsh('packages/session/session-projection/lib/index.js')
   const prompt: any = await importDsh('packages/core/system-prompt/lib/index.js')
-  const executor: any = await importDsh('packages/core/tool-executor-native/lib/index.js')
+  const registry: any = await importDsh('packages/core/tool-registry-native/lib/index.js')
   const office = await import('../../../vendor/dsh-univer-office/lib/index.js')
   const ctx = new Context(), deferred = { id: 'pdf-tool-test-context', role: 'user', content: [{ type: 'text', text: 'Retain this actual tool context.' }], source: { kind: 'plugin:office-pdf-test', form: 'instructions' } }
   try {
-    await ctx.plugin(prompt.default); await ctx.plugin(tools.default); await ctx.plugin(executor)
+    await ctx.plugin(projections.default)
+    await ctx.plugin(prompt.default)
+    await ctx.plugin(tools.default)
+    await ctx.plugin(registry)
     new office.GatewayUniverService(ctx, office.resolveConfig({ autoStartGateway: false, telemetry: false }))
     let runnerCalls = 0, mode = 'success', bodyCalls = 0, expectedSignal: AbortSignal
     ctx.tools.register(tools.defineTool({ name: 'univer_print_pdf', description: 'neutral fixture only', parameters: {}, output: { schema: { type: 'json' }, render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] }, async execute(_args: unknown, exec: any) {

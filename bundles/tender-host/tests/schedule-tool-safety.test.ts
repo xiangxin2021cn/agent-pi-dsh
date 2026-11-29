@@ -6,15 +6,19 @@ import { importDsh } from '../src/dsh.ts'
 test('the real native pipeline denies host task tools and preserves other results, errors and cancellation', async () => {
   const { Context }: any = await importDsh('vendor/cordis/lib/index.js')
   const tools: any = await importDsh('packages/core/tools/lib/index.js')
+  const projections: any = await importDsh('packages/session/session-projection/lib/index.js')
   const prompt: any = await importDsh('packages/core/system-prompt/lib/index.js')
-  const executor: any = await importDsh('packages/core/tool-executor-native/lib/index.js')
+  const registry: any = await importDsh('packages/core/tool-registry-native/lib/index.js')
   const { HarnessError }: any = await importDsh('packages/llm/llm/lib/index.js')
   const ctx = new Context()
   let bodyCalls = 0, hostCalls = 0, failure = false
   const names = ['schedule_create', 'schedule_list', 'schedule_view', 'schedule_edit']
   const deferred = { id: 'neutral-context', role: 'user', content: [{ type: 'text', text: 'Keep this context.' }], source: { kind: 'plugin:schedule-safety-test', form: 'instructions' } }
   try {
-    await ctx.plugin(prompt.default); await ctx.plugin(tools.default); await ctx.plugin(executor)
+    await ctx.plugin(projections.default)
+    await ctx.plugin(prompt.default)
+    await ctx.plugin(tools.default)
+    await ctx.plugin(registry)
     for (const name of [...names, 'schedule_analysis']) ctx.tools.register(tools.defineTool({
       name, description: 'Isolated fixture only', parameters: {},
       output: { schema: { type: 'json' }, render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] },

@@ -20,11 +20,9 @@ export declare class PendingCheckoutLinks {
     record(item: PendingCheckoutLink): void;
     save(operations: PendingCheckoutLink[]): void;
 }
-/**
- * Claim the same exclusive profile writer lock as rc.3's plugin manager.
- * An occupied lock is left for the host to release or take over.
- */
 export declare function withIdleProfile<T>(profileDirectory: string, action: () => T): T | null;
+/** Hold the same lock until the package write settles, including on cancellation. */
+export declare function withIdleProfileAsync<T>(profileDirectory: string, action: () => Promise<T>): Promise<T | null>;
 type HostProfileLock = <T>(file: string, action: () => Promise<T>, options: {
     waitMs: number;
 }) => Promise<T>;

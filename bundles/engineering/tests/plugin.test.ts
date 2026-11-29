@@ -23,7 +23,7 @@ function fixture(t: any) {
   const sessions = new Map<string, any>([['main', { id: 'main', header: { cwd } }]]), agents = new Map<string, any>(), services = new Map<string, any>(), definitions = new Map<string, any>(), routes: any[] = [], events: any[] = []
   const fs = { resolve: async (path: string, options: any) => ({ targetKey: resolve(options?.cwd || cwd, path), displayPath: path }), processPath: (target: any) => target.targetKey, stat: async (target: any) => { try { return { type: statSync(target.targetKey).isFile() ? 'file' : 'directory' } } catch { return undefined } }, readBytes: async (target: any) => readFileSync(target.targetKey) }
   const ctx: any = {
-    tools: { register: (value: any) => definitions.set(value.name, value), schemas: () => [] }, provide: (name: string, value: any) => services.set(name, value), get: (name: string) => services.get(name),
+    tools: { register: (value: any) => definitions.set(value.name, value), get: () => undefined, getAll: () => [] }, provide: (name: string, value: any) => services.set(name, value), get: (name: string) => services.get(name),
     systemPrompt: { section: () => {} }, on: () => {}, emit: (name: string, payload: any) => events.push({ name, payload }),
     inject: (_deps: any, callback: any) => callback({ effect: (install: any) => install(), webServer: { register: (route: any) => { routes.push(route); return () => {} } } }),
   }
@@ -64,7 +64,7 @@ test('formal CAD tool preserves conversion gaps and separate embedded reads thro
     return { engine: 'mlightcad', warnings: [68], bundledModelQuality: { valid: true, entityTypes: { OLE2FRAME: 2, LINE: 1, '3DSOLID': 57 } } }
   })
   registerCad({ ...f.ctx, inject: undefined }, value => value)
-  f.ctx.tools.schemas = () => [...f.definitions.values()]
+  f.ctx.tools.get = (name: string) => f.definitions.get(name)
   const read = (args: any) => f.definitions.get('cad_read').execute({ path: prepared.relativePath, ...args }, { agent: f.main, signal: new AbortController().signal })
   const inventory = await read({ action: 'inventory' })
   assert.equal(inventory.synchronization.status, 'recorded')

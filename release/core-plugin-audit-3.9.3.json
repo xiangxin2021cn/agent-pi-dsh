@@ -1,0 +1,91 @@
+{
+  "schema": "agent-pi-dsh/core-plugin-audit/v1",
+  "checkedAt": "2026-11-29",
+  "edition": "mainline",
+  "appVersion": "3.9.3",
+  "dsh": {
+    "version": "0.2.3-alpha.3",
+    "commit": "bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "source": "https://github.com/deepseek-ai/deepseek-harness/commit/bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "packageManager": "pnpm@11.28.5",
+    "upstreamReleaseTag": "dsh-v0.2.3-alpha.3",
+    "upstreamReleaseCommit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+    "sourceTree": "f8773521e7b44d33968e3f3e4d53ee09e12b7417"
+  },
+  "plugins": [
+    {
+      "name": "dshmarket",
+      "from": "1.80.0",
+      "version": "1.85.1",
+      "sourceCommit": "842005f54507ab478653ad369495a35687c9fcb2",
+      "decision": "updated official npm and Git sources, retaining desktop owner checks, scoped updates, rollback and explicit telemetry opt-in",
+      "receipt": "vendor/dshmarket/AGENT-PI-ADAPTATION.json"
+    },
+    {
+      "name": "dsh-univer-office",
+      "from": "0.5.1",
+      "version": "0.6.2",
+      "sourceCommit": "98966af4524c0dda55e44b45a8efec173a10ee52",
+      "decision": "updated the official package and its native bindings, retaining local owner checks and the upstream sandbox and workspace checks",
+      "receipt": "vendor/dsh-univer-office/AGENT-PI-VENDOR-RECEIPT.json",
+      "nativeBindings": "1.3.1",
+      "redistribution": "Product redistribution of the Pro SDK is pending confirmation."
+    },
+    {
+      "name": "@anysearch/anysearch-dsh",
+      "version": "0.1.8",
+      "sourceCommit": "d20ab97727b36b4341977e53d7c9b7d2e93d3d03",
+      "decision": "Retained the current npm release, adapted the exact host prerelease versions and delegated web_fetch registration to the alpha.3 official Web preset. A disabled web tool stays disabled.",
+      "receipt": "vendor/anysearch-dsh/AGENT-PI-ADAPTATION.json"
+    },
+    {
+      "name": "@dsh-external/dsh-super-injector",
+      "version": "0.3.5",
+      "sourceCommit": "735c212b136e3fb3f9769e1f07266cd091570a55",
+      "source": "https://github.com/yjh051108/dsh-super-injector/releases/tag/v0.3.5",
+      "decision": "retained latest published release; added exact host peers and kept the React settings and host error policy adapters"
+    },
+    {
+      "name": "dsh-router-standard",
+      "version": "0.1.0-product-compatibility-snapshot",
+      "latestPublished": "0.3.0",
+      "pinnedCommit": "b39112dce54b90e67b50b166c2773861d7945d1f",
+      "source": "https://github.com/yjh051108/dsh-router-standard",
+      "decision": "retained the reviewed preset with snapshotEvents; replacing it with the separate v0.3.0 execution path requires adapting its Session.events access and validating Git Bash sandbox behavior"
+    }
+  ],
+  "officeEngine": {
+    "name": "@deepseek-ai/libreoffice-kit",
+    "version": "0.2.4",
+    "consumer": "packages/document/office-kit"
+  },
+  "officialPlugins": {
+    "optional": [
+      "@deepseek-ai/dsh-client-ui-connectors",
+      "@deepseek-ai/dsh-read-aloud-bundle",
+      "@deepseek-ai/dsh-office-frame-forwarding-bundle"
+    ],
+    "installSeparately": [
+      "@deepseek-ai/dsh-im-bundle",
+      "@deepseek-ai/dsh-client-ui-sidechat"
+    ],
+    "source": "https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.3",
+    "desktopPreview": "The upstream native Office preview requires the official desktop shared-texture bridge. Agent Pi runs the Web host in Electron and uses its existing document previews."
+  },
+  "verification": {
+    "officeWorksheet": "Imported an XLSX with an embedded image, changed Data!B2 from 17 to 239 and re-opened the exported workbook independently. The embedded image remained byte-identical.",
+    "officePrint": "Dispatched univer_print_pdf through the alpha.3 native registry and the guarded Edge browser. Re-opened and rendered the result independently as a nonblank one-page PDF.",
+    "officeEngine": "Converted a one-page ODT to a one-page PDF using the Windows native LibreOffice Kit 0.2.4 backend.",
+    "nativeToolPipeline": "Five local context-overflow cases passed, including continuation after a tool call without replaying the action. All 26 Office print and schedule tool boundary checks passed using the rebuilt native registry.",
+    "market": "40/40 bundled-plugin regressions passed with alpha.3, including real pnpm 11.28.5 upgrade and rollback, ten interface languages, and AnySearch provider routing with a local HTTP fixture.",
+    "profile": "All 29 profile regressions passed in Windows temporary homes. Previously selected installation-provided plugins, user provider settings, sessions and the official OAR tool were checked.",
+    "kernel": "All 10 official clean-build gates passed. The rebuilt CLI reports 0.2.3-alpha.3; 65 runtime, distribution, receipt and migration regressions passed.",
+    "kernelReceipt": {
+      "sha256": "5365721e3787531921f06ee21ced98bab92e4f624e9621997aa5e6590b429c2a",
+      "sourceFiles": 18557,
+      "artifacts": 9281
+    },
+    "productTools": "97 task-guide and engineering tests and 21 workbench and activation tests passed. The real native and PTC registries kept the business tools scoped to bound conversations.",
+    "desktop": "Windows Electron with isolated DSH_HOME, userData and synthetic workspace. The workspace and session create RPCs succeeded. Workbench navigation, the market inventory endpoint, the Office status endpoint and the restored Connectors tab were exercised. Only development Electron CSP warnings remained in the renderer."
+  }
+}

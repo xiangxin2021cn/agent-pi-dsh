@@ -34,7 +34,7 @@ function fixture(t: any) {
     stat: async (target: any) => { try { return { type: statSync(target.targetKey).isFile() ? 'file' : 'directory' } } catch { return undefined } },
     readBytes: async (target: any) => readFileSync(target.targetKey),
   }
-  const tools = { register: (value: any) => definitions.set(value.name, value), schemas: () => [{ name: 'read', description: 'read selected files' }] }
+  const tools = { register: (value: any) => definitions.set(value.name, value), getAll: () => [{ name: 'read', description: 'read selected files' }] }
   const ctx: any = {
     tools, provide: (name: string, value: any) => services.set(name, value), get: (name: string) => services.get(name),
     systemPrompt: { section: (value: any) => sections.push(value) },

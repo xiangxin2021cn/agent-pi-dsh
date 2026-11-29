@@ -28,6 +28,7 @@ test('Office uses explicit required authentication for HTTP and WebSocket, and r
   assert.match(source, /return async \(request, response, peer\)/)
   assert.match(source, /const httpHandler = async \(req, res, peer\)/)
   assert.match(source, /const upgradeHandler = \(req, socket, head, peer\)/)
-  assert.equal((source.match(/auth: "required"/g) || []).length, 4)
+  assert.match(source, /var requiredAdmission = \{ auth: "required" \}/)
+  assert.equal((source.match(/ctx\.webServer\.register(?:Upgrade)?\(\{\s+\.\.\.requiredAdmission,/g) || []).length, 4)
   assert.throws(() => patchUniverRc3Host(source + '\nconnection.requestRejection(req)'), /partial/)
 })

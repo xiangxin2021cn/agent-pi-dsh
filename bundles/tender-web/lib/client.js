@@ -13015,6 +13015,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			}
 		}
 		function setWorkbenchOpen(open) {
+			if (open && runtime.layout?.panelInfo.getSnapshot().activePanelId != null) runtime.layout.selectPanel(null);
 			try {
 				sessionStorage.setItem("ap-wb-open", open ? "1" : "0");
 			} catch {}
@@ -13553,6 +13554,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 		const TEXT_EXT = /\.(md|txt|json|jsonl|csv|tsv|xml|ya?ml|html|css|js|ts|tsx|py|go|rs|java|c|h|cpp|log|ini|toml|svg)$/i;
 		const runtime = {
+			layout: null,
 			sessions: null,
 			workspaces: null,
 			locale: null,
@@ -18704,6 +18706,19 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		}
 		function apply(ctx) {
 			ctx.effect(() => productCapabilities.install());
+			ctx.inject(["layout"], (scope) => {
+				const layout = scope.layout;
+				runtime.layout = layout;
+				const sync = () => {
+					if (layout.panelInfo.getSnapshot().activePanelId != null && document.documentElement.classList.contains("ap-wb-open")) setWorkbenchOpen(false);
+				};
+				const unsubscribe = layout.panelInfo.subscribe(sync);
+				sync();
+				scope.on("dispose", () => {
+					unsubscribe();
+					runtime.layout = null;
+				});
+			});
 			installAttachmentMessageView(ctx, react);
 			installProfessionalConversationView(ctx, react, ProfessionalSummary);
 			installArchiveSessionView(ctx, {

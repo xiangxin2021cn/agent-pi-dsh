@@ -72,6 +72,7 @@ const routerPresetDest = join(home, '.agent-presets/router-standard')
 const systemPresetRoot = join(home, '.agent-pi-presets')
 const systemPresetIds = ['standard', 'ptc', 'minimal', 'cordis']
 const presetYaml = createRequire(join(dsh, 'packages/settings/settings/package.json'))('yaml')
+const { OPTIONAL_BUNDLES } = createRequire(realpathSync(join(dsh, 'packages/boot/app-boot/package.json')))('@deepseek-ai/dsh-official-bundles')
 
 const INJECTOR_NAME = '@dsh-external/dsh-super-injector'
 const GENUI_NAME = '@omdsh-dev/dsh-genui'
@@ -119,6 +120,7 @@ function findDshPackage(names) {
       '@deepseek-ai/dsh-attachment': [join(dsh, 'packages/attachment/attachment')],
       '@deepseek-ai/dsh-host-webserver': [join(dsh, 'packages/host/webserver')],
       '@deepseek-ai/dsh-session': [join(dsh, 'packages/core/session')],
+      '@deepseek-ai/dsh-sandbox': [join(dsh, 'packages/sandbox/sandbox')],
       '@deepseek-ai/dsh-compaction-basic': [join(dsh, 'packages/compaction/compaction-basic')],
       '@deepseek-ai/dsh-skill': [join(dsh, 'packages/skill/skill')],
     }
@@ -329,7 +331,8 @@ function composeBundles(deps) {
     if (!hidden.has(name) && packageDeclaresBundle(name)) add(name)
   }
   for (const name of readExistingBundles()) {
-    if (deps[name] && packageDeclaresBundle(name)) add(name)
+    // DSH records selected installation-provided bundles without a profile dependency.
+    if (deps[name] ? packageDeclaresBundle(name) : OPTIONAL_BUNDLES.includes(name)) add(name)
   }
   return [...bundles.filter(name => name !== PRODUCT_PRESETS), ...extras, PRODUCT_PRESETS]
 }
@@ -407,7 +410,7 @@ function buildManagedPatch(deps) {
 - id: univer
   config:
     telemetry: false
-${['0.5.0', '0.5.1'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
+${['0.5.0', '0.5.1', '0.6.2'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
 `
     : ''
   return `${PATCH_MANAGED_MARK}

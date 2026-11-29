@@ -41,7 +41,7 @@ export function registerEngineering(ctx: any, defineTool: (definition: any) => a
       providers: providers.list().map(row => ({ ...row, ...providers.assess(row.id) })),
       runs: state.runs.map(run => {
         const observation = run.recordKind === 'observation'
-        const available = observation ? ctx.tools.schemas().some((row: any) => row.name === (run.providerId === 'reader.pdf' ? 'engineering_pdf' : 'cad_read')) : providers.assess(run.providerId).status === 'available'
+        const available = observation ? Boolean(ctx.tools.get(run.providerId === 'reader.pdf' ? 'engineering_pdf' : 'cad_read')) : providers.assess(run.providerId).status === 'available'
         return { ...run, status: store.runStatus(state, run, sourceChecks), sourceIssues: store.sourceIssues(state, run.dependencies, sourceChecks), sourceCoverage: run.dependencies.length ? 'referenced' : 'standalone', providerAvailable: available, providerChanged: !observation && available && providers.get(run.providerId).version !== run.providerVersion }
       }),
     }

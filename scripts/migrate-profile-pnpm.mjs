@@ -33,7 +33,7 @@ function localDirectory(directory) {
 
 /** The fixed DSH runtime calls this public seam only on its weaker fallback. */
 export function requireManagedMigrationRange(runtime) {
-  if (readFileSync(new URL('../DSH_PIN', import.meta.url), 'utf8').trim() !== '267805d20da3ba5417bd8d8f3f92cfb7fe232d71') throw new Error('unreviewed-migration-runtime')
+  if (readFileSync(new URL('../DSH_PIN', import.meta.url), 'utf8').trim() !== 'bb64ccbbf1961926ea452b0f63447514b8cfa474') throw new Error('unreviewed-migration-runtime')
   if (!runtime.internals || typeof runtime.internals !== 'object') throw new Error('managed-range-admission-unavailable')
   runtime.internals = { ...runtime.internals, spawn() { throw new Error('weaker-migration-containment-refused') } }
 }

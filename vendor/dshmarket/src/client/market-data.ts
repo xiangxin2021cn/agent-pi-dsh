@@ -225,7 +225,7 @@ export type QueuedRowStaleReason = 'gone' | 'no-update' | 'target-changed'
  * have landed already).
  */
 export function queuedRowApplies(
-  row: { kind: 'install' | 'update' | 'uninstall'; name: string; url?: string; restore?: boolean; eligibleVersion?: string },
+  row: { kind: 'install' | 'update' | 'uninstall'; name: string; url?: string; restore?: boolean; eligibleVersion?: string; compatVersion?: string; compatibleVersion?: string },
   world: { installed: InstalledMap; updates: Record<string, UpdateStatus>; plugins: readonly RegistryPlugin[] },
 ): QueuedRowStaleReason | null {
   if (row.kind === 'install') {
@@ -242,6 +242,8 @@ export function queuedRowApplies(
         findCatalogEntryForLocal(world.plugins, row.name) !== null) return null
     return 'no-update'
   }
+  if (row.kind === 'update' && row.compatVersion === undefined && row.restore !== true &&
+      row.compatibleVersion !== world.updates[row.name]?.compatibleVersion) return 'target-changed'
   if (row.kind === 'update' && row.eligibleVersion !== undefined &&
       row.eligibleVersion !== world.updates[row.name]?.eligibleVersion) return 'target-changed'
   return null
@@ -283,6 +285,10 @@ export interface UpdateStatus {
   checkFailed?: true
   /** Server-verified precise Desktop stable npm update target. */
   eligibleVersion?: string
+  /** Exact alternate release compatible with the running host. */
+  compatibleVersion?: string
+  /** A newer release requires another host, and no eligible compatible upgrade was found. */
+  hostUpdateBlocked?: { version: string; requirement: string | null; hostVersion: string }
   version?: string | null
   /** The latest check failed; any retained update facts came from an earlier successful check. */
   checkError?: 'unavailable'
@@ -570,6 +576,24 @@ export function groupSwitchState(members: string[] | undefined, disabled: Readon
     else anyOn = true
   }
   return anyOn && anyOff ? 'mixed' : anyOff ? 'off' : 'on'
+}
+
+/**
+ * What an installed row's on/off tag is allowed to claim (#1278).
+ *
+ * The tag reports switch membership: "off" means the market's disable list
+ * holds this name. Membership is not availability — a bundle whose package
+ * no longer resolves (installed failed, node_modules cleaned, declared by
+ * hand) verifies as `missing` and is absent from that list, so the naive
+ * answer would be "on": a row claiming a running plugin for a package no
+ * boot can load, next to red text asking the user to reinstall it.
+ *
+ * `null` means the row keeps the activation's own diagnosis instead, which
+ * is what inert and broken rows already do (#60).
+ */
+export function installedStateTag(off: boolean, state: ActivationState | undefined): 'on' | 'off' | null {
+  if (state === 'missing') return null
+  return off ? 'off' : 'on'
 }
 
 /** Registered theme definition surfaced by the theme service snapshot. */
@@ -2148,11 +2172,83 @@ export function compareInstalledRows(
   return sort === 'newest' ? right - left : left - right
 }
 
+/**
+ * Which column each card goes to, given the cards' measured heights in rank
+ * order. All but the last few go to the column that is shortest so far, which
+ * keeps the ranking reading top-down; the last few are tried in every
+ * arrangement and the one whose columns end closest together wins, because
+ * that is where a ragged bottom edge shows (at most 3^9 arrangements).
+ * Incomplete measurements preserve the original ranked deal. Equally good
+ * layouts favour the earlier ranks' shortest-column assignments, rather than
+ * whichever mirrored/reordered arrangement the enumeration happened to visit.
+ */
+export function balanceColumns(heights: readonly number[], columns: number, gap = 10): number[] {
+  // No reliable heights (e.g. a hidden container or a layout-less DOM) means
+  // there is no evidence that reordering the ranked columns will improve them.
+  for (const measured of heights) {
+    if (!Number.isFinite(measured) || measured <= 0) {
+      return Array.from({ length: heights.length }, (_item, index) => index % columns)
+    }
+  }
+  const tail = Math.min(heights.length, columns === 2 ? 12 : 9)
+  const head = heights.length - tail
+  const height = (index: number): number => (heights[index] ?? 0) + gap
+  const depth = Array.from({ length: columns }, () => 0)
+  const placeShortest = (index: number, depths: number[]): number => {
+    let shortest = 0
+    for (let column = 1; column < columns; column += 1) if (depths[column]! < depths[shortest]!) shortest = column
+    depths[shortest]! += height(index)
+    return shortest
+  }
+  const placed = Array.from({ length: head }, (_item, index) => placeShortest(index, depth))
+  const greedyDepth = depth.slice()
+  const greedy = Array.from({ length: tail }, (_item, slot) => placeShortest(head + slot, greedyDepth))
+  let best = greedy
+  let bestSpread = Math.max(...greedyDepth) - Math.min(...greedyDepth)
+  // Compare the first differing rank against the greedy assignment. If
+  // neither matches it (three columns), fall back to the lower column.
+  const prefersRank = (picks: number[], current: number[]): boolean => {
+    for (let slot = 0; slot < tail; slot += 1) {
+      if (picks[slot] === current[slot]) continue
+      if (picks[slot] === greedy[slot]) return true
+      if (current[slot] === greedy[slot]) return false
+      return picks[slot]! < current[slot]!
+    }
+    return false
+  }
+  for (let code = 0; code < columns ** tail; code += 1) {
+    const trial = depth.slice()
+    const picks: number[] = []
+    for (let slot = 0, rest = code; slot < tail; slot += 1, rest = Math.floor(rest / columns)) {
+      const column = rest % columns
+      picks.push(column)
+      trial[column]! += height(head + slot)
+    }
+    const spread = Math.max(...trial) - Math.min(...trial)
+    if (spread < bestSpread - 1 || (spread === bestSpread && prefersRank(picks, best))) {
+      bestSpread = spread
+      best = picks
+    }
+  }
+  return [...placed, ...best]
+}
+
 /** Masonry column count for a given content width. `maxColumns` caps Discover(3) vs Installed(2). */
 export function masonryColumnCount(width: number, maxColumns: number, minColWidth = 290, minColumns = 1): number {
   if (!Number.isFinite(width) || width <= 0) return minColumns
   const fitted = Math.floor((width + 10) / minColWidth)
   return Math.min(maxColumns, Math.max(minColumns, fitted))
+}
+
+/** The same version the update action will request. */
+export function offeredUpdateVersion(status: UpdateStatus): string | null {
+  return status.compatibleVersion ?? status.eligibleVersion ?? status.latest ?? null
+}
+
+export function hostUpdateBlockedText(blocked: NonNullable<UpdateStatus['hostUpdateBlocked']>, t: Translate): string {
+  return blocked.requirement === null
+    ? t('hostUpdateBlockedUnknown').replace('{0}', blocked.version)
+    : t('hostUpdateBlockedRequirement').replace('{0}', blocked.version).replace('{1}', blocked.requirement)
 }
 
 /**

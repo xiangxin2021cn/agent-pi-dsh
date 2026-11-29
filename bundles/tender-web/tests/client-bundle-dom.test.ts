@@ -228,11 +228,28 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
     }) as { apply(ctx: unknown): void }
 
     const registered = new Map<string, unknown>()
+    let activePanelId: string | null = 'plugins'
+    const panelListeners = new Set<() => void>()
+    const layout = {
+      panelInfo: {
+        getSnapshot: () => ({ activePanelId }),
+        subscribe(listener: () => void) { panelListeners.add(listener); return () => panelListeners.delete(listener) },
+      },
+      selectPanel(id: string | null) {
+        if (id === activePanelId) return
+        activePanelId = id
+        for (const notify of panelListeners) notify()
+      },
+    }
     client.apply({
       on() { return () => {} },
       effect(install: () => (() => void)) { disposers.push(install()) },
       inject(deps: unknown, callback: (scope: object) => void) {
         const names = Array.isArray(deps) ? deps : [deps]
+        if (names.includes('layout')) {
+          callback({ layout, on: (_event: string, dispose: () => void) => disposers.push(dispose) })
+          return
+        }
         if (names.some(name => !['sessions', 'conversation', 'uiWorkspace'].includes(String(name)))) return
         const scope: Record<string, unknown> = { slots: this.slots, on: this.on.bind(this), uiWorkspace: { openSession: (id) => openedSessionIds.push(id) } }
         if (names.includes('sessions')) scope.sessions = sessionService
@@ -281,6 +298,17 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
       const credit = sidebar.querySelector('#ap-mount-studio [data-ap-place]')!
       assert.ok(credit, 'Sidebar content must be owned by its React portal')
       assert.equal(credit.textContent?.includes('Always π AI studio'), wide)
+    }
+    await act(async () => { rootView!.render(React.createElement(registered.get('tender-workbench-nav'), { wide: true })) })
+    const workbenchButton = sidebar.querySelector<HTMLButtonElement>('#ap-mount-wb button')!
+    for (const panel of ['plugins', 'plugins', 'schedules']) {
+      await act(async () => { workbenchButton.click() })
+      assert.equal(activePanelId, null)
+      assert.equal(workbenchButton.getAttribute('aria-pressed'), 'true')
+      await act(async () => { layout.selectPanel(panel) })
+      assert.equal(workbenchButton.getAttribute('aria-pressed'), 'false')
+      assert.equal(dom.window.sessionStorage.getItem('ap-wb-open'), '0')
+      assert.equal(activePanelId, panel)
     }
     await act(async () => rootView!.unmount())
     assert.equal(sidebar.querySelector('#ap-mount-studio')?.children.length, 0)

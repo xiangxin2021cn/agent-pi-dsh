@@ -117,7 +117,8 @@ async function runSafe<T>(operation: () => Promise<T>, dependencies: SafetyDepen
   const wrappedLaunch = async function(options: Record<string, any>) {
     if (context.getStore() !== token) return originalLaunch.call(launcher, options)
     if (process.env.PUPPETEER_DANGEROUS_NO_SANDBOX === 'true') throw failure('PDF 浏览器环境禁用了沙箱，已停止导出。')
-    if (++launches !== 1 || Object.keys(options).some(key => !['executablePath', 'headless', 'args'].includes(key)) || options.headless === false) throw failure('PDF 浏览器启动参数不受支持。')
+    // Office 0.6.2 supplies userDataDir. Always replace it with our own temporary profile below.
+    if (++launches !== 1 || Object.keys(options).some(key => !['executablePath', 'headless', 'args', 'userDataDir'].includes(key)) || options.headless === false) throw failure('PDF 浏览器启动参数不受支持。')
     const sandboxDisabled = /^--(?:no-sandbox|disable-(?:setuid|seccomp-filter|gpu|namespace)-sandbox)(?:=|$)/
     if (!Array.isArray(options.args || []) || (options.args || []).some((arg: unknown) => typeof arg !== 'string' || !['--disable-dev-shm-usage', '--disable-gpu'].includes(arg) && !sandboxDisabled.test(arg))) throw failure('PDF 浏览器参数超出原生打印范围。')
     const profile = mkdtempSync(join(tempRoot, 'agent-pi-office-pdf-'))

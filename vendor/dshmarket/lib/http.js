@@ -39,6 +39,23 @@ export function setRequestGateSource(source) {
     requestGateSource = source;
     return previous;
 }
+/**
+ * The request as `connection.admit` reads it: headers, the socket, and an
+ * absolute `url` — what the host's own `webserver/authorize` hands the same
+ * check (the incoming request's `url` is only a path).
+ */
+export function admissionFacts(request) {
+    const host = request.headers.host ?? 'localhost';
+    const scheme = request.socket?.encrypted === true ? 'https' : 'http';
+    let url;
+    try {
+        url = new URL(request.url ?? '/', `${scheme}://${host}`).href;
+    }
+    catch {
+        url = `${scheme}://localhost/`;
+    }
+    return { method: request.method ?? 'GET', headers: request.headers, socket: request.socket, url };
+}
 export function refuseUnadmitted(request, response, peer) {
     // rc.3 authenticates the carrier before calling the handler. Reuse that Peer;
     // IncomingMessage is not the normalized ConnectionTrustRequest expected by admit.
@@ -65,7 +82,9 @@ export function refuseUnadmitted(request, response, peer) {
     sendJson(response, status, {
         error: status === 401
             ? '需要先登录 DSH：请重新打开 dsh web 启动时打印的那个网址。 / DSH login required: reopen the URL dsh web printed at startup.'
-            : '这个请求来自不受信任的地址，已拒绝。 / This request came from an untrusted origin and was refused.',
+            : status === 503
+                ? 'DSH 的登录检查暂时出错，请稍后重试。 / DSH\'s login check failed for now. Try again in a moment.'
+                : '这个请求来自不受信任的地址，已拒绝。 / This request came from an untrusted origin and was refused.',
     });
     return true;
 }

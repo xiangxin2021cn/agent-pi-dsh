@@ -35,7 +35,7 @@ export function businessProjectForAgent(agent?: Agent) {
 
 /** Keep business execution tools out of unbound native Standard/PTC conversations. */
 export function registerBusinessActivation(ctx: {
-  tools: { schemas: () => Array<{ name: string }> }
+  tools: { getAll: () => readonly { name: string }[] }
   on: (event: string, listener: (...args: any[]) => unknown) => unknown
   effect?: (install: () => (() => void)) => unknown
   get?: (name: string) => { list?: () => Agent[] } | undefined
@@ -44,7 +44,9 @@ export function registerBusinessActivation(ctx: {
   ctx.effect?.(() => () => { for (const item of restrictions.values()) item.dispose(); restrictions.clear() })
   const sync = (agent?: Agent) => {
     if (!agent?.ctx?.tools) return
-    const tools = ctx.tools.schemas().map((tool) => tool.name)
+    // The product's native root lists inherited declarations even when this agent
+    // already denies them or its PTC root exposes only run_code.
+    const tools = ctx.tools.getAll().map((tool) => tool.name)
       .filter((name) => name.startsWith('tender_') && name !== 'tender_project')
     const signature = tools.join('\n')
     if (businessProjectForAgent(agent) || !tools.length) {

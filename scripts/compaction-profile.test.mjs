@@ -317,6 +317,28 @@ test('Teams uses official bundles with reversible new-session defaults and recov
   assert.ok(teamBundles.every(name => !manifest().dsh.profile.bundles.includes(name)))
 })
 
+test('selected installation-provided plugins survive restart without installing or enabling other plugins', t => {
+  const fixture = createFixture(t)
+  const manifestPath = join(fixture.home, 'profiles/tender/package.json')
+  const connectors = '@deepseek-ai/dsh-client-ui-connectors'
+  const readAloud = '@deepseek-ai/dsh-read-aloud-bundle'
+  writeFixtureFile(manifestPath, JSON.stringify({
+    dependencies: {},
+    dsh: { profile: { bundles: [connectors, 'uninstalled-plugin'] } },
+  }))
+  runInitializer(fixture)
+  const first = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  assert.ok(first.dsh.profile.bundles.includes(connectors))
+  assert.equal(first.dependencies[connectors], undefined)
+  assert.ok(!first.dsh.profile.bundles.includes(readAloud))
+  assert.ok(!first.dsh.profile.bundles.includes('uninstalled-plugin'))
+
+  first.dsh.profile.bundles = first.dsh.profile.bundles.filter(name => name !== connectors)
+  writeFixtureFile(manifestPath, JSON.stringify(first))
+  runInitializer(fixture)
+  assert.ok(!JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles.includes(connectors))
+})
+
 test('alpha.3 retains file observation and stops activating the retired standalone worktree bundle', t => {
   const fixture = createFixture(t)
   const profile = join(fixture.home, 'profiles/tender')
@@ -410,13 +432,17 @@ test('official OAR is the single external delegation tool with explicit safe nat
   const requireTools = createRequire(new URL('../vendor/deepseek-harness/packages/core/tools/package.json', import.meta.url))
   const { Context } = await import(pathToFileURL(requireTools.resolve('@deepseek-ai/cordis')).href)
   const { createScope } = await import('../vendor/deepseek-harness/packages/core/scope/lib/index.js')
+  const { default: SessionProjections } = await import('../vendor/deepseek-harness/packages/session/session-projection/lib/index.js')
   const { default: Tools } = await import('../vendor/deepseek-harness/packages/core/tools/lib/index.js')
+  const nativeRegistry = await import('../vendor/deepseek-harness/packages/core/tool-registry-native/lib/index.js')
   const { default: SystemPrompt } = await import('../vendor/deepseek-harness/packages/core/system-prompt/lib/index.js')
   const externalTool = await import('../vendor/deepseek-harness/packages/experimental/tool-subagent-oar/lib/index.js')
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)
+  await ctx.plugin(nativeRegistry)
   const mainAgent = { id: 'session-offline-oar-main' }
   let scope
   await ctx.plugin(Object.assign(inner => { scope = createScope(inner, mainAgent) }, { inject: ['tools', 'systemPrompt'] }))
@@ -425,10 +451,11 @@ test('official OAR is the single external delegation tool with explicit safe nat
     getProvider: () => ({ inheritsParentContext: false }),
     startActivation: async request => { starts.push(request); return { name: 'offline-oar-child' } },
   } }, tool.config)
-  const schema = ctx.tools.schemas(mainAgent).find(row => row.name === 'subagent_oar')
+  const { tools } = await ctx.systemPrompt.assemble({ scope: mainAgent })
+  const schema = tools.find(row => row.name === 'subagent_oar')
   assert.deepEqual(schema.parameters.properties.runtime.enum, ['codex', 'claude'])
   assert.deepEqual(schema.parameters.required, ['runtime', 'description', 'prompt'])
-  assert.equal(ctx.tools.schemas(mainAgent).filter(row => row.name === 'subagent_oar').length, 1)
+  assert.equal(tools.filter(row => row.name === 'subagent_oar').length, 1)
   // This simulates model-emitted arguments; no model, CLI or authentication runs.
   const selection = { runtime: 'codex', description: 'Review fixture', prompt: 'Inspect only neutral fixture data.' }
   const signal = new AbortController().signal

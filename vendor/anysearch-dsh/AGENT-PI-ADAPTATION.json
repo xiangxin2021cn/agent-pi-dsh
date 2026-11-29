@@ -2,22 +2,23 @@
   "upstream": "https://github.com/anysearch-team/anysearch-dsh",
   "version": "0.1.8",
   "license": "MIT",
-  "dsh": "0.2.3-alpha.2",
-  "cordis": "4.2.0-alpha.1",
-  "schemastery": "3.20.0-alpha.1",
+  "dsh": "0.2.3-alpha.3",
+  "cordis": "4.2.0-alpha.2",
+  "schemastery": "3.20.0-alpha.2",
   "sourceManifestSha256": "08f8475f10ce3f854c351793395975ebfe6bea4ed7ab3a3cc64a56c0e8f09d2f",
-  "adaptedManifestSha256": "d3740a5523a182735db47ffcc17263dc97c470cb268c22504b5e29984eb317b1",
+  "adaptedManifestSha256": "835e8288a5154990237d27da803f5c1c9e983396329596de5a4b6732f3279502",
   "changes": [
-    "exact reviewed DSH 0.2.3-alpha.2 engine and exact vendor prereleases",
+    "exact reviewed DSH 0.2.3-alpha.3 engine and exact vendor prereleases",
     "search count 1..10 and content format",
     "safe upstream diagnostics without credential-bearing messages",
     "per-request credential resolution retained",
-    "product probe reuses the registered client and credential reference"
+    "product probe reuses the registered client and credential reference",
+    "web_fetch is owned by the host preset and follows per-Agent route availability"
   ],
   "files": {
     "lib/index.js": {
       "originalSha256": "d2b770db9ea86fc7b3a3d337bdceae1f82efbee64a70e91cb97ae026fe496405",
-      "adaptedSha256": "930add4c8f6cb8c426466403ed610b24c54d7df5a12cceb1511ec37278ba4cd5"
+      "adaptedSha256": "c1323534a1b43b16fdf6ae66d3a1c89f2ceba002e592f80686bc5857dcabd44a"
     },
     "lib/provider.js": {
       "originalSha256": "2c0bf8b79abbc7589abc19634e424c73ae1a407de09b6dda42c159a5d5d0c24d",

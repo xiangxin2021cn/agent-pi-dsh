@@ -7,7 +7,7 @@ import { dirname, isAbsolute } from 'node:path';
 import { createDesktopPluginRuntime, setHostPackageManager } from "./dsh-cli.js";
 import { createOfficialDesktopRuntime } from "./official-desktop.js";
 import { isDshProfileName, profileDir } from "./profile.js";
-import { setRequestGateSource, setTrustedHostsSource } from "./http.js";
+import { admissionFacts, setRequestGateSource, setTrustedHostsSource } from "./http.js";
 import { setLauncherInstallAnchorSource } from "./dsh-install.js";
 import { mountMarketRoutes } from "./routes.js";
 import { installDesktopMarketSettings, installMarketSettings } from "./settings.js";
@@ -15,6 +15,8 @@ import { MAX_AUTO_REPAIR_ATTEMPTS } from "./pending-updates.js";
 import { observeStartupRepair } from "./startup-repair-report.js";
 import { modelAccess, registerFindPlugin, setModelAccess } from "./find-plugin.js";
 import { loadRegistry } from "./registry.js";
+import { githubPackageVersionAt } from "./github-install-target.js";
+import { activeRegion } from "./regions.js";
 export const name = 'dsh-market';
 /**
  * How long after the market mounts an interrupted update is repaired.
@@ -36,6 +38,7 @@ export const Config = z.object({
     region: z.string().loose(),
     allowRestart: editable(z.boolean().loose()),
     maxSnapshots: editable(z.number().loose()),
+    findPluginCommand: z.boolean().loose(),
     buildEnv: z.dict(z.any()).loose().extra('default', undefined),
 }).loose();
 /**
@@ -196,29 +199,57 @@ export function useTrustedHosts(ctx) {
         }
         return hosts;
     });
+    // The gate below calls `connection.admit`, which verifies the browser login
+    // through `connection.authentication`. Cordis resolves a service property
+    // through the context the service was READ from, not the one that provided
+    // it: reading the connection from this plugin's own context — which
+    // declares `webServer` and `loader`, never the registry — made `admit`
+    // throw `cannot get property "connection.authentication" without inject`.
+    // The fence turns any throw into 403, so every route answered 403 for every
+    // browser, signed in or not, on every host that replaced `requestRejection`
+    // with `admit` (#1299).
+    //
+    // Declaring the registry is what makes that read legal, and the declared
+    // scope is what the call has to be made from. A host that has no registry —
+    // every release before `admit` existed — leaves the scope cold, and the
+    // source below then reads the connection from here exactly as it always
+    // did: `requestRejection` needs no such declaration. A host that has one
+    // makes both branches reachable, which is the whole point.
+    let gateCtx;
+    const gateScope = ctx.inject(['connection', 'connection.authentication'], (loginCtx) => {
+        gateCtx = loginCtx;
+        return () => { if (gateCtx === loginCtx)
+            gateCtx = undefined; };
+    });
     // The same service carries the host's request gate (#603): its fence plus
     // its browser login, the check its own API runs. Read per request for the
     // same reason as the authorities above.
     const previousGate = setRequestGateSource(() => {
-        const connection = ctx.get('connection');
+        const connection = (gateCtx ?? ctx).get('connection');
         if (typeof connection?.admit === 'function') {
             return request => {
-                const admission = connection.admit(request);
+                const admission = connection.admit(admissionFacts(request));
                 if ('rejection' in admission)
                     return admission.rejection ?? 403;
                 return admission.peer?.principal.kind === 'owner' && !admission.peer.signal.aborted ? undefined : 403;
             };
         }
         const gate = connection?.requestRejection;
-        return typeof gate === 'function'
-            ? (request => gate.call(connection, request))
-            : undefined;
+        if (typeof gate === 'function') {
+            return request => gate.call(connection, request);
+        }
+        return undefined;
     });
     // The setter returns the PREVIOUS source, not a restore closure — the same
     // contract as setBuildEnvSource in dsh-cli.ts.
     return () => {
         setTrustedHostsSource(previous);
         setRequestGateSource(previousGate);
+        // The scoped fiber holds the only declaration that made the gate readable;
+        // keeping it alive after the source is pulled back would leave a dependency
+        // on a host that may never provide it.
+        void Promise.resolve(gateScope.dispose()).catch(() => { });
+        gateCtx = undefined;
     };
 }
 /**
@@ -300,7 +331,24 @@ export function apply(ctx, config) {
                 // Hand the invocation to the runtime only. Do not register it
                 // globally: other official-desktop installs still go through the
                 // manager (#702). The market itself is the one exception (#982).
-                hostPackageManagerOf(profileContext));
+                hostPackageManagerOf(profileContext), {
+                    // A Git bundle's in-place update names the exact version of the
+                    // commit it installs; the commit's package.json is the only place
+                    // that number lives.
+                    gitVersionAt: spec => githubPackageVersionAt(spec, activeRegion()),
+                    // dsh 0.2.2+ announces the steps of an in-place update; the page
+                    // shows which one is running instead of one fixed line.
+                    watchUpdateSteps: (requestId, listener) => {
+                        const subscribe = hostCtx.on;
+                        if (typeof subscribe !== 'function')
+                            return () => { };
+                        const dispose = subscribe.call(hostCtx, 'plugin-manager/update-state', progress => {
+                            if (progress.requestId === requestId && typeof progress.step === 'string')
+                                listener(progress.step);
+                        });
+                        return typeof dispose === 'function' ? dispose : () => { };
+                    },
+                });
                 const resolved = {
                     profile: profileName,
                     ...(profileDirectory === undefined ? {} : { profileDirectory }),
@@ -459,7 +507,11 @@ export function apply(ctx, config) {
     });
     // `/find-plugin` in the chat. Only hosts that ship the command registry
     // (dsh-commands) offer it; on an older host this never runs and nothing
-    // else depends on it.
+    // else depends on it. `findPluginCommand: false` opts out of it entirely,
+    // for operators who keep the slash menu short; the market's own AI search is
+    // unaffected.
+    if (valueOf(config?.findPluginCommand) === false)
+        return;
     ctx.inject(['commands'], (commandsCtx) => {
         const commands = commandsCtx.commands;
         commandsCtx.effect(() => registerFindPlugin(commands, () => loadRegistry(), modelAccess()), 'dsh-market: /find-plugin command');

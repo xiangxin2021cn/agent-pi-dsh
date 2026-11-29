@@ -22,6 +22,10 @@
 
 <table>
 <tr>
+<td width="180" align="center"><a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/modelgo-dark.svg"><img src="assets/partners/modelgo.svg" alt="ModelGo" width="150" height="150"></picture></a></td>
+<td>感谢 <strong>ModelGo</strong> 赞助本项目！<br>ModelGo 提供企业级 AI 大模型 API 服务，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek 等最新主流 AI 模型。<strong>当前注册即享 6 折 DeepSeek V4.1 Flash，首充赠最高 $10！</strong>立即体验：<a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo 官网</a></td>
+</tr>
+<tr>
 <td width="180" align="center"><a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme"><img src="assets/partners/qiniu.png" alt="七牛云" width="150"></a></td>
 <td>感谢 <strong>七牛云</strong> 赞助本项目！<br>七牛云（02567.HK）旗下企业级 MaaS 平台，一站式调用全球 150+ 主流模型，兼容全球主流模型厂商协议，覆盖文本、图像、音频、视频、文件处理等全模态处理能力，服务超过 180 万企业级开发者用户。<strong>企业新用户免费领 2000 万 token；年终回馈，新用户<a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme">最高免费享 10 亿 Token/日</a></strong></td>
 </tr>
@@ -31,16 +35,17 @@
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="华龙算力" width="150"></a></td>
-<td>感谢 <strong>华龙算力（HuaLongAI）</strong> 赞助本项目！<br>HuaLongAI（华龙算力） 是一家稳定、高效的 API 中转服务商，主营 Codex 、Deepseek与 Claude 系列模型，100% 官方源直供、不掺假、高可用，平均SLA高于99.2%；计费透明，Token 级账单可逐笔核验，支持企业合同与发票，<a href="https://dsh-market.hualong-ai.com/">dsh-market.hualong-ai.com</a></td>
+<td>感谢 <strong>华龙算力（HuaLongAI）</strong> 赞助本项目！<br>HuaLongAI（华龙算力） 是一家稳定、高效的 API 中转服务商，主营 Codex 、Deepseek与 Claude 系列模型，100% 官方源直供、不掺假、高可用，平均SLA高于99.2%；计费透明，Token 级账单可逐笔核验，支持企业合同与发票，<a href="https://dsh-market.hualong-ai.com/">点击此处注册赠送2$专属使用额度</a></td>
 </tr>
 </table>
 <!-- sponsors:end -->
 
 ## 安装
 
-- **官方 DSH Desktop 桌面端：** 在应用内打开 **设置 → 插件**，搜索
-  `dshmarket`，通过应用自己的插件管理器安装，无需命令行。
-- **普通 `dsh web`：** 执行以下命令，然后重启 `dsh web`：
+- **在应用里装，不用命令行（DSH 桌面端和普通 `dsh web` 都适用）：**
+  打开 **插件** 页，点 **添加插件**，输入 `dshmarket`，点 **安装**，再点 **立即启用**。
+  刚装好的 DSH 就有这个按钮。包名是 `dshmarket`，一个词，中间没有短横线。
+- **命令行（`dsh web`）：** 执行以下命令，然后重启 `dsh web`：
 
   ```sh
   dsh plugin --profile web add dshmarket
@@ -58,7 +63,7 @@
 
 在装有 DSH Desktop 的电脑上执行 `dsh plugin --profile web add dshmarket`，
 命令可能提示成功，但市场装进的是 `profiles/web`，**不是**桌面应用使用的
-profile，因此不会出现在桌面端。请通过应用内的 **设置 → 插件** 安装；桌面端
+profile，因此不会出现在桌面端。请通过应用内的 **插件 → 添加插件** 安装；桌面端
 的 profile 由应用自己的插件管理器管理。
 
 装好后打开 **插件 → 插件市场**（dsh 0.2.1 及以上）。dsh 0.2.0 及更早的版本在 **设置 → 插件市场**。
@@ -136,7 +141,7 @@ profile，因此不会出现在桌面端。请通过应用内的 **设置 → �
 - **公共更新接口**——插件自己的设置页可调用带版本号、能力探测和回滚状态的[更新 API v1](UPDATE-API-V1.md)（beta），无需复制包管理逻辑，也不依赖市场 UI 的私有响应字段
 - **卸载**——两步确认防误触；本次会话装的插件即点即卸
 - **热禁用 / 启用**——开关会往 profile 的 `cordis.patch.yml`（官方补丁层，机制移植自 [dsh-plugin-hub](https://github.com/Noob-stupid/dsh-plugin-hub)）写入 `- id: …` + `disabled: true|false`：DSH 的 HMR 约 1 秒内重新组合，无需重启，loader 每次启动都会重新应用这个选择；手工改过的补丁行会显示成徽标，宿主基础设施插件禁止开关，补丁文件格式不对时绝不会被写得更糟
-- **按需重启**——无法热加载的变更会在待重启提示旁显示一键重启；操作仅接受本机同源请求
+- **按需重启**——你可以继续当前会话，待重启的变更会在下次启动 DeepSeek Harness 时生效。如果宿主支持立即重载市场或重启，横幅会提醒你当前会话可能中断，确认后才执行。宿主重启接口仅接受本机同源请求
 - **重启没起来时的恢复**——DSH 的启动是全有全无：一个插件加载失败，整个进程就退出，市场自己的界面也随宿主一起消失。现在这个失败提示处多了一个 **调整插件**：DSH 点名的插件会标红并默认取消勾选，你自己选下次启动要启用哪些，选择写进市场开关用的同一套 `cordis.patch.yml` 停用行（停用载体还会同步 `dsh.profile.bundles`），然后自动重试启动。这个恢复界面由脱离终端的重启助手在同一个地址上提供——页面原本就在轮询它，所以宿主已经没了也照样能打开；直接访问地址则会渲染同一份内容的独立页面。DSH 正常启动时，这一切都不会出现
 - **缺什么自动补**——缺组件（pnpm）时市场自己发现、一键自动装好，全程不见命令行
 - **导出日志**——一键生成脱敏纯文本日志方便反馈（home 路径与密钥形状已打码；任何数据都不会被上传）。市场版本号就在标题旁边，截图反馈时自带版本信息
@@ -177,7 +182,7 @@ profile，因此不会出现在桌面端。请通过应用内的 **设置 → �
 <details>
 <summary>重启与编译设置（systemd、pm2、编译器）</summary>
 
-- 一键重启会启动脱离终端的替代进程。**当本进程就是 systemd 服务的主进程时，按钮会自动隐藏**——否则市场重启会连带杀掉 cgroup 里的接管进程，服务起不来，待重启提示会说明原因。判定要求「systemd 标记」和「本进程是该 unit 的主进程」同时成立：`INVOCATION_ID` 会被 unit 的所有后代继承（包括普通终端），只看它会误伤一大批本来能正常重启的机器。pm2 和 launchd 不做检测，这类部署需要下面的显式配置。两种做法：在**设置 → 插件 → 插件配置**里关掉「允许重启」，或者写进 profile 补丁——注意必须嵌在 `config:` 下面，因为 loader 只把这个子对象传给插件，写在顶层会静默失效（#227，感谢 @Fantasymax）：
+- 由市场负责重启宿主时，重启助手会在你确认后启动脱离终端的替代进程。**当本进程就是 systemd 服务的主进程时，重启按钮会自动隐藏**——否则市场重启会连带杀掉 cgroup 里的接管进程，服务起不来，待重启提示会说明原因。判定要求「systemd 标记」和「本进程是该 unit 的主进程」同时成立：`INVOCATION_ID` 会被 unit 的所有后代继承（包括普通终端），只看它会误伤一大批本来能正常重启的机器。pm2 和 launchd 不做检测，这类部署需要下面的显式配置。两种做法：在**设置 → 插件 → 插件配置**里关掉「允许重启」，或者写进 profile 补丁——注意必须嵌在 `config:` 下面，因为 loader 只把这个子对象传给插件，写在顶层会静默失效（#227，感谢 @Fantasymax）：
 
   ```yaml
   - id: dsh-market
@@ -189,6 +194,14 @@ profile，因此不会出现在桌面端。请通过应用内的 **设置 → �
   **dsh 0.1.7 及更新版本上没有这个开关可关**：宿主改为从插件自己的 Config schema 派生设置，不再为插件注册的设置命名空间提供服务，市场在那里没有可用的控件。用下面的 profile patch，它在所有宿主上都有效。
 
   生效后 `GET /dsh-market/status` 会返回 `"restart": false`。
+- `/find-plugin` 默认会注册到聊天的斜杠菜单。想让菜单更短，可在同一个 `config:` 下写 `findPluginCommand: false`；市场自己的 AI 搜索不受影响。该项在启动时读取，改完需重启 dsh：
+
+  ```yaml
+  - id: dsh-market
+    name: dshmarket
+    config:
+      findPluginCommand: false
+  ```
 - 需要本地编译的插件（原生模块）会在 dsh 进程继承到的环境里构建——而图形界面、systemd/launchd 托管、Windows 开始菜单启动的 dsh **不会**继承你终端的环境。如果插件需要的编译器比机器默认的新（比如系统 `g++` 太老，但其它工作又依赖这个版本，不能全局升级），就用 `config:` 下的 `buildEnv` 固定编译期环境变量——相当于在终端里 `CC=... CXX=... dsh`，且不动任何全局配置。固定的值可以覆盖继承来的环境变量，但绝不会覆盖市场为子进程算好的 `PATH` 和 `CI`（issue #336）：
 
   ```yaml
@@ -243,6 +256,13 @@ DSHM_REGISTRY_URL=https://your-mirror.example/plugins.json dsh web
 - **安全边界不变**：只能安装已加载目录里的插件，token 不会离开服务端
 
 配置方法、`policy.json` 完整说明和示例见 [ENTERPRISE.zh.md](ENTERPRISE.zh.md)。
+
+<details>
+<summary>给市场面板做主题（主题作者）</summary>
+
+市场面板的每个颜色都取自宿主的 `--dsw-alias-*` 设计令牌，所以主题只要覆写令牌就能给它换肤——不需要、也不可能用选择器去补面板 DOM：面板的类名是构建哈希。[THEMING.md](THEMING.md) 列出面板及其引入的原语消费的全部令牌、稳定的数据属性挂点（`data-dsh-market-root`、`[data-dshm-stuck]`、壁纸主题需要遵守的 `--dshm-sticky-bg` 约定）和一个完整示例。主题的令牌清单没覆盖全时，缺口会最先在市场面板里显形——tab 胶囊行和选中 pill 保持原生配色，是主题侧的令牌缺口，不是市场的 bug。
+
+</details>
 
 ## 友情链接
 

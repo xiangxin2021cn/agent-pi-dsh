@@ -284,5 +284,17 @@
     "upstreamReleaseTag": "dsh-v0.2.3-alpha.2",
     "upstreamReleaseCommit": "4b399c39a6d1479cd84ca591b4d7c88e24d38a96",
     "reason": "Upgrade the Windows mainline from 3.9.1 hotfix.3 to the selected official DSH alpha.2 source and update compatible bundled plugins."
+  },
+  {
+    "version": "3.9.3",
+    "edition": "mainline",
+    "releaseTag": "v3.9.3",
+    "dshVersion": "dsh-v0.2.3-alpha.3",
+    "dshPin": "bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "sourceChannel": "official master snapshot",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "upstreamReleaseTag": "dsh-v0.2.3-alpha.3",
+    "upstreamReleaseCommit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+    "reason": "Update the mainline DSH kernel and bundled plugins to the selected alpha.3 source."
   }
 ]

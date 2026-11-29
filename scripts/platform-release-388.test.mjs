@@ -11,10 +11,10 @@ import { deriveDistributionInputs, distributionPolicy } from './dsh-distribution
 
 const workflow = readFileSync(new URL('../.github/workflows/build-desktop-assets.yml', import.meta.url), 'utf8')
 
-test('3.9.2 selects the required Node version and preserves historical pins', () => {
+test('3.9.3 selects the required Node version and preserves historical pins', () => {
   const expression = workflow.match(/      NODE_RUNTIME_VERSION: \$\{\{ ([^\n]+) \}\}/)?.[1]
   assert.ok(expression)
-  for (const [tag, expected] of [['v3.9.2', '24.22.3'], ['v3.8.9', '24.22.2'], ['v3.8.8', '24.22.2'], ['v3.8.7', '24.22.2'], ['v3.8.6', '24.22.1'], ['v3.8.5', '24.22.1']]) {
+  for (const [tag, expected] of [['v3.9.3', '24.22.3'], ['v3.9.2', '24.22.3'], ['v3.8.9', '24.22.2'], ['v3.8.8', '24.22.2'], ['v3.8.7', '24.22.2'], ['v3.8.6', '24.22.1'], ['v3.8.5', '24.22.1']]) {
     assert.equal(vm.runInNewContext(expression, { inputs: { tag } }), expected)
   }
 })

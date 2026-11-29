@@ -119,7 +119,7 @@ test('market usage counts require a saved opt-in, including on first open', asyn
     resetPolicyCache()
   })
   const calls = []
-  const options = { file, env: {}, version: '1.80.0', kind: () => 'desktop', hostVersion: () => '0.2.3-alpha.2',
+  const options = { file, env: {}, version: '1.85.1', kind: () => 'desktop', hostVersion: () => '0.2.3-alpha.3',
     region: () => 'global', fetch: async (_url, request) => { calls.push(JSON.parse(request.body)); return { status: 204 } } }
   for (const stored of [undefined, '{', {}, { enabled: 'true' }, { enabled: false }]) {
     if (stored !== undefined) f.write('telemetry.json', stored)

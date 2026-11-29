@@ -1579,6 +1579,7 @@ const SearchSettings = createSearchSettings(React)
     }
 
     function setWorkbenchOpen(open) {
+      if (open && runtime.layout?.panelInfo.getSnapshot().activePanelId != null) runtime.layout.selectPanel(null)
       try { sessionStorage.setItem('ap-wb-open', open ? '1' : '0') } catch {}
       document.documentElement.classList.toggle('ap-wb-open', !!open)
       window.dispatchEvent(new Event('agent-pi-wb-changed'))
@@ -2120,6 +2121,7 @@ const SearchSettings = createSearchSettings(React)
     const ATTACH_MARK = '<!--agent-pi-attachments-->'
     const ATTACH_MARK_END = '<!--/agent-pi-attachments-->'
     const runtime = {
+      layout: null,
       sessions: null,
       workspaces: null,
       locale: null,
@@ -7773,6 +7775,16 @@ const SearchSettings = createSearchSettings(React)
 
     export function apply(ctx) {
       ctx.effect(() => productCapabilities.install())
+      ctx.inject(['layout'], (scope) => {
+        const layout = scope.layout
+        runtime.layout = layout
+        const sync = () => {
+          if (layout.panelInfo.getSnapshot().activePanelId != null && document.documentElement.classList.contains('ap-wb-open')) setWorkbenchOpen(false)
+        }
+        const unsubscribe = layout.panelInfo.subscribe(sync)
+        sync()
+        scope.on('dispose', () => { unsubscribe(); runtime.layout = null })
+      })
       installAttachmentMessageView(ctx, React)
       installProfessionalConversationView(ctx, React, ProfessionalSummary)
       installArchiveSessionView(ctx, { React, useLanguage: useApLang })

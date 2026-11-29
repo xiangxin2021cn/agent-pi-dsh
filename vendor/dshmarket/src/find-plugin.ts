@@ -196,6 +196,8 @@ export interface FindResult {
   /** Which model answered, for the card's footnote. */
   model: string
   at: string
+  /** Older saved results lack an exact candidate selection. */
+  selectionVersion?: 2
   /** Whether the user's installed and favorited plugins informed the picks (they allowed it). */
   personalized?: boolean
 }
@@ -214,21 +216,29 @@ export interface LlmLike {
   stream(options: {
     provider: string
     model: string
-    reasoningEffort?: string
     messages: unknown[]
     system?: string
     maxTokens?: number
-    temperature?: number
     signal?: AbortSignal
   }): AsyncIterable<{ type: string; text?: string; error?: unknown; reason?: unknown }>
 }
 
 export interface ModelSelectionLike { provider: string; model: string; reasoningEffort?: string }
 
-function catalogLine(plugin: RegistryPlugin, index: number, registry: Registry, preferZh: boolean): string {
+function catalogLine(plugin: RegistryPlugin, registry: Registry, preferZh: boolean): string {
   const cats = pluginCategories(plugin).map(id => registry.categories[id]?.[preferZh ? 'zh' : 'en'] ?? registry.categories[id]?.en ?? id).join('/')
   const stats = [typeof plugin.downloads === 'number' ? `downloads ${plugin.downloads}` : '', typeof plugin.stars === 'number' ? `stars ${plugin.stars}` : ''].filter(Boolean).join(', ')
-  return `${index + 1}. ${plugin.name} [${cats}] ${stats}\n   ${describe(plugin, preferZh).slice(0, 400)}`
+  return `${plugin.name} [${cats}] ${stats}\n   ${describe(plugin, preferZh).slice(0, 400)}`
+}
+
+const candidateId = (index: number): string => `p${index + 1}`
+
+function candidateLines(candidates: Candidate[], registry: Registry, preferZh: boolean): string[] {
+  return candidates.map(({ plugin }, index) => {
+    const source = [plugin.owner, plugin.npm].filter(Boolean).join(' / ')
+    const label = source === '' ? '' : ` (${source})`
+    return `[${candidateId(index)}]${label} ${catalogLine(plugin, registry, preferZh)}`
+  })
 }
 
 /** The instruction and the candidates, as the one message the model reads. */
@@ -241,8 +251,8 @@ export function buildPickPrompt(request: string, registry: Registry, found: { ca
       : ''
   const system = [
     'You help a user pick plugins from the DSH plugin market. Answer ONLY with one JSON object, no prose around it:',
-    '{"intro": string, "picks": [{"name": string, "why": string}]}',
-    '- picks: the 1 to 5 candidates that best fit what the user actually wants, best first. Use names exactly as listed. Never include a name that is not in the list. Return [] if none fit.',
+    '{"intro": string, "picks": [{"id": string, "why": string}]}',
+    '- picks: the 1 to 5 candidates that best fit what the user actually wants, best first. Use the candidate IDs (e.g. "p1") exactly as listed. Different entries may share a name. Return [] if none fit.',
     '- why: one short sentence on why it fits THIS request (not a copy of its description).',
     '- intro: one short sentence framing the result, e.g. what you understood they want, or that nothing fits.',
     `- Write intro and why in ${preferZh ? 'Simplified Chinese' : 'the language of the request'}.`,
@@ -253,12 +263,12 @@ export function buildPickPrompt(request: string, registry: Registry, found: { ca
     '', 'Already installed:', ...(have.installed.length === 0 ? ['(none)'] : have.installed.map(plugin => `- ${plugin.name}: ${describe(plugin, preferZh).slice(0, 160)}`)),
     'Favorited:', ...(have.favorited.length === 0 ? ['(none)'] : have.favorited.map(plugin => `- ${plugin.name}: ${describe(plugin, preferZh).slice(0, 160)}`)),
   ]
-  const user = [`Request: ${request}`, ...mine, '', 'Candidates:', ...found.candidates.map(({ plugin }, i) => catalogLine(plugin, i, registry, preferZh))].join('\n')
+  const user = [`Request: ${request}`, ...mine, '', 'Candidates:', ...candidateLines(found.candidates, registry, preferZh)].join('\n')
   return { system, user }
 }
 
 /** Pull the JSON object out of a model reply (it may wrap it in a code fence). */
-export function parsePickReply(text: string, allowed: Set<string>, max = 5): { intro: string; picks: Array<{ name: string; why: string }> } {
+export function parsePickReply(text: string, allowed: ReadonlySet<string>, max = 5): { intro: string; picks: Array<{ id: string; why: string }> } {
   const start = text.indexOf('{'), end = text.lastIndexOf('}')
   let value: { intro?: unknown; picks?: unknown } | null = null
   if (start >= 0 && end > start) {
@@ -266,20 +276,20 @@ export function parsePickReply(text: string, allowed: Set<string>, max = 5): { i
   }
   if (value === null) {
     // A reply cut off at the token limit (or with a stray character) still
-    // names its picks: take every complete {"name": ..., "why": ...} in order.
-    const found = [...text.matchAll(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"(?:\s*,\s*"why"\s*:\s*"((?:[^"\\]|\\.)*)")?/gu)]
+    // identifies its picks: keep every complete candidate ID in order.
+    const found = [...text.matchAll(/"id"\s*:\s*"(p\d+)"(?:\s*,\s*"why"\s*:\s*"((?:[^"\\]|\\.)*)")?/gu)]
     if (found.length === 0) throw new Error('the model did not return JSON')
     const intro = /"intro"\s*:\s*"((?:[^"\\]|\\.)*)"/u.exec(text)?.[1] ?? ''
-    value = { intro, picks: found.map(match => ({ name: match[1], why: match[2] ?? '' })) }
+    value = { intro, picks: found.map(match => ({ id: match[1], why: match[2] ?? '' })) }
   }
-  const picks: Array<{ name: string; why: string }> = []
+  const picks: Array<{ id: string; why: string }> = []
   const seen = new Set<string>()
   if (Array.isArray(value.picks)) {
     for (const item of value.picks) {
-      const name = typeof item?.name === 'string' ? item.name.trim() : ''
-      if (!allowed.has(name) || seen.has(name)) continue
-      seen.add(name)
-      picks.push({ name, why: typeof item?.why === 'string' ? item.why.trim().slice(0, 300) : '' })
+      const id = typeof item?.id === 'string' ? item.id.trim() : ''
+      if (!allowed.has(id) || seen.has(id)) continue
+      seen.add(id)
+      picks.push({ id, why: typeof item?.why === 'string' ? item.why.trim().slice(0, 300) : '' })
       if (picks.length === max) break
     }
   }
@@ -312,7 +322,9 @@ function toPick(plugin: RegistryPlugin, registry: Registry, preferZh: boolean, w
 const hasModel = (llm: LlmLike | undefined, selection: ModelSelectionLike | undefined): selection is ModelSelectionLike =>
   llm !== undefined && selection !== undefined && Boolean(selection.provider) && Boolean(selection.model)
 
-/** One model call over the candidates; the reply parsed to names that were offered. */
+const JSON_ONLY_REMINDER = 'Reply with ONLY the JSON object described in the instructions: no prose, no markdown, no questions back.'
+
+/** One model call over the candidates; resolve picks only to the entries offered. */
 async function askForPicks(options: {
   llm: LlmLike
   selection: ModelSelectionLike
@@ -320,30 +332,28 @@ async function askForPicks(options: {
   candidates: Candidate[]
   max: number
   maxTokens: number
-  temperature: number
   signal?: AbortSignal
 }): Promise<{ intro: string; picks: Array<{ plugin: RegistryPlugin; why: string }> }> {
   const { selection, prompt } = options
   let text = ''
   let reasoning = ''
   const seen: string[] = []
-  try {
+  // One call to the model. `userText` is what it reads as the user's message.
+  const callModel = async (userText: string): Promise<void> => {
+    text = ''
+    reasoning = ''
+    seen.length = 0
     const stream = options.llm.stream({
       provider: selection.provider,
       model: selection.model,
-      // Picking from a list needs little thought, and a model set to think
-      // hard can spend the whole budget thinking and answer nothing (seen with
-      // DeepSeek at "high"). A selection that names an effort supports
-      // efforts, so it can be turned down; one that does not is left alone.
-      ...(selection.reasoningEffort === undefined ? {} : { reasoningEffort: selection.reasoningEffort === 'off' ? 'off' : 'low' }),
+      // Leave sampling and reasoning at the selected model's DSH defaults.
       system: prompt.system,
       messages: [Object.freeze({
         id: randomUUID(), role: 'user',
-        content: [{ type: 'text', text: prompt.user }],
+        content: [{ type: 'text', text: userText }],
         source: { kind: 'plugin:dshmarket' },
       })],
       maxTokens: options.maxTokens,
-      temperature: options.temperature,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     })
     for await (const chunk of stream) {
@@ -363,23 +373,42 @@ async function askForPicks(options: {
         throw failure instanceof Error ? failure : Object.assign(new Error(typeof failure === 'string' ? failure : JSON.stringify(failure)), typeof failure === 'object' && failure !== null ? { cause: failure } : {})
       }
     }
-  } catch (error) {
-    const code = errorCode(error)
-    if (code === 'MISSING_CREDENTIAL' || code === 'INVALID_CREDENTIAL') throw new FindPluginError('no-model', NO_MODEL)
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new FindPluginError('model-failed', `模型这次没有回答（${reason}）。请稍后重试，或换一个模型。 / The model did not answer (${reason}). Try again, or switch models.`)
   }
+  const attempt = async (userText: string): Promise<void> => {
+    try {
+      await callModel(userText)
+    } catch (error) {
+      const code = errorCode(error)
+      if (code === 'MISSING_CREDENTIAL' || code === 'INVALID_CREDENTIAL') throw new FindPluginError('no-model', NO_MODEL)
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new FindPluginError('model-failed', `模型这次没有回答（${reason}）。请稍后重试，或换一个模型。 / The model did not answer (${reason}). Try again, or switch models.`)
+    }
+  }
+  const byId = new Map(options.candidates.map(({ plugin }, index) => [candidateId(index), plugin]))
+  const allowed = new Set(byId.keys())
+  const read = (): ReturnType<typeof parsePickReply> =>
+    // Out of budget before the answer: the thinking often already holds it.
+    text.trim() === '' && reasoning !== '' ? parsePickReply(reasoning, allowed, options.max) : parsePickReply(text, allowed, options.max)
+  // The instruction rides in the user's message too: a model that reasons
+  // before it answers can take the lists for a chat and reply in prose, which
+  // is how "AI picks for you" kept failing on thinking models (#1331).
+  await attempt(`${prompt.user}\n\n${JSON_ONLY_REMINDER}`)
   let parsed: ReturnType<typeof parsePickReply>
   try {
-    const allowed = new Set(options.candidates.map(item => item.plugin.name))
-    // Out of budget before the answer: the thinking often already holds it.
-    parsed = text.trim() === '' && reasoning !== '' ? parsePickReply(reasoning, allowed, options.max) : parsePickReply(text, allowed, options.max)
+    parsed = read()
   } catch {
-    logEvent('warn', 'find-plugin', `unreadable model reply (${String(text.length)} chars, ${String(reasoning.length)} thinking): ${text.slice(0, 300)} … ${text.slice(-200)} | chunks: ${seen.join(' ')}`)
-    throw new FindPluginError('model-failed', '模型的回答格式不对，没法整理成结果。请重试一次。 / The model\'s answer was not in the expected shape. Try again.')
+    logEvent('warn', 'find-plugin', `unreadable model reply, asking once more with the full instruction (${String(text.length)} chars, ${String(reasoning.length)} thinking): ${text.slice(0, 300)} … ${text.slice(-200)} | chunks: ${seen.join(' ')}`)
+    await attempt(`${prompt.system}\n\n---\n\n${prompt.user}\n\n${JSON_ONLY_REMINDER}`)
+    try {
+      parsed = read()
+    } catch {
+      logEvent('warn', 'find-plugin', `unreadable model reply (${String(text.length)} chars, ${String(reasoning.length)} thinking): ${text.slice(0, 300)} … ${text.slice(-200)} | chunks: ${seen.join(' ')}`)
+      throw new FindPluginError('model-failed', text.trim() === ''
+        ? '模型没有给出回答（可能把输出额度都用在了思考上）。请重试一次，或在 DSH 里换一个模型。 / The model gave no answer (it may have spent its whole output budget thinking). Try again, or switch to another model in DSH.'
+        : '模型回答了，但没有按要求的格式，没法整理成结果。请重试一次，或在 DSH 里换一个模型。 / The model replied, but not in the format asked for, so it could not be turned into results. Try again, or switch to another model in DSH.')
+    }
   }
-  const byName = new Map(options.candidates.map(item => [item.plugin.name, item.plugin]))
-  return { intro: parsed.intro, picks: parsed.picks.map(({ name, why }) => ({ plugin: byName.get(name)!, why })) }
+  return { intro: parsed.intro, picks: parsed.picks.map(({ id, why }) => ({ plugin: byId.get(id)!, why })) }
 }
 
 /** Recall, then let the model pick. Throws FindPluginError with a user-facing message. */
@@ -400,11 +429,11 @@ export async function findPlugins(options: {
   const found = recall(registry, extractTerms(request), CANDIDATE_LIMIT, new Set((have?.installed ?? []).map(plugin => plugin.name)))
   const answer = await askForPicks({
     llm: llm!, selection, prompt: buildPickPrompt(request, registry, found, have), candidates: found.candidates,
-    max: 5, maxTokens: 6000, temperature: 0.2, ...(options.signal === undefined ? {} : { signal: options.signal }),
+    max: 5, maxTokens: 6000, ...(options.signal === undefined ? {} : { signal: options.signal }),
   })
   const preferZh = /\p{Script=Han}/u.test(request)
   const picks = answer.picks.map(({ plugin, why }) => toPick(plugin, registry, preferZh, why))
-  return { request, intro: answer.intro, picks, model: selection.model, at: new Date().toISOString(), personalized: have !== undefined }
+  return { request, intro: answer.intro, picks, model: selection.model, at: new Date().toISOString(), selectionVersion: 2, personalized: have !== undefined }
 }
 
 // ---------- recommendations from what the user already has ----------
@@ -469,18 +498,18 @@ export function recommendCandidates(registry: Registry, seeds: RegistryPlugin[],
 export function buildRecommendPrompt(registry: Registry, seeds: UserSeeds, candidates: Candidate[], preferZh: boolean): { system: string; user: string } {
   const system = [
     'You recommend plugins from the DSH plugin market to one user, based on the plugins they already installed and favorited. Answer ONLY with one JSON object, no prose around it:',
-    '{"intro": string, "picks": [{"name": string, "why": string}]}',
-    `- picks: ${String(RECOMMEND_MAX - 4)} to ${String(RECOMMEND_MAX)} candidates this user is most likely to want next, best first. Use names exactly as listed; never a name that is not in the list.`,
+    '{"intro": string, "picks": [{"id": string, "why": string}]}',
+    `- picks: ${String(RECOMMEND_MAX - 4)} to ${String(RECOMMEND_MAX)} candidates this user is most likely to want next, best first. Use the candidate IDs (e.g. "p1") exactly as listed. Different entries may share a name.`,
     '- Read what they have as a picture of how they use DSH. Prefer plugins that add something they do not have yet, or go well with what they have; skip near-duplicates of plugins they already have.',
     '- Spread the picks over different needs rather than many plugins for one need. A well-used, maintained plugin beats an obscure one when both fit.',
     '- why: one short sentence. intro: one short sentence on what you read from their plugins.',
     `- Write intro and why in ${preferZh ? 'Simplified Chinese' : 'English'}.`,
   ].join('\n')
-  const list = (plugins: RegistryPlugin[]): string[] => plugins.length === 0 ? ['(none)'] : plugins.map((plugin, i) => catalogLine(plugin, i, registry, preferZh))
+  const list = (plugins: RegistryPlugin[]): string[] => plugins.length === 0 ? ['(none)'] : plugins.map((plugin, i) => `${i + 1}. ${catalogLine(plugin, registry, preferZh)}`)
   const user = [
     'Installed:', ...list(seeds.installed), '',
     'Favorited (not necessarily installed):', ...list(seeds.favorited), '',
-    'Candidates:', ...candidates.map(({ plugin }, i) => catalogLine(plugin, i, registry, preferZh)),
+    'Candidates:', ...candidateLines(candidates, registry, preferZh),
   ].join('\n')
   return { system, user }
 }
@@ -507,10 +536,10 @@ export async function recommendPlugins(options: {
   if (candidates.length < RECOMMEND_MAX && (options.exclude ?? []).length > 0) candidates = recommendCandidates(registry, [...seeds.installed, ...seeds.favorited])
   const answer = await askForPicks({
     llm: llm!, selection, prompt: buildRecommendPrompt(registry, seeds, candidates, preferZh), candidates,
-    max: RECOMMEND_MAX, maxTokens: 8000, temperature: 0.5, ...(options.signal === undefined ? {} : { signal: options.signal }),
+    max: RECOMMEND_MAX, maxTokens: 8000, ...(options.signal === undefined ? {} : { signal: options.signal }),
   })
   const picks = answer.picks.map(({ plugin, why }) => toPick(plugin, registry, preferZh, why))
-  return { request: '', intro: answer.intro, picks, model: selection.model, at: new Date().toISOString() }
+  return { request: '', intro: answer.intro, picks, model: selection.model, at: new Date().toISOString(), selectionVersion: 2 }
 }
 
 /** Plain text of a result, for hosts that draw the command row as text. */

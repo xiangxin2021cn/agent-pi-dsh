@@ -39,7 +39,7 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
   const other = { name: 'neutral-office-plugin', owner: 'neutral', url: 'https://github.com/example/neutral-office-plugin', npm: 'neutral-office-plugin', category: 'tools', description: { zh: '中立隔离插件' } }
   const status = update => ({ version: '1.73.6', latest: update ? '1.73.7' : '1.73.6', updateAvailable: update, ...(update ? { eligibleVersion: '1.73.7' } : {}), ...(restoreRequired ? { restoreRequired: true, productBundled: true } : {}) })
   let updates = { dshmarket: status(false) }
-  const response = (body, code = 200) => ({ ok: code >= 200 && code < 300, status: code, json: async () => structuredClone(body) })
+  const response = (body, code = 200) => Response.json(body, { status: code })
   const globals = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node,
@@ -69,10 +69,10 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
         if (generalUpdatesFailure === 'invalid') return response({ updates: null })
         return response({ updates })
       }
-      if (url.pathname === '/dsh-market/registry') return response({ registry: { updated: 'isolated-388', count: otherEnabled ? 2 : 1, categories: { tools: { zh: '工具', en: 'Tools' } }, plugins: [self, ...(otherEnabled ? [other] : [])] }, hostVersion: '0.2.2-alpha.2' })
+      if (url.pathname === '/dsh-market/registry') return response({ registry: { updated: 'isolated-388', count: otherEnabled ? 2 : 1, categories: { tools: { zh: '工具', en: 'Tools' } }, plugins: [self, ...(otherEnabled ? [other] : [])] }, hostVersion: '0.2.3-alpha.3' })
       if (url.pathname === '/dsh-market/status') return response({ busy: false, active: false, boot: 'isolated-388', pnpm: true, version: '1.73.6', installed: { dshmarket: installedSpec }, runningAgents: [] })
       if (url.pathname === '/dsh-market/update') return response({ ok: true, skipped: 'current' })
-      if (url.pathname === '/dsh-market/discovery-compatibility') return response({ hostVersion: '0.2.2-alpha.2', results: {} })
+      if (url.pathname === '/dsh-market/discovery-compatibility') return response({ hostVersion: '0.2.3-alpha.3', plugins: {} })
       if (url.pathname === '/dsh-market/update-notifications' && call.method === 'POST') return response({})
       assert.equal(call.method, 'GET', 'Unexpected mutation request: ' + call.path)
       return response({})

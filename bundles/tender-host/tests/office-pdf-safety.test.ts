@@ -39,7 +39,7 @@ function fixture() {
   } }
   const original = launcher.launch
   const native = async (action?: (page: ReturnType<typeof page>) => Promise<void>) => {
-    const browser = await launcher.launch({ executablePath: '/fixture/browser', args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'] })
+    const browser = await launcher.launch({ executablePath: '/fixture/browser', userDataDir: '/fixture/upstream-profile', args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-gpu'] })
     const p = await browser.newPage()
     await p.request('http://127.0.0.1:42420/', 'GET', true)
     await action?.(p)
@@ -63,6 +63,7 @@ test('native PDF callback keeps its bytes while sandbox, pipe, page policy and p
   assert.equal(result.toString(), '%PDF-1.7\nnative')
   assert.equal(callbacks, 1); assert.equal(f.pdfCalls(), 1)
   assert.deepEqual(f.launches[0].args, ['--disable-gpu']); assert.equal(f.launches[0].pipe, true)
+  assert.notEqual(f.launches[0].userDataDir, '/fixture/upstream-profile')
   assert.match(basename(f.launches[0].userDataDir), /^agent-pi-office-pdf-/)
   assert.equal(f.requests[0].response.status, 200)
   for (const directive of ["connect-src 'none'", "worker-src 'none'", "frame-src 'none'"]) assert.ok(f.requests[0].response.headers['content-security-policy'].includes(directive))

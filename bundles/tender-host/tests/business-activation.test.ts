@@ -3,6 +3,13 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { Context } from '../../../vendor/deepseek-harness/vendor/cordis/lib/index.js'
+import { createScope } from '../../../vendor/deepseek-harness/packages/core/scope/lib/index.js'
+import SystemPrompt from '../../../vendor/deepseek-harness/packages/core/system-prompt/lib/index.js'
+import Tools, { defineTool } from '../../../vendor/deepseek-harness/packages/core/tools/lib/index.js'
+import * as nativeRegistry from '../../../vendor/deepseek-harness/packages/core/tool-registry-native/lib/index.js'
+import { PtcToolRegistry } from '../../../vendor/deepseek-harness/packages/core/tool-registry-ptc/lib/index.js'
+import SessionProjections from '../../../vendor/deepseek-harness/packages/session/session-projection/lib/index.js'
 import { applyEntryPatches, parseEntryYaml } from '../../../vendor/deepseek-harness/vendor/include/lib/index.js'
 import { createBusinessProject } from '../../../packages/business-projects/index.ts'
 import { bindProjectSession, projectForBoundSession } from '../src/orchestration.ts'
@@ -55,7 +62,7 @@ test('native tool scopes stay independent and explicit binding lifts only its bu
   const selected = f.agent('selected')
   const listeners = new Map<string, Function>()
   registerBusinessActivation({
-    tools: { schemas: () => ['read', 'run_code', 'create_goal', 'tender_stage', 'tender_knowledge', 'tender_project', 'kb_search'].map((name) => ({ name })) },
+    tools: { getAll: () => ['read', 'run_code', 'create_goal', 'tender_stage', 'tender_knowledge', 'tender_project', 'kb_search'].map((name) => ({ name })) },
     on: (event, listener) => listeners.set(event, listener),
   })
   for (const agent of [ordinary, selected]) listeners.get('agent/created')!({ agent })
@@ -67,6 +74,41 @@ test('native tool scopes stay independent and explicit binding lifts only its bu
   assert.equal(f.denied.has(ordinary.id), true)
   listeners.get('agent/disposed')!({ agent: ordinary })
   assert.equal(f.denied.has(ordinary.id), false)
+})
+
+test('alpha.3 native and PTC agents keep their own business and permission restrictions', async t => {
+  const f = fixture()
+  const ctx = new Context()
+  t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(SessionProjections)
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(Tools)
+  await ctx.plugin(nativeRegistry)
+  for (const name of ['tender_project', 'tender_stage', 'tender_private']) {
+    ctx.tools.register(defineTool({
+      name, description: name, parameters: {},
+      output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: value }] },
+      execute: () => name,
+    }))
+  }
+  registerBusinessActivation(ctx)
+  for (const mode of ['native', 'ptc']) {
+    const session = f.agent(mode).session
+    const agent = { id: mode, session, ctx }
+    await ctx.plugin(Object.assign(inner => { agent.ctx = createScope(inner, agent).ctx }, { inject: ['tools', 'systemPrompt'] }))
+    const ptc = mode === 'ptc' ? new PtcToolRegistry(agent.ctx, { name: 'run_code' }) : undefined
+    ptc?.mountRoot()
+    agent.ctx.tools.restrict({ deny: ['tender_private'] })
+    const visible = () => (ptc ? ptc.bindings(agent) : agent.ctx.tools.getAll(agent)).map(tool => tool.name)
+    await ctx.emit('agent/created', { agent })
+    assert.deepEqual(visible(), ['tender_project'])
+    await ctx.emit('agent-pi/business-activation-sync', { agent })
+    assert.deepEqual(visible(), ['tender_project'])
+    bindProjectSession(f.cwd, f.project, agent.id)
+    await ctx.emit('agent-pi/business-activation-sync', { agent })
+    assert.deepEqual(visible(), ['tender_project', 'tender_stage'])
+    if (ptc) assert.deepEqual(agent.ctx.tools.getAll(agent).map(tool => tool.name), ['run_code'])
+  }
 })
 
 test('official goal driver sees ordinary goals while bound projects cannot start a second continuation loop', () => {
@@ -96,7 +138,7 @@ test('tools added by a domain plugin are restricted on the next ordinary step an
   const listeners = new Map<string, Function>()
   let dispose: () => void
   registerBusinessActivation({
-    tools: { schemas: () => tools.map(name => ({ name })) },
+    tools: { getAll: () => tools.map(name => ({ name })) },
     on: (event, listener) => listeners.set(event, listener),
     effect: install => { dispose = install() },
   })

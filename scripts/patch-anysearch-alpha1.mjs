@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const dshVersion = '0.2.3-alpha.2'
-const cordisVersion = '4.2.0-alpha.1'
-const schemasteryVersion = '3.20.0-alpha.1'
+const dshVersion = '0.2.3-alpha.3'
+const cordisVersion = '4.2.0-alpha.2'
+const schemasteryVersion = '3.20.0-alpha.2'
 const dshPeers = ['credentials', 'system-prompt', 'tool-web', 'tools', 'web'].map(name => '@deepseek-ai/dsh-' + name)
 // Git may materialize LF sources as CRLF on Windows; hash normalized source text.
 const text = value => value.toString().replaceAll('\r\n', '\n')
@@ -95,8 +95,15 @@ export function patchAnySearchSearch(source) {
   return replace(source, "            language: { type: 'string', description: 'Provider language hint.' },", "            language: { type: 'string', description: 'Provider language hint.' },\n            format: { type: 'string', enum: ['json', 'markdown'], description: 'Result content format. Defaults to markdown.' },")
 }
 
+function patchAnySearchRegistration(source) {
+  // The pinned host's Web preset owns web_fetch and filters it by Agent route.
+  source = replace(source, "import { applyWebFetchTool, DEFAULT_FETCH_MAX_OUTPUT_CHARS, DEFAULT_WEB_TOOL_TIMEOUT_MS, } from '@deepseek-ai/dsh-tool-web';\n", '')
+  source = replace(source, "    if (ctx.tools.get('web_fetch') === undefined) {\n        applyWebFetchTool(ctx, DEFAULT_WEB_TOOL_TIMEOUT_MS, DEFAULT_FETCH_MAX_OUTPUT_CHARS);\n    }\n", '')
+  return replace(source, '    ctx.web.registerSearchProvider(new AnySearchProvider(client));', "    ctx.provide?.('agentPiAnySearch', { client, apiKeyRef: resolved.apiKeyEnv });\n    ctx.web.registerSearchProvider(new AnySearchProvider(client));")
+}
+
 const patches = {
-  'lib/index.js': ['d2b770db9ea86fc7b3a3d337bdceae1f82efbee64a70e91cb97ae026fe496405', source => replace(source, '    ctx.web.registerSearchProvider(new AnySearchProvider(client));', "    ctx.provide?.('agentPiAnySearch', { client, apiKeyRef: resolved.apiKeyEnv });\n    ctx.web.registerSearchProvider(new AnySearchProvider(client));")],
+  'lib/index.js': ['d2b770db9ea86fc7b3a3d337bdceae1f82efbee64a70e91cb97ae026fe496405', patchAnySearchRegistration],
   'lib/provider.js': ['2c0bf8b79abbc7589abc19634e424c73ae1a407de09b6dda42c159a5d5d0c24d', source => replace(source, '{ maxResults: request.maxResults }', '{ maxResults: Math.min(10, request.maxResults) }')],
   'lib/client.js': ['d8e38aa310395a8a2f539e162cb05c4d26e0e67c83a525e74dc94582e8d770e9', patchAnySearchClient],
   'lib/tools/search.js': ['49a2a42efa3a36a442fa963d22e7f7b78a39ccc08602731a4cb0bf36bedcc4a8', patchAnySearchSearch],
@@ -106,7 +113,7 @@ const patches = {
   'lib/tools/batch.d.ts': ['6ca06842bef295146970ff9e97fce412f5ff62fdb1b30997a1c9d252f131e998', source => replace(source, '    maxResults?: number;', "    maxResults?: number;\n    format?: 'json' | 'markdown';")],
 }
 const adaptedHashes = {
-  'lib/index.js': '930add4c8f6cb8c426466403ed610b24c54d7df5a12cceb1511ec37278ba4cd5',
+  'lib/index.js': 'c1323534a1b43b16fdf6ae66d3a1c89f2ceba002e592f80686bc5857dcabd44a',
   'lib/provider.js': 'd208b5864e403695bab918b65a7fc163a247f795317dfbf596fed15ea26688f8',
   'lib/client.js': 'ff7e9149995a77f5ccd44d00ba2ecdbe9df9ee3e40c7e288212027e778e2b510',
   'lib/tools/search.js': 'd504298e1d5ec1c0ec03e2ad3dd51e29b806b70507ed4858a1d4eceb9b4557c3',
@@ -116,7 +123,7 @@ const adaptedHashes = {
   'lib/tools/batch.d.ts': '64f3171e2a311c00dbe0a6c34f314f55823d81a4a287920b113923683a538139',
 }
 const sourceManifestSha256 = '08f8475f10ce3f854c351793395975ebfe6bea4ed7ab3a3cc64a56c0e8f09d2f'
-const adaptedManifestSha256 = 'd3740a5523a182735db47ffcc17263dc97c470cb268c22504b5e29984eb317b1'
+const adaptedManifestSha256 = '835e8288a5154990237d27da803f5c1c9e983396329596de5a4b6732f3279502'
 
 export function verifyAnySearchDirectory(directory) {
   const source = text(readFileSync(join(directory, 'package.json'), 'utf8'))
@@ -152,7 +159,7 @@ export function patchAnySearchDirectory(directory) {
     files[path] = { originalSha256, adaptedSha256: sha(after) }
   }
   for (const [path, value] of writes) writeFileSync(path, value)
-  writeFileSync(receiptPath, JSON.stringify({ upstream: 'https://github.com/anysearch-team/anysearch-dsh', version: '0.1.8', license: 'MIT', dsh: dshVersion, cordis: cordisVersion, schemastery: schemasteryVersion, sourceManifestSha256, adaptedManifestSha256: sha(manifest), changes: [`exact reviewed DSH ${dshVersion} engine and exact vendor prereleases`, 'search count 1..10 and content format', 'safe upstream diagnostics without credential-bearing messages', 'per-request credential resolution retained', 'product probe reuses the registered client and credential reference'], files }, null, 2) + '\n')
+  writeFileSync(receiptPath, JSON.stringify({ upstream: 'https://github.com/anysearch-team/anysearch-dsh', version: '0.1.8', license: 'MIT', dsh: dshVersion, cordis: cordisVersion, schemastery: schemasteryVersion, sourceManifestSha256, adaptedManifestSha256: sha(manifest), changes: [`exact reviewed DSH ${dshVersion} engine and exact vendor prereleases`, 'search count 1..10 and content format', 'safe upstream diagnostics without credential-bearing messages', 'per-request credential resolution retained', 'product probe reuses the registered client and credential reference', 'web_fetch is owned by the host preset and follows per-Agent route availability'], files }, null, 2) + '\n')
   verifyAnySearchDirectory(directory)
   return files
 }

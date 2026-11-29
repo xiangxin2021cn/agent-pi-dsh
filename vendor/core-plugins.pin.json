@@ -1,21 +1,21 @@
 {
-  "checkedAt": "2026-11-23",
+  "checkedAt": "2026-11-29",
   "packages": [
     {
       "name": "dshmarket",
-      "version": "1.80.0",
-      "integrity": "sha512-TIM9/tMPOZ/kY/hIojeYbglI3noNQXEA2uQR0CCvVakyzCxAPxRLjRkktPPOp5BJiEX74el6ynlrdaSEzunuYA==",
-      "shasum": "9b0729fef8a89eecdb4d4ce0a9d865c6d127205c",
-      "archiveBytes": 1104892,
-      "sourceCommit": "8747e07367df7f16d6186e1c9047daecee3e8174",
-      "publishedAt": "2026-11-22T16:06:52Z",
+      "version": "1.85.1",
+      "integrity": "sha512-hUFnHiqtZiyCctT+E/3WIGsvhL/B9xkj3kVyVEFLMvK4cTevUDtuGdttzRgCoHeDPhAtmQIbUQ2XZWaDFIZUnQ==",
+      "shasum": "cca1ab67a496987790472858758b1cdb2820f32e",
+      "archiveBytes": 1142843,
+      "sourceCommit": "842005f54507ab478653ad369495a35687c9fcb2",
+      "publishedAt": "2026-11-29T05:41:47.123Z",
       "adaptation": "vendor/dshmarket/AGENT-PI-ADAPTATION.json",
-      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.80.0.tgz",
+      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.85.1.tgz",
       "sourceGit": {
         "repository": "https://github.com/dsh-market/dsh-market",
-        "tag": "v1.80.0",
-        "commit": "8747e07367df7f16d6186e1c9047daecee3e8174",
-        "tree": "0612291dac63544dd1f2b4e8f9427f2182c9e2eb"
+        "tag": "v1.85.1",
+        "commit": "842005f54507ab478653ad369495a35687c9fcb2",
+        "tree": "627aeb659dfe40aa3c26682d714d0d3bf3ea46c0"
       }
     },
     {
@@ -36,7 +36,7 @@
     "adaptations": [
       "React settings supplied by Agent Pi",
       "Preserve host unhandled rejection policy",
-      "Add only the reviewed alpha.2 DSH, Cordis and Schemastery prereleases to the published peer ranges"
+      "Add only the reviewed alpha.3 DSH, Cordis and Schemastery prereleases to the published peer ranges"
     ]
   }
 }

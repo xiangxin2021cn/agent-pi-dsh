@@ -142,7 +142,7 @@ test('actual project binding lifts the original agent tool scope before the next
   const listeners = new Map<string, Function>()
   let deny: string[] = []
   const agent = { id: 'new-main', session: { id: 'new-main', header: { cwd: f.cwd } }, ctx: { tools: { restrict: (value: { deny: string[] }) => { deny = value.deny; return () => { deny = [] } } } } }
-  registerBusinessActivation({ tools: { schemas: () => ['tender_project', 'tender_stage'].map(name => ({ name })) }, on: (name, listener) => listeners.set(name, listener) })
+  registerBusinessActivation({ tools: { getAll: () => ['tender_project', 'tender_stage'].map(name => ({ name })) }, on: (name, listener) => listeners.set(name, listener) })
   listeners.get('agent/created')!({ agent })
   assert.deepEqual(deny, ['tender_stage'])
   registerTools({ tools: { register: (definition: any) => definitions.set(definition.name, definition) }, emit: async (name, payload) => { assert.equal((payload as any).agent, agent); await listeners.get(name)?.(payload) } }, definition => definition)
@@ -155,7 +155,8 @@ test('child tools resolve the real bound ancestor workspace and reject project o
   const f = fixture(t)
   completeSetup(f.cwd, f.project)
   const parent = { id: 'main', header: { cwd: f.cwd } }
-  const child = { id: 'child', session: { id: 'child', header: { parentSession: 'main' } }, ctx: { get: (name: string) => name === 'sessions' ? { get: (id: string) => id === 'main' ? parent : undefined } : undefined } }
+  const child = { id: 'child', session: { id: 'child', header: { origin: 'subagent', parentSession: 'main' } }, ctx: { get: (name: string) => name === 'sessions' ? { get: (id: string) => id === 'main' ? parent : undefined } : undefined } }
+  assert.equal(businessContextForAgent({ ...child, session: { id: 'other', header: { parentSession: 'main' } } }), null)
   assert.equal(businessContextForAgent(child)?.cwd, f.cwd)
   let projected = 0
   const definitions = new Map<string, any>()
@@ -172,8 +173,8 @@ test('execution tools preserve non-enumerable native Session identity for the ma
   completeSetup(f.cwd, f.project)
   class NativeSession {
     #id: string
-    header: { cwd?: string; parentSession?: string }
-    constructor(id: string, header: { cwd?: string; parentSession?: string }) { this.#id = id; this.header = header }
+    header: { cwd?: string; origin?: string; parentSession?: string }
+    constructor(id: string, header: { cwd?: string; origin?: string; parentSession?: string }) { this.#id = id; this.header = header }
     get id() { return this.#id }
   }
   const session = new NativeSession('main', { cwd: f.cwd })
@@ -185,7 +186,7 @@ test('execution tools preserve non-enumerable native Session identity for the ma
   assert.equal(updated.execution.sessionId, 'main')
   assert.equal(updated.execution.currentBatch, '核对当前风险')
   assert.equal(main.session, session)
-  const child = { session: new NativeSession('native-child', { parentSession: 'main' }), ctx: { get: (name: string) => name === 'sessions' ? { get: (id: string) => id === 'main' ? session : undefined } : undefined } }
+  const child = { session: new NativeSession('native-child', { origin: 'subagent', parentSession: 'main' }), ctx: { get: (name: string) => name === 'sessions' ? { get: (id: string) => id === 'main' ? session : undefined } : undefined } }
   const contribution = JSON.parse(await definitions.get('tender_stage').execute({ action: 'execution_update', projectId: f.project.projectId, currentBatch: '子任务核对来源' }, { agent: child }))
   assert.equal(contribution.execution.sessionId, 'native-child')
   assert.equal(child.session.header.cwd, undefined, 'the actual native child session header is never changed')

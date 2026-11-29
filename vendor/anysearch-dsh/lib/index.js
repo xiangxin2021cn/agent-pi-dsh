@@ -1,6 +1,5 @@
 /** Register AnySearch as a native Provider and model-facing advanced tools. */
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
-import { applyWebFetchTool, DEFAULT_FETCH_MAX_OUTPUT_CHARS, DEFAULT_WEB_TOOL_TIMEOUT_MS, } from '@deepseek-ai/dsh-tool-web';
 import z from '@deepseek-ai/schemastery';
 import { ANYSEARCH_DEFAULT_BASE_URL, AnySearchClient, } from "./client.js";
 import { AnySearchProvider } from "./provider.js";
@@ -64,9 +63,6 @@ export function apply(ctx, config) {
     ctx.provide?.('agentPiAnySearch', { client, apiKeyRef: resolved.apiKeyEnv });
     ctx.web.registerSearchProvider(new AnySearchProvider(client));
     ctx.web.registerFetchProvider(new AnySearchFetchProvider(client));
-    if (ctx.tools.get('web_fetch') === undefined) {
-        applyWebFetchTool(ctx, DEFAULT_WEB_TOOL_TIMEOUT_MS, DEFAULT_FETCH_MAX_OUTPUT_CHARS);
-    }
     registerCapabilitiesTool(ctx, client);
     registerBatchSearchTool(ctx, client, resolved.maxRenderedContentChars);
     registerAdvancedSearchTool(ctx, client, resolved.maxRenderedContentChars);

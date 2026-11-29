@@ -41,7 +41,7 @@ function fixture(t: any) {
   const agent = { session, ctx: { get: (name: string) => name === 'fs' ? fs : services.get(name) }, inbox: {}, status: 'idle' }
   services.set('sessions', { get: (id: string) => id === 'main' ? session : undefined })
   services.set('agents', { get: (id: string) => id === 'main' ? agent : undefined, list: () => [agent] })
-  const ctx = { get: (name: string) => services.get(name), provide: (name: string, value: any) => services.set(name, value), emit: (name: string, value: any) => events.push({ name, value }), on() {}, tools: { register: (value: any) => definitions.set(value.name, value), schemas: () => [] }, systemPrompt: { section() {} }, inject() {} }
+  const ctx = { get: (name: string) => services.get(name), provide: (name: string, value: any) => services.set(name, value), emit: (name: string, value: any) => events.push({ name, value }), on() {}, tools: { register: (value: any) => definitions.set(value.name, value), getAll: () => [] }, systemPrompt: { section() {} }, inject() {} }
   const service = registerTaskGuide(ctx, value => value, cwd)
   const row: Deliverable = { id: 'document', title: '本次成果', path, evidenceIds: [], requirementIds: [], stepIds: [], signature: 'not_required', status: 'draft', checks: [{ kind: 'professional', status: 'passed', detail: '本次项目内容已经独立复核。', fingerprint: hash(bytes) }] }
   const bind = (value: typeof binding | undefined) => setSessionTemplateBindings(kbRoot(), 'main', value ? [value] : [], value ? [value.slug] : [])

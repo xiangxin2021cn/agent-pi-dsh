@@ -24,12 +24,18 @@ const univer037Rc3PeerRange = univer037Alpha5PeerRange + ' || 0.2.1-rc.3'
 const univer038PeerRange = univer036PeerRange + ' || ^0.2.1-rc.3'
 const univer050PeerRange = univer038PeerRange + ' || ^0.2.2-rc.1'
 const univer051Alpha2PeerRange = univer050PeerRange + ' || 0.2.3-alpha.2'
+const univer062PeerRange = '^0.2.0-rc.1 || ^0.2.1-rc.3 || ^0.2.2-rc.1'
+const reviewedNativePeers = {
+  '0.5.1': univer051Alpha2PeerRange,
+  '0.6.2': univer062PeerRange + ' || 0.2.3-alpha.3',
+}
 const univerNativePeerRanges = new Map([
   ['0.3.8', univer038PeerRange],
   ['0.3.9', univer038PeerRange],
   ['0.4.0', univer038PeerRange],
   ['0.5.0', univer050PeerRange],
   ['0.5.1', univer050PeerRange],
+  ['0.6.2', univer062PeerRange],
 ])
 const univer038VendorPeers = {
   '@deepseek-ai/cordis': ['^4.0.2'],
@@ -41,6 +47,10 @@ const univerVendorPeers = {
 }
 
 function vendorPeerRanges(version) {
+  if (version === '0.6.2') return {
+    '@deepseek-ai/cordis': ['^4.0.2', '^4.0.2 || 4.2.0-alpha.2'],
+    '@deepseek-ai/schemastery': ['^3.18.4', '^3.18.4 || 3.20.0-alpha.2'],
+  }
   if (version === '0.5.1') return {
     '@deepseek-ai/cordis': ['^4.0.2', '^4.0.2 || 4.2.0-alpha.1'],
     '@deepseek-ai/schemastery': ['^3.18.1', '^3.18.1 || 3.20.0-alpha.1'],
@@ -53,8 +63,8 @@ export function patchUniver020PeerRanges(source) {
   const manifest = JSON.parse(source)
   const nativeRange = univerNativePeerRanges.get(manifest.version)
   if (manifest.name !== 'dsh-univer-office' || (!nativeRange && !['0.3.5', '0.3.6', '0.3.7'].includes(manifest.version)) || !manifest.peerDependencies) return source
-  const ranges = manifest.version === '0.5.1'
-    ? [nativeRange, univer051Alpha2PeerRange]
+  const ranges = reviewedNativePeers[manifest.version]
+    ? [nativeRange, reviewedNativePeers[manifest.version]]
     : nativeRange
     ? [nativeRange]
     : manifest.version === '0.3.7'
@@ -63,7 +73,7 @@ export function patchUniver020PeerRanges(source) {
     ? [univer036PeerRange, univer036AdaptedPeerRange]
     : [univerPreviousPeerRange, univerRc1PeerRange, univerRc2PeerRange, univer021PeerRange]
   const adaptedRange = ranges.at(-1)
-  for (const name of univerDshPeers) {
+  for (const name of dshPeers(manifest.version)) {
     if (!ranges.includes(manifest.peerDependencies[name])) {
       throw new Error('unexpected Univer DSH peer range: ' + name)
     }
@@ -73,15 +83,19 @@ export function patchUniver020PeerRanges(source) {
     if (!ranges.includes(manifest.peerDependencies[name])) throw new Error('unexpected Univer vendor peer range: ' + name)
     manifest.peerDependencies[name] = ranges.at(-1)
   }
-  return nativeRange && manifest.version !== '0.5.1' ? source : JSON.stringify(manifest, null, 2) + '\n'
+  return nativeRange && !reviewedNativePeers[manifest.version] ? source : JSON.stringify(manifest, null, 2) + '\n'
+}
+
+function dshPeers(version) {
+  return version === '0.6.2' ? [...univerDshPeers, '@deepseek-ai/dsh-sandbox'] : univerDshPeers
 }
 
 export function assertUniver020PeerRanges(manifest) {
   if (!manifest.peerDependencies) return
   const nativeRange = univerNativePeerRanges.get(manifest.version)
-  const adaptedRange = manifest.version === '0.5.1' ? univer051Alpha2PeerRange : nativeRange ?? (manifest.version === '0.3.7' ? univer037Rc3PeerRange
+  const adaptedRange = reviewedNativePeers[manifest.version] ?? nativeRange ?? (manifest.version === '0.3.7' ? univer037Rc3PeerRange
     : manifest.version === '0.3.6' ? univer036AdaptedPeerRange : univer021PeerRange)
-  for (const name of univerDshPeers) {
+  for (const name of dshPeers(manifest.version)) {
     if (manifest.peerDependencies[name] !== adaptedRange) throw new Error('Univer DSH peer adaptation missing: ' + name)
   }
   for (const [name, ranges] of Object.entries(vendorPeerRanges(manifest.version))) {
@@ -228,7 +242,7 @@ export function assertUniverClientCompatibility({ version, source }) {
         'props.useChat((snapshot) => snapshot.timeline)',
         'const matched = selectUniverTurn(props);',
         'id: "univer-turn-preview",',
-        'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+        version === '0.6.2' ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
         'name: "plugins.bundle.config",',
       ]) {
         if (!source.includes(marker)) throw new Error(`dsh-univer-office ${version} native client layout does not match the compatibility contract`)
@@ -298,7 +312,16 @@ export function patchUniverRc3Host(source) {
     if (source.includes("connection.requestRejection(")) throw new Error("Univer rc.3 authentication adaptation is partial")
     return source
   }
-  const replacements = [
+  const replacements = source.includes('function browserRequestRejection(connection, request, peer) {') ? [
+    ["function browserRequestRejection(connection, request, peer) {\n  if (peer !== void 0) return peer.signal.aborted ? 401 : void 0;\n  if (typeof connection.requestRejection === \"function\") return connection.requestRejection(request);\n  return 401;\n}",""],
+    ["browserRequestRejection(connection, request, peer)","univerPeerRejection(peer)"],
+    ["browserRequestRejection(connection, req, peer)","univerPeerRejection(peer)"],
+    ["const { gatewayOrigin, sessions, connection } = options;","const { gatewayOrigin, sessions } = options;"],
+    ["var inject3 = [\"univer\", \"webServer\", \"sessions\", \"connection\"];","var inject3 = [\"univer\", \"webServer\", \"sessions\"];"],
+    ["  const connection = Reflect.get(ctx, \"connection\");\n",""],
+    ["handler: createUniverRouter(ctx.univer, ctx.sessions, connection, sandbox)","handler: createUniverRouter(ctx.univer, ctx.sessions, undefined, sandbox)"],
+    ["      sessions: ctx.sessions,\n      sandbox,\n      connection\n","      sessions: ctx.sessions,\n      sandbox\n"],
+  ] : [
     ["function createUniverRouter(service, sessions, connection) {\n  return async (request, response) => {","function createUniverRouter(service, sessions) {\n  return async (request, response, peer) => {"],
     ["connection.requestRejection(request)","univerPeerRejection(peer)"],
     ["const { gatewayOrigin, sessions, connection } = options;","const { gatewayOrigin, sessions } = options;"],
@@ -314,7 +337,7 @@ export function patchUniverRc3Host(source) {
   ]
   for (const [before, after] of replacements) {
     const count = source.split(before).length - 1
-    const expected = before === "connection.requestRejection(req)" || before === "handler: proxy.httpHandler" ? 2 : 1
+    const expected = before === "browserRequestRejection(connection, req, peer)" || before === "connection.requestRejection(req)" || before === "handler: proxy.httpHandler" ? 2 : 1
     if (count !== expected) throw new Error("Univer rc.3 host layout changed: " + before)
     source = source.replaceAll(before, after)
   }
@@ -350,7 +373,7 @@ export function patchUniverForDshAlpha1({ pluginRoot }) {
       return '017-adapted'
     }
     assertUniverClientCompatibility({ version: manifest.version, source })
-    if (['0.4.0', '0.5.0', '0.5.1'].includes(manifest.version)) {
+    if (['0.4.0', '0.5.0', '0.5.1', '0.6.2'].includes(manifest.version)) {
       const hostPath = join(pluginRoot, 'lib/index.js')
       const original = readFileSync(hostPath, 'utf8')
       const patched = patchUniverRc3Host(original)

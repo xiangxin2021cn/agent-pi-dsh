@@ -293,10 +293,10 @@ export function registerTaskGuide(ctx: any, defineTool: (options: any) => unknow
     },
     async catalogue(agent?: any) {
       const tools = agent?.ctx?.get?.('tools') || ctx.tools
-      const schemas = tools.schemas(agent)
+      const visibleTools = tools.getAll(agent)
       const skillService = agent?.ctx?.get?.('skills') || ctx.get?.('skills')
       const skills = skillService ? await skillService.list({ cwd: agent?.session?.header?.cwd, scope: agent, signal: undefined }) : []
-      const capabilities: Capability[] = [...registry.list(), ...toolCapabilities(schemas)]
+      const capabilities: Capability[] = [...registry.list(), ...toolCapabilities(visibleTools)]
       for (const skill of skills.filter((row: any) => row.invocation?.modelInvocable !== false)) capabilities.push({
         id: `skill:${skill.name}`, owner: skill.provider || 'dsh-native-skill-adapter', version: 'runtime', title: skill.name,
         description: skill.description || skill.name, professions: ['general'], tools: ['skill'], skills: [skill.name], inputs: ['See skill instructions'], outputs: ['See skill instructions'],
@@ -315,7 +315,7 @@ export function registerTaskGuide(ctx: any, defineTool: (options: any) => unknow
           limitations: ['Workflow needs task suitability evaluation; JSON does not provide executable code'], supplements: ['Adapt the requested scope and check installed stage skills'], module: module.id,
         })
       }
-      const available = { tools: schemas.map((row: any) => row.name), skills: skills.filter((row: any) => row.invocation?.modelInvocable !== false).map((row: any) => row.name), enabledModules }
+      const available = { tools: visibleTools.map((row: any) => row.name), skills: skills.filter((row: any) => row.invocation?.modelInvocable !== false).map((row: any) => row.name), enabledModules }
       const state = taskContext(agent)
       return capabilities.map(capability => assessCapability(capability, state?.brief || store.read('catalogue').brief, available))
     },

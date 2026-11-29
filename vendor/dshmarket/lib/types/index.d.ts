@@ -6,8 +6,10 @@ import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import { type MarketConfig } from './routes.ts';
 export declare const name = "dsh-market";
-/** Optional cordis.yml configuration; profile defaults to `web`. */
-export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>>;
+/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. */
+export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>> & {
+    findPluginCommand?: boolean;
+};
 /** dsh 0.1.7+ builds its form from `plugin.Config` and writes `simplify(config)` back, so every field the market reads is named here or the first form save deletes it. Each is loose: an older composition still boots, a mistyped value is dropped, and neither editable field takes a default, so "unconfigured" stays distinguishable (#1144, #229). */
 export declare const Config: z<Schemastery.ObjectS<{
     profile: z<string, string>;
@@ -15,6 +17,7 @@ export declare const Config: z<Schemastery.ObjectS<{
     region: z<string, string>;
     allowRestart: z<boolean, boolean>;
     maxSnapshots: z<number, number>;
+    findPluginCommand: z<boolean, boolean>;
     buildEnv: z<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>>;
 }>, Schemastery.ObjectT<{
     profile: z<string, string>;
@@ -22,6 +25,7 @@ export declare const Config: z<Schemastery.ObjectS<{
     region: z<string, string>;
     allowRestart: z<boolean, boolean>;
     maxSnapshots: z<number, number>;
+    findPluginCommand: z<boolean, boolean>;
     buildEnv: z<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>>;
 }>>;
 /**

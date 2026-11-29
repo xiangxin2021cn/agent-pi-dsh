@@ -7,9 +7,9 @@ if (pkg.version !== '0.3.5') throw new Error('Review the product integration bef
 
 // Stable semver ranges exclude these prerelease host packages.
 const peerVersions = {
-  '@deepseek-ai/dsh-tools': '0.2.3-alpha.2',
-  '@deepseek-ai/cordis': '4.2.0-alpha.1',
-  '@deepseek-ai/schemastery': '3.20.0-alpha.1',
+  '@deepseek-ai/dsh-tools': '0.2.3-alpha.3',
+  '@deepseek-ai/cordis': '4.2.0-alpha.2',
+  '@deepseek-ai/schemastery': '3.20.0-alpha.2',
 }
 for (const [name, version] of Object.entries(peerVersions)) {
   if (!pkg.peerDependencies[name].split(' || ').includes(version)) pkg.peerDependencies[name] += ' || ' + version

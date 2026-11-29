@@ -280,3 +280,20 @@ for (const version of ['0.3.8', '0.3.9', '0.4.0', '0.5.0', '0.5.1']) test(`Offic
   assert.throws(() => patchUniver020PeerRanges(source.replaceAll('^0.2.1-rc.3', '^0.9.0')), /unexpected Univer DSH peer range/)
   assert.throws(() => patchUniver020PeerRanges(source.replace('^4.0.2', '^5.0.0')), /unexpected Univer vendor peer range/)
 })
+
+test('Office 0.6.2 checks the sandbox peer and only adds the reviewed alpha.3 host ranges', () => {
+  const originalRange = '^0.2.0-rc.1 || ^0.2.1-rc.3 || ^0.2.2-rc.1'
+  const peers = Object.fromEntries(['attachment', 'host-webserver', 'llm', 'sandbox', 'session', 'settings', 'skill', 'tools']
+    .map(name => ['@deepseek-ai/dsh-' + name, originalRange]))
+  peers['@deepseek-ai/cordis'] = '^4.0.2'
+  peers['@deepseek-ai/schemastery'] = '^3.18.4'
+  const original = JSON.stringify({ name: 'dsh-univer-office', version: '0.6.2', peerDependencies: peers })
+  const adapted = patchUniver020PeerRanges(original)
+  for (const [name, range] of Object.entries(JSON.parse(adapted).peerDependencies)) {
+    const host = name === '@deepseek-ai/cordis' ? '4.2.0-alpha.2' : name === '@deepseek-ai/schemastery' ? '3.20.0-alpha.2' : '0.2.3-alpha.3'
+    assert.equal(range, peers[name] + ' || ' + host)
+  }
+  assert.equal(patchUniver020PeerRanges(adapted), adapted)
+  delete peers['@deepseek-ai/dsh-sandbox']
+  assert.throws(() => patchUniver020PeerRanges(JSON.stringify({ ...JSON.parse(original), peerDependencies: peers })), /unexpected Univer DSH peer range/)
+})

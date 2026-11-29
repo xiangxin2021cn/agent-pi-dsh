@@ -22,6 +22,10 @@ One-click themes: install, switch live, no restart.
 
 <table>
 <tr>
+<td width="180" align="center"><a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/modelgo-dark.svg"><img src="assets/partners/modelgo.svg" alt="ModelGo" width="150" height="150"></picture></a></td>
+<td>Thanks to <strong>ModelGo</strong> for sponsoring this project!<br>ModelGo provides an enterprise-grade AI model API: one API key reaches the latest mainstream models, including Claude, GPT, Gemini and DeepSeek. <strong>Sign up now for 40% off DeepSeek V4.1 Flash, and get up to $10 extra on your first top-up!</strong> Try it: <a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo website</a></td>
+</tr>
+<tr>
 <td width="180" align="center"><a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme"><img src="assets/partners/qiniu.png" alt="Qiniu Cloud" width="150"></a></td>
 <td>Thanks to <strong>Qiniu Cloud</strong> for sponsoring this project!<br>Qiniu Cloud (02567.HK) runs an enterprise MaaS platform: one place to call 150+ leading models from around the world, compatible with the major model vendors' protocols, covering text, image, audio, video and file processing. It serves more than 1.8 million enterprise developers. <strong>New enterprise users get 20 million tokens free. Year-end offer: new users can <a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme">get up to 1 billion free tokens a day</a>.</strong></td>
 </tr>
@@ -31,17 +35,18 @@ One-click themes: install, switch live, no restart.
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="HuaLongAI" width="150"></a></td>
-<td>Thanks to <strong>HuaLongAI</strong> for sponsoring this project!<br>HuaLongAI is a stable, efficient API relay service focused on Codex, DeepSeek and Claude models: 100% direct from official sources, never diluted, highly available, with average SLA above 99.2%. Billing is transparent, with token-level bills you can verify line by line, and enterprise contracts and invoices are supported. <a href="https://dsh-market.hualong-ai.com/">dsh-market.hualong-ai.com</a></td>
+<td>Thanks to <strong>HuaLongAI</strong> for sponsoring this project!<br>HuaLongAI is a stable, efficient API relay service focused on Codex, DeepSeek and Claude models: 100% direct from official sources, never diluted, highly available, with average SLA above 99.2%. Billing is transparent, with token-level bills you can verify line by line, and enterprise contracts and invoices are supported. <a href="https://dsh-market.hualong-ai.com/">Sign up here for $2 of free credit</a></td>
 </tr>
 </table>
 <!-- sponsors:end -->
 
 ## Install
 
-- **Official DSH Desktop:** Open **Settings → Plugins** in the app, search for
-  `dshmarket`, and install it through the app's plugin manager. No command line
-  is needed.
-- **Regular `dsh web`:** Run this command, then restart `dsh web`:
+- **In the app, no command line (works on DSH Desktop and plain `dsh web`):**
+  open the **Plugins** page, click **Add plugin**, type `dshmarket`, click
+  **Install**, then **Enable now**. A fresh DSH has this button from the start.
+  The package name is `dshmarket`, one word, no hyphen.
+- **Command line (`dsh web`):** Run this command, then restart `dsh web`:
 
   ```sh
   dsh plugin --profile web add dshmarket
@@ -62,7 +67,7 @@ One-click themes: install, switch live, no restart.
 On a machine with DSH Desktop, running `dsh plugin --profile web add dshmarket`
 may report success but installs the market into `profiles/web`, **not** the
 profile used by the Desktop app. It will not appear in Desktop. Install through
-the app's **Settings → Plugins** instead; Desktop's profile is managed by the app.
+the app's **Plugins → Add plugin** instead; Desktop's profile is managed by the app.
 
 Once installed, open **Plugins → Plugin Market** (dsh 0.2.1+). On dsh 0.2.0 and earlier it is under **Settings → Plugin Market**.
 
@@ -145,7 +150,7 @@ its own dsh: it may be older than the one `npm` would give you (#139).
 - **Public update API** — plugin-owned settings pages can use the versioned, capability-gated [update API v1](UPDATE-API-V1.md) (beta) instead of copying package-manager logic or depending on private Market UI responses
 - **Uninstall** — two-step confirm; plugins installed this session are removed live
 - **Hot disable / enable** — toggles write `- id: …` + `disabled: true|false` into the profile's `cordis.patch.yml` (the official patch layer, mechanism ported from [dsh-plugin-hub](https://github.com/Noob-stupid/dsh-plugin-hub)): DSH's HMR re-composes within ~1s, no restart, and the loader re-applies the choice on every boot; hand-edited patch rows show as badges, host-infrastructure plugins are protected from toggling, and a malformed patch file is never made worse
-- **Restart when needed** — changes that cannot hot-load show a one-click restart beside the pending-change banner; the action is restricted to same-origin loopback requests
+- **Restart when needed** — pending changes take effect the next time you restart DeepSeek Harness. If the host supports reloading the market or restarting immediately, the banner asks for confirmation first because active sessions may be interrupted. The host restart endpoint accepts only same-origin loopback requests
 - **Recovery when a restart does not come back** — DSH's boot is all-or-nothing: one plugin that cannot load stops the whole process, and the market's own UI dies with the host it was serving from. Now that failure prompt offers **Adjust plugins**: the ones DSH blamed are marked red and left unticked, you choose what should be enabled at the next start, the choice is written through the same `cordis.patch.yml` rows the market's own toggles use (plus `dsh.profile.bundles` for a disable-carrier), and the boot is retried. It is served by the detached restart helper on the same address the page was already polling, so it works even though the host is gone — and opening the URL fresh renders a standalone version of the same page. When DSH starts normally, none of it appears
 - **Missing tools set up for you** — if a component is missing (pnpm), the market detects it and offers a one-click automatic setup
 - **Log export** — one click produces a sanitized plain-text log for bug reports (home paths and credential shapes are masked; nothing is ever sent anywhere). The market's version sits next to the page heading, so a screenshot of a problem already carries it
@@ -186,7 +191,7 @@ Installs prefer repo-verified npm packages, then author-supplied prebuilt GitHub
 <details>
 <summary>Restart and build settings (systemd, pm2, compilers)</summary>
 
-- One-click restart launches a detached replacement. **When this host is systemd's own service process the button is hidden automatically** — the market would otherwise kill the takeover process along with the unit's cgroup and the service would not come back. The pending-change notice stays visible and says so. Detection requires both a systemd marker AND being the unit's main process, because `INVOCATION_ID` is inherited by every descendant of a unit (an ordinary terminal included) and hiding the button for those would be the worse bug. pm2 and launchd are not detected, so those deployments need the explicit setting below. Either flip **Allow restart** off in **Settings → Plugins → Plugin configuration**, or write it into the profile patch — where it has to sit under `config:`, because the loader passes only that sub-object to a plugin and a top-level `allowRestart:` is silently ignored (#227 by @Fantasymax):
+- When the market handles a host restart, its helper launches a detached replacement after you confirm. **When this host is systemd's own service process the restart button is hidden automatically** — the market would otherwise kill the takeover process along with the unit's cgroup and the service would not come back. The pending-change notice stays visible and says so. Detection requires both a systemd marker AND being the unit's main process, because `INVOCATION_ID` is inherited by every descendant of a unit (an ordinary terminal included) and hiding the button for those would be the worse bug. pm2 and launchd are not detected, so those deployments need the explicit setting below. Either flip **Allow restart** off in **Settings → Plugins → Plugin configuration**, or write it into the profile patch — where it has to sit under `config:`, because the loader passes only that sub-object to a plugin and a top-level `allowRestart:` is silently ignored (#227 by @Fantasymax):
 
   ```yaml
   - id: dsh-market
@@ -198,6 +203,14 @@ Installs prefer repo-verified npm packages, then author-supplied prebuilt GitHub
   **On dsh 0.1.7 and newer there is no switch to flip**: the host derives a plugin's settings from its own Config schema and no longer serves a plugin-registered settings namespace, so the market has no control there. The profile patch below is the way on every host.
 
   `GET /dsh-market/status` reports `"restart": false` once it has taken effect.
+- `/find-plugin` is registered in the chat's slash menu by default. To keep the menu short, set `findPluginCommand: false` under the same `config:`; the market's own AI search keeps working. It is read at startup, so restart dsh after changing it:
+
+  ```yaml
+  - id: dsh-market
+    name: dshmarket
+    config:
+      findPluginCommand: false
+  ```
 - Plugins that compile (native modules) build under the environment the dsh process inherited — which a GUI, a systemd/launchd unit, or a Windows Start-menu launch does **not** inherit from your shell. If a plugin needs a newer compiler than the machine's default (`g++` too old while other work depends on that version), pin the build-time variables with `buildEnv` under `config:` — the config equivalent of `CC=... CXX=... dsh` from a terminal, without changing anything globally. Pinned values may override inherited ones but never the `PATH` or `CI` the market computes for its children (issue #336):
 
   ```yaml
@@ -252,6 +265,13 @@ For teams that want their own plugins next to the public catalog, or need the ma
 - **Same safety boundary**: only entries from loaded catalogs can be installed, and tokens never leave the server
 
 Setup, the full `policy.json` reference and examples: [ENTERPRISE.md](ENTERPRISE.md).
+
+<details>
+<summary>Theming the market panel (theme authors)</summary>
+
+The market takes every color from the host's `--dsw-alias-*` design tokens, so a theme re-skins it by overriding tokens — no selector patching of the market's DOM required, and none possible: the panel's class names are build hashes. [THEMING.md](THEMING.md) lists every token the panel and its imported primitives consume, the stable data-attribute hooks (`data-dsh-market-root`, `[data-dshm-stuck]`, the `--dshm-sticky-bg` contract for wallpaper themes), and a worked example. Under-covering the token list is why a theme's gaps show up in the market panel first — segmented tab rows and selected pills in stock colors are a theme-side token gap, not a market bug.
+
+</details>
 
 ## Friends
 
