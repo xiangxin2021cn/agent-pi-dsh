@@ -19,6 +19,29 @@ test('3.9.3 selects the required Node version and preserves historical pins', ()
   }
 })
 
+test('Linux-only 3.9.3 builds use the exact tag and exclude both Mac jobs', () => {
+  const source = workflow.match(/id: matrix[\s\S]+?<<'NODE'\r?\n([\s\S]+?)\r?\n          NODE/)?.[1]
+  assert.ok(source)
+  function select(tag, refType, extra = {}) {
+    const result = spawnSync(process.execPath, ['--input-type=module'], {
+      input: source.replace(/^          /gm, '').replace(
+        "import { appendFileSync } from 'node:fs'",
+        "const appendFileSync = (_path, value) => process.stdout.write(value)",
+      ),
+      encoding: 'utf8',
+      windowsHide: true,
+      env: { ...process.env, RELEASE_TAG: tag, REF_TYPE: refType, LINUX_ONLY: 'true', MACOS_ONLY: 'false', MACOS_PREVIEW: 'false', ...extra },
+    })
+    if (result.status !== 0) return { error: result.stderr }
+    return JSON.parse(result.stdout.trim().slice('matrix='.length)).include.map(job => job.name)
+  }
+  assert.deepEqual(select('v3.9.3', 'tag'), ['linux-x64'])
+  assert.deepEqual(select('v3.8.9', 'tag'), ['linux-x64'])
+  assert.match(select('v3.9.3', 'branch').error, /requires exact tag dispatch/)
+  assert.match(select('v3.9.3', 'tag', { MACOS_ONLY: 'true' }).error, /without macos_only/)
+  assert.match(select('v3.9.2', 'tag').error, /requires v3\.8\.9 or v3\.9\.3/)
+})
+
 test('3.8.9 macOS uploads require signed and notarized final DMG and ZIP', () => {
   const require = createRequire(new URL('../bundles/tender-host/package.json', import.meta.url))
   const { jobs } = require('js-yaml').load(workflow)

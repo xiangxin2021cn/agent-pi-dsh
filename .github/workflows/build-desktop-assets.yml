@@ -29,7 +29,7 @@ on:
         type: boolean
 
       linux_only:
-        description: Build only Linux assets for the v3.8.9 draft
+        description: Build only Linux assets for a supported release draft
         required: false
         default: false
         type: boolean
@@ -75,7 +75,9 @@ jobs:
             assert.ok(macOnly && !linuxOnly && process.env.ASSEMBLE_WINDOWS !== 'true')
             assert.equal(process.env.REF_TYPE, 'branch')
           }
-          assert.ok(!linuxOnly || (!macOnly && process.env.RELEASE_TAG === 'v3.8.9'), 'Linux-only mode requires v3.8.9 without macos_only')
+          const releaseTag = process.env.RELEASE_TAG
+          assert.ok(!linuxOnly || (!macOnly && ['v3.8.9', 'v3.9.3'].includes(releaseTag)), 'Linux-only mode requires v3.8.9 or v3.9.3 without macos_only')
+          if (linuxOnly && releaseTag === 'v3.9.3') assert.equal(process.env.REF_TYPE, 'tag', '3.9.3 requires exact tag dispatch')
           const include = [
             { os: 'ubuntu-latest', name: 'linux-x64', platform: 'linux', arch: 'x64', node_dist: 'linux-x64', node_ext: 'tar.xz' },
             { os: 'macos-15', name: 'mac-arm64', platform: 'mac', arch: 'arm64', minimum_macos: '15.0.0', node_dist: 'darwin-arm64', node_ext: 'tar.gz' },

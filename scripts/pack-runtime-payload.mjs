@@ -61,6 +61,7 @@ const cadSourceArchive = join(cadCleanOutput, cadSourceName)
 const cadSourceChecksum = `${cadSourceArchive}.sha256`
 const fallbackFontSha256 = 'e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4'
 const dshBuildReceipt = join(root, '.codex-temp', 'dsh-build', dshBuildReceiptName)
+const reuseDshBuild = process.argv.includes('--reuse-verified-dsh-build')
 
 function run(cmd, args, opts = {}) {
   const result = spawnSync(cmd, args, { stdio: 'inherit', ...opts })
@@ -120,7 +121,11 @@ try {
 assertUniverPublicReleaseTree(root, { runtime: false })
 verifyProjectPlanRuntime(root)
 const dshSrc = realpathSync(join(root, 'vendor', 'deepseek-harness'))
-buildDshWithReceipt({ dshRoot: dshSrc, productRoot: root, receiptPath: dshBuildReceipt })
+if (reuseDshBuild) {
+  console.log('reusing an existing DSH build subject to full source and artifact receipt verification')
+} else {
+  buildDshWithReceipt({ dshRoot: dshSrc, productRoot: root, receiptPath: dshBuildReceipt })
+}
 run(process.execPath, ['--test', join(root, 'scripts/attachment-message-v4.test.mjs')])
 verifyDshBuildReceipt({
   dshRoot: dshSrc,
