@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-29",
+  "checkedAt": "2026-12-01",
   "packages": [
     {
       "name": "dshmarket",
@@ -27,6 +27,16 @@
       "adaptation": "vendor/anysearch-dsh/AGENT-PI-ADAPTATION.json",
       "sourceCommit": "d20ab97727b36b4341977e53d7c9b7d2e93d3d03",
       "publishedAt": "2026-10-10T08:56:08.514Z"
+    },
+    {
+      "name": "dsh-unlimited-effort",
+      "version": "0.4.1",
+      "integrity": "sha512-FLfyGlRTXd0JKDz5LVAlb7/mzSAJ4tilbG597nq9WkpF6x7DmjHAx+bhE9PAcvPgJhwo5DiBDD2z7QHmYVIVnA==",
+      "shasum": "cd4fb91c94573bd7964ce6edd99712e2313046ba",
+      "archiveBytes": 19226,
+      "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.4.1.tgz",
+      "sourceCommit": "185ca4b3d334a94a78327b8b47fc52233aa9173a",
+      "adaptation": "vendor/dsh-unlimited-effort/AGENT-PI-ADAPTATION.json"
     }
   ],
   "injector": {

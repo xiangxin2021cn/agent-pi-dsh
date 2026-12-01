@@ -87,9 +87,17 @@ const OAR_TOOL = '@deepseek-ai/dsh-experimental-tool-subagent-oar'
 const AGENT_PI_COMPACTION = 'dsh-agent-pi-compaction'
 const DSH_IM_NAME = '@xmanrui/dsh-im'
 const workbenchSeedPath = join(profileDir, '.agent-pi-workbench-defaults.json')
-const workbenchPriorDeps = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')).dependencies || {} : {}
+const priorManifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')) : {}
+const workbenchPriorDeps = priorManifest.dependencies || {}
 const workbenchSeeded = existsSync(workbenchSeedPath) ? JSON.parse(readFileSync(workbenchSeedPath, 'utf8')) : []
 const workbenchDefaults = workbenchPluginDefaults(workbenchPriorDeps, workbenchSeeded)
+const UNLIMITED_EFFORT = 'dsh-unlimited-effort'
+const bundledUnlimited = join(root, 'vendor', UNLIMITED_EFFORT)
+const priorUnlimited = workbenchPriorDeps[UNLIMITED_EFFORT]
+const hasBundledUnlimited = existsSync(join(bundledUnlimited, 'package.json'))
+const seedUnlimited = hasBundledUnlimited && !pluginRecovery && !priorUnlimited && !workbenchSeeded.includes(UNLIMITED_EFFORT)
+const priorBundles = priorManifest.dsh?.profile?.bundles
+const enableUnlimited = seedUnlimited || (priorUnlimited && (!Array.isArray(priorBundles) || priorBundles.includes(UNLIMITED_EFFORT)))
 const bundles = [
   '@deepseek-ai/dsh-base',
   '@deepseek-ai/dsh-web-app',
@@ -219,6 +227,9 @@ const localPlugins = [
   // this product must use tender. Do not run prepare (it is tsc).
   { name: ANYSEARCH_NAME, dir: bundledAnysearch, updatable: true },
 ]
+if (hasBundledUnlimited && (seedUnlimited || priorUnlimited === 'link:' + bundledUnlimited.replaceAll('\\', '/'))) {
+  localPlugins.push({ name: UNLIMITED_EFFORT, dir: bundledUnlimited })
+}
 if (existsSync(join(bundledUniver, 'package.json'))) {
   localPlugins.push({ name: UNIVER_NAME, dir: bundledUniver, updatable: true })
 }
@@ -323,7 +334,7 @@ function composeBundles(deps) {
   ])
   const extras = []
   const add = (name) => {
-    if (pluginRecovery) return
+    if (pluginRecovery || (name === UNLIMITED_EFFORT && !enableUnlimited)) return
     if (!name || hidden.has(name) || isRetiredPluginName(name) || isRuntimeIncompatibleBundle(name) || bundles.includes(name) || extras.includes(name)) return
     extras.push(name)
   }
@@ -962,4 +973,6 @@ process.stdout.write(`tender profile ready at ${profileDir}\n`)
 process.stdout.write(`router-standard preset at ${routerPresetDest}\n`)
 process.stdout.write(readFileSync(manifestPath, 'utf8'))
 
-writeFileSync(workbenchSeedPath, JSON.stringify(WORKBENCH_PLUGIN_DEFAULTS.map(([name]) => name)) + '\n')
+const seeded = WORKBENCH_PLUGIN_DEFAULTS.map(([name]) => name)
+if (seedUnlimited || priorUnlimited || workbenchSeeded.includes(UNLIMITED_EFFORT)) seeded.push(UNLIMITED_EFFORT)
+writeFileSync(workbenchSeedPath, JSON.stringify(seeded) + '\n')

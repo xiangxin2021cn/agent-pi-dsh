@@ -339,6 +339,47 @@ test('selected installation-provided plugins survive restart without installing 
   assert.ok(!JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles.includes(connectors))
 })
 
+test('bundled unlimited effort is installed once and respects disable and uninstall', t => {
+  const fixture = createFixture(t)
+  const name = 'dsh-unlimited-effort'
+  const manifestPath = join(fixture.home, 'profiles/tender/package.json')
+  const readManifest = () => JSON.parse(readFileSync(manifestPath, 'utf8'))
+  writePackage(fixture.root, join('vendor', name), name)
+
+  runInitializer(fixture)
+  const manifest = readManifest()
+  assert.match(manifest.dependencies[name], /^link:/)
+  assert.ok(manifest.dsh.profile.bundles.includes(name))
+  assert.equal(existsSync(join(fixture.home, 'unlimited-mode.json')), false)
+
+  manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => bundle !== name)
+  writeFixtureFile(manifestPath, JSON.stringify(manifest))
+  runInitializer(fixture)
+  assert.equal(readManifest().dependencies[name], manifest.dependencies[name])
+  assert.ok(!readManifest().dsh.profile.bundles.includes(name))
+
+  delete manifest.dependencies[name]
+  writeFixtureFile(manifestPath, JSON.stringify(manifest))
+  runInitializer(fixture)
+  assert.equal(readManifest().dependencies[name], undefined)
+  assert.ok(!readManifest().dsh.profile.bundles.includes(name))
+})
+
+test('bundled unlimited effort respects an existing user installation', t => {
+  const fixture = createFixture(t)
+  const name = 'dsh-unlimited-effort'
+  const profile = join(fixture.home, 'profiles/tender')
+  const version = '0.4.0'
+  writePackage(fixture.root, join('vendor', name), name)
+  writeFixtureFile(join(profile, 'node_modules', name, 'package.json'), JSON.stringify({ name, version, dsh: { bundle: {} } }))
+  writeFixtureFile(join(profile, 'package.json'), JSON.stringify({ dependencies: { [name]: version }, dsh: { profile: { bundles: [name] } } }))
+  runInitializer(fixture)
+  const manifest = JSON.parse(readFileSync(join(profile, 'package.json'), 'utf8'))
+  assert.equal(manifest.dependencies[name], version)
+  assert.ok(manifest.dsh.profile.bundles.includes(name))
+  assert.equal(JSON.parse(readFileSync(join(profile, 'node_modules', name, 'package.json'), 'utf8')).version, version)
+})
+
 test('alpha.3 retains file observation and stops activating the retired standalone worktree bundle', t => {
   const fixture = createFixture(t)
   const profile = join(fixture.home, 'profiles/tender')

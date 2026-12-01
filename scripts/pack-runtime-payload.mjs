@@ -175,7 +175,7 @@ const productItems = [
   'package.json', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'DSH_PIN', '.gitmodules',
   'release/kernel-version-history.json',
   'vendor/dsh-super-injector', 'vendor/dsh-router-standard', 'vendor/dshmarket',
-  'vendor/anysearch-dsh', 'vendor/dsh-univer-office',
+  'vendor/anysearch-dsh', 'vendor/dsh-univer-office', 'vendor/dsh-unlimited-effort',
   'vendor/README.md', 'vendor/dsh-super-injector.pin', 'vendor/dsh-router-standard.pin',
   'vendor/anysearch-dsh.pin', 'vendor/dsh-univer-office.pin',
   'vendor/core-plugins.pin.json',

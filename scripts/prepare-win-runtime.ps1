@@ -119,6 +119,7 @@ $productItems = @(
   "vendor\dsh-super-injector",
   "vendor\dsh-router-standard",
   "vendor\dshmarket",
+  "vendor\dsh-unlimited-effort",
   "vendor\anysearch-dsh",
   "vendor\README.md",
   "vendor\dsh-super-injector.pin",

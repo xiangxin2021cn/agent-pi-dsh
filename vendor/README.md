@@ -9,6 +9,7 @@ Agent Pi DSH 3.9.3 pins the official DSH 0.2.3-alpha.3 release commit `bb64ccbbf
 | dsh-super-injector | 0.3.5 | Local plugin injection host; incompatible legacy DOM settings section stays disabled. |
 | dsh-router-standard | 0.1.0 compatible runtime | Optional existing preset with snapshotEvents adaptation. Upstream 0.3.0 needs separate session and shell-policy migration. |
 | dsh-univer-office | 0.6.2 | Complete official Office plugin with same-origin viewer, platform runtime and upstream licenses. |
+| dsh-unlimited-effort | 0.4.1 | Opt-in reasoning prompt in the highest supported effort tier. Task and review controls remain authoritative. |
 | dsh-genui | not bundled | Retired from factory profile; market installation remains a user choice. |
 | dsh-vision-router | not bundled | Retired; official DeepSeek model handles native images. |
 

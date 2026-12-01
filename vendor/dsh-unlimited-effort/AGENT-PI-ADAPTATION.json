@@ -1,0 +1,86 @@
+{
+  "schema": "agent-pi-dsh/vendored-npm-adaptation/v1",
+  "name": "dsh-unlimited-effort",
+  "version": "0.4.1",
+  "upstream": {
+    "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.4.1.tgz",
+    "integrity": "sha512-FLfyGlRTXd0JKDz5LVAlb7/mzSAJ4tilbG597nq9WkpF6x7DmjHAx+bhE9PAcvPgJhwo5DiBDD2z7QHmYVIVnA==",
+    "publishedGitHead": "185ca4b3d334a94a78327b8b47fc52233aa9173a"
+  },
+  "changes": {
+    "src/gate.js": "Read the current agent and model selection from the official alpha.3 prompt context.",
+    "src/index.js": "Allow switch changes for an authenticated local owner, use the official request and prompt context, and keep the notice consistent with task completion and pause behavior."
+  },
+  "files": [
+    {
+      "path": "LICENSE",
+      "sourceSha256": "15b207fbefbd9ff32778de35c049e8ad5a6b1fb59d107dae6bde592262bfca3f",
+      "sha256": "15b207fbefbd9ff32778de35c049e8ad5a6b1fb59d107dae6bde592262bfca3f"
+    },
+    {
+      "path": "README.en.md",
+      "sourceSha256": "f8ee46d33cd8e4dbf88008578c2953a6dac05efee1bc990b3ac419eed9039969",
+      "sha256": "f8ee46d33cd8e4dbf88008578c2953a6dac05efee1bc990b3ac419eed9039969"
+    },
+    {
+      "path": "README.md",
+      "sourceSha256": "feac8b2c54a10189c3dbc06a433c8f87507d027a84b1fc325768f1daee7863f6",
+      "sha256": "feac8b2c54a10189c3dbc06a433c8f87507d027a84b1fc325768f1daee7863f6"
+    },
+    {
+      "path": "cordis.patch.yml",
+      "sourceSha256": "e7fae2f6aa61860b9d562c389babf0e8c5300d74fb6b770bc1846eff01e72600",
+      "sha256": "e7fae2f6aa61860b9d562c389babf0e8c5300d74fb6b770bc1846eff01e72600"
+    },
+    {
+      "path": "dsh.plugin.json",
+      "sourceSha256": "59ada7e20fd68b4533914a70e85ddaae96f06a2c2e9ce76e666e91213430ab7f",
+      "sha256": "59ada7e20fd68b4533914a70e85ddaae96f06a2c2e9ce76e666e91213430ab7f"
+    },
+    {
+      "path": "lib/client.js",
+      "sourceSha256": "63f3a2b7476df23ca3f7fe57314c13fa05dae11ef2e171b8abd4d1982ba4f5d1",
+      "sha256": "63f3a2b7476df23ca3f7fe57314c13fa05dae11ef2e171b8abd4d1982ba4f5d1"
+    },
+    {
+      "path": "package.json",
+      "sourceSha256": "3df9d138dbdcdf403867987890fbbaf7f7d028d243ad8153a287640b6dc173be",
+      "sha256": "3df9d138dbdcdf403867987890fbbaf7f7d028d243ad8153a287640b6dc173be"
+    },
+    {
+      "path": "src/client/body.js",
+      "sourceSha256": "39b5b25fefc9f2330e735c598b13f9f4d143daca65fb7eef1941b7291375e3a6",
+      "sha256": "39b5b25fefc9f2330e735c598b13f9f4d143daca65fb7eef1941b7291375e3a6"
+    },
+    {
+      "path": "src/gate.js",
+      "sourceSha256": "a0eaf5ba2f6d609a4f09190037a0b579f0db6e6d96b5e629a31e480a06eaf640",
+      "sha256": "3d03fe8cb39179c594da8cf300721c9e7b27d0ab28868b9f6d8d74c8246b581f"
+    },
+    {
+      "path": "src/index.js",
+      "sourceSha256": "f073c732ff15d77b324f017051da775871ab8b749d1d55314eb337e41480782a",
+      "sha256": "8a9c2ac3678c2bc510bc7fbaebd387d613eaf724cff67f8cd96f72ef77273016"
+    },
+    {
+      "path": "src/route.js",
+      "sourceSha256": "6da9373013750c0a8a6ba443892c53d0f000586a739b140d324fe846924d8132",
+      "sha256": "6da9373013750c0a8a6ba443892c53d0f000586a739b140d324fe846924d8132"
+    },
+    {
+      "path": "src/shared/decide.js",
+      "sourceSha256": "b0bfae977d62ee2ad6c177282c1314e57b3b5b60045c8a5f9a9bad0da6e54f10",
+      "sha256": "b0bfae977d62ee2ad6c177282c1314e57b3b5b60045c8a5f9a9bad0da6e54f10"
+    },
+    {
+      "path": "src/state.js",
+      "sourceSha256": "67f68544e31624d00fead2cc8761207e08d950f9bb65f713b98d79a59d759c2b",
+      "sha256": "67f68544e31624d00fead2cc8761207e08d950f9bb65f713b98d79a59d759c2b"
+    },
+    {
+      "path": "tools/check.mjs",
+      "sourceSha256": "d72ac79d54e80d56dcaa75113f3772ed49f6f18694608d0a2cd59684e7bbda6a",
+      "sha256": "d72ac79d54e80d56dcaa75113f3772ed49f6f18694608d0a2cd59684e7bbda6a"
+    }
+  ]
+}

@@ -262,3 +262,12 @@ from https://github.com/deepseek-harness/libreoffice-kit. Its matching platform
 engine is distributed with the upstream integrity manifest, `sources/` recipes
 and patches, and `licenses/` notices intact. Windows/macOS use native engines;
 Linux uses the upstream WASM engine. These terms do not change Univer licensing.
+
+## dsh-unlimited-effort
+
+The bundled dsh-unlimited-effort 0.4.1 is distributed under the MIT license.
+Agent Pi adapts its prompt context and session switch to the DSH host.
+The upstream copyright notice is included in `vendor/dsh-unlimited-effort/LICENSE`.
+
+Source and archive integrity are recorded in `vendor/core-plugins.pin.json`.
+https://github.com/lizilong1993/dsh-unlimited-effort

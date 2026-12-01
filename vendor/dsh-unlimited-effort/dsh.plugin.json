@@ -1,0 +1,16 @@
+{
+  "id": "dsh-external/dsh-unlimited-effort",
+  "version": "0.4.1",
+  "main": "./src/index.js",
+  "description": "输入框 ∞ 开关：最高推理档位下点击后，向系统提示词追加一段「用量无上限」宣告。",
+  "engines": {
+    "dsh": ">=0.2.0-rc.1 <0.3.0-0"
+  },
+  "contributes": {
+    "tools": [],
+    "skills": []
+  },
+  "client": {
+    "main": "./lib/client.js"
+  }
+}
