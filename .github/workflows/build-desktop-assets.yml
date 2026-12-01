@@ -77,7 +77,10 @@ jobs:
           }
           const releaseTag = process.env.RELEASE_TAG
           assert.ok(!linuxOnly || (!macOnly && ['v3.8.9', 'v3.9.3'].includes(releaseTag)), 'Linux-only mode requires v3.8.9 or v3.9.3 without macos_only')
-          if (linuxOnly && releaseTag === 'v3.9.3') assert.equal(process.env.REF_TYPE, 'tag', '3.9.3 requires exact tag dispatch')
+          if (releaseTag === 'v3.9.3') {
+            assert.ok(linuxOnly, '3.9.3 workflow builds Linux only; Mac release requires the signed build')
+            assert.equal(process.env.REF_TYPE, 'tag', '3.9.3 requires exact tag dispatch')
+          }
           const include = [
             { os: 'ubuntu-latest', name: 'linux-x64', platform: 'linux', arch: 'x64', node_dist: 'linux-x64', node_ext: 'tar.xz' },
             { os: 'macos-15', name: 'mac-arm64', platform: 'mac', arch: 'arm64', minimum_macos: '15.0.0', node_dist: 'darwin-arm64', node_ext: 'tar.gz' },
@@ -252,6 +255,17 @@ jobs:
           mkdir -p payload
           tar -xzf release-inputs/runtime-payload-*.tar.gz -C payload
           ls payload
+          if [ "$RELEASE_TAG" = v3.9.3 ]; then
+            cmp DSH_PIN payload/product/DSH_PIN
+            node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { readFileSync } from 'node:fs'
+          import { isOnDemandOfficeRelease } from './scripts/verify-unbundled-office.mjs'
+          assert.ok(isOnDemandOfficeRelease('payload/product'), 'expected the 3.9.3 mainline payload')
+          assert.equal(JSON.parse(readFileSync('payload/desktop/package.json')).version, '3.9.3')
+          NODE
+            node scripts/verify-unbundled-office.mjs payload/product payload/deepseek-harness
+          fi
 
       - name: Verify clean CAD runtime against corresponding source
         run: |
@@ -310,8 +324,10 @@ jobs:
           (cd payload/product/packages/business-core && npm ci --omit=dev --ignore-scripts --no-fund --no-audit)
           rm payload/product/bundles/tender-host/node_modules/@mlightcad/libredwg-web/wasm/libredwg-web.wasm
           rm payload/product/bundles/tender-host/node_modules/@mlightcad/libredwg-converter/dist/libredwg-web.wasm
-          node payload/product/scripts/install-univer-runtime-deps.mjs payload/product/vendor/dsh-univer-office
-          node payload/product/scripts/univer-public-release.mjs assert-tree payload/product
+          if [ "$RELEASE_TAG" != v3.9.3 ]; then
+            node payload/product/scripts/install-univer-runtime-deps.mjs payload/product/vendor/dsh-univer-office
+            node payload/product/scripts/univer-public-release.mjs assert-tree payload/product
+          fi
 
       - name: Download Node runtime binary
         run: |
@@ -330,7 +346,9 @@ jobs:
           mkdir -p node-runtime
           tar -xf node-runtime.archive -C node-runtime --strip-components=1
           node-runtime/bin/node --version
-          node-runtime/bin/node payload/product/scripts/install-univer-runtime-deps.mjs payload/product/vendor/dsh-univer-office --verify-only
+          if [ "$RELEASE_TAG" != v3.9.3 ]; then
+            node-runtime/bin/node payload/product/scripts/install-univer-runtime-deps.mjs payload/product/vendor/dsh-univer-office --verify-only
+          fi
 
       - name: Prepare pinned pnpm for the installed app
         run: |
@@ -591,6 +609,10 @@ jobs:
           if [ ${#assets[@]} -ne 2 ]; then
             echo "expected exactly two ${{ matrix.platform }} assets, found ${#assets[@]}" >&2
             exit 1
+          fi
+          if [ "$RELEASE_TAG" = v3.9.3 ] && [ "${{ matrix.platform }}" = linux ]; then
+            app=payload/desktop/dist-unpacked/linux-unpacked/resources/runtime
+            node scripts/verify-unbundled-office.mjs "$app/product" "$app/deepseek-harness"
           fi
           printf '%s\n' "${assets[@]}"
           checksum_assets=()

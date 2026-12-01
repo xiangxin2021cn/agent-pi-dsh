@@ -10,8 +10,8 @@
 //
 // The dsh tree must already contain built lib/ output, apps/web/dist, and a
 // platform-correct node_modules (run `pnpm install --prod` in it first).
-// The product must include the pinned Office plugin with target-platform
-// dependencies installed by install-univer-runtime-deps.mjs.
+// Releases with a preinstalled Office plugin require its platform dependencies.
+// On-demand releases verify that neither the plugin nor its SDKs are bundled.
 
 import { cpSync, existsSync, mkdirSync, rmSync, statSync, chmodSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -21,6 +21,7 @@ import { dshBuildReceiptName, verifyDshBuildReceipt } from './dsh-build-receipt.
 import { verifyDshRuntime } from './verify-dsh-runtime.mjs'
 import { verifyProjectPlanRuntime } from './verify-project-plan-runtime.mjs'
 import { assertUniverPublicReleaseTree } from './univer-public-release.mjs'
+import { assertUnbundledOffice, isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 import { isSelectedMainline, verifyDistributionRuntime } from './dsh-distribution-policy.mjs'
 
 export function stageNodeRuntime(nodeArchiveDir, pnpmPackageDir, nodeDir, packageManager) {
@@ -95,7 +96,9 @@ if (!existsSync(join(product, 'package.json'))) {
   console.error(`product tree missing package.json under ${product}`)
   process.exit(1)
 }
-assertUniverPublicReleaseTree(product)
+const officeOnDemand = isOnDemandOfficeRelease(product)
+if (officeOnDemand) assertUnbundledOffice(product, dsh)
+else assertUniverPublicReleaseTree(product)
 verifyProjectPlanRuntime(product)
 verifyDshBuildReceipt({
   dshRoot: dsh,
@@ -119,7 +122,8 @@ function stage(label, src, dest) {
 
 stage('product', product, join(runtime, 'product'))
 stage('deepseek-harness', dsh, join(runtime, 'deepseek-harness'))
-assertUniverPublicReleaseTree(join(runtime, 'product'))
+if (officeOnDemand) assertUnbundledOffice(join(runtime, 'product'), join(runtime, 'deepseek-harness'))
+else assertUniverPublicReleaseTree(join(runtime, 'product'))
 verifyProjectPlanRuntime(join(runtime, 'product'))
 verifyDshBuildReceipt({
   dshRoot: join(runtime, 'deepseek-harness'),

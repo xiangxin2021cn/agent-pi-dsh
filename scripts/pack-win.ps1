@@ -3,12 +3,11 @@ param(
   [switch]$DirOnly,
   [switch]$ReuseUnpacked,
   [switch]$ToolchainOnly,
-  [switch]$IncludeLicensedUniver = $true,
+  [switch]$IncludeLicensedUniver,
   [string]$CadCleanOutput = $env:AGENT_PI_CAD_CLEAN_OUTPUT
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $IncludeLicensedUniver) { throw "Desktop releases require the complete official Univer Office plugin" }
 $Root = Split-Path -Parent $PSScriptRoot
 $Desktop = Join-Path $Root "apps\desktop"
 $DesktopConfig = Get-Content (Join-Path $Desktop "package.json") -Raw | ConvertFrom-Json
@@ -483,8 +482,8 @@ if ($ReuseUnpacked -and (Test-Path $unpackedProduct)) {
     & node (Join-Path $Root "scripts\installer-univer-lifecycle.mjs") verify-product $unpackedProduct --required
     if ($LASTEXITCODE -ne 0) { throw "unpacked licensed Univer verification failed" }
   } else {
-    & node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $unpackedProduct
-    if ($LASTEXITCODE -ne 0) { throw "unpacked public Univer release boundary failed" }
+    & node (Join-Path $Root "scripts\verify-unbundled-office.mjs") $unpackedProduct
+    if ($LASTEXITCODE -ne 0) { throw "unpacked public Office release boundary failed" }
   }
   $retiredSkill = Join-Path $unpackedProduct "skills\j-space"
   if (Test-Path $retiredSkill) {
@@ -501,8 +500,13 @@ if ($ReuseUnpacked -and (Test-Path $unpackedProduct)) {
     }
   }
 }
-& node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $unpackedProduct
-if ($LASTEXITCODE -ne 0) { throw "unpacked official Univer distribution is incomplete" }
+if ($IncludeLicensedUniver) {
+  & node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $unpackedProduct
+  if ($LASTEXITCODE -ne 0) { throw "unpacked official Univer distribution is incomplete" }
+} else {
+  & node (Join-Path $Root "scripts\verify-unbundled-office.mjs") $unpackedProduct (Join-Path $unpacked "resources\runtime\deepseek-harness")
+  if ($LASTEXITCODE -ne 0) { throw "unpacked Windows package contains an unexpected Office bundle" }
+}
 $unpackedCadViewer = Join-Path $unpackedProduct "bundles\tender-web\lib\cad-viewer"
 Install-CadCleanRuntime $unpackedCadViewer "unpacked runtime"
 & node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $unpackedProduct

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve, join, dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { assertUniverPublicReleaseTree } from './univer-public-release.mjs'
+import { assertUnbundledOffice, isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 
 const forbiddenNames = new Set(['.git', 'node_modules'])
 
@@ -24,7 +25,9 @@ function verifyDesktopImports(desktop) {
 export function verifyRuntimePayloadStage(stage) {
   const root = resolve(stage)
   verifyDesktopImports(join(root, 'desktop'))
-  assertUniverPublicReleaseTree(join(root, 'product'), { runtime: false })
+  const product = join(root, 'product')
+  if (isOnDemandOfficeRelease(product)) assertUnbundledOffice(root)
+  else assertUniverPublicReleaseTree(product, { runtime: false })
   const pending = [root]
   while (pending.length > 0) {
     const directory = pending.pop()

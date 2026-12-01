@@ -1,5 +1,14 @@
 # Third-party notices
 
+## 3.9.3 public release
+
+Univer Office integration remains available as an optional plugin installed
+through the official DSH plugin manager. The public mainline installers
+omit the Univer Office distribution and Univer Pro SDK. Existing
+user-managed installations are loaded from the user's own profile.
+Historical notices below describe their respective releases.
+
+
 ## 3.8.7 component update
 
 The official DSH master snapshot is fixed at

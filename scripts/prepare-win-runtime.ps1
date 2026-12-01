@@ -1,14 +1,13 @@
 param(
   [switch]$FullCopy,
   [switch]$Measure,
-  [switch]$IncludeLicensedUniver = $true,
+  [switch]$IncludeLicensedUniver,
   [string]$DshBuildReceipt,
   [string]$BimRuntimeSource = $env:AGENT_PI_BIM_RUNTIME_SOURCE,
   [switch]$BimLocalValidationOnly = ($env:AGENT_PI_BIM_LOCAL_ONLY -eq "1")
 )
 
 $ErrorActionPreference = "Stop"
-if (-not $IncludeLicensedUniver) { throw "Desktop releases require the complete official Univer Office plugin" }
 $Root = Split-Path -Parent $PSScriptRoot
 $Desktop = Join-Path $Root "apps\desktop"
 $Runtime = Join-Path $Desktop "runtime"
@@ -128,11 +127,25 @@ $productItems = @(
   "vendor\core-plugins.pin.json"
 )
 if ($IncludeLicensedUniver) {
-  # Keep the official plugin and its upstream licenses in every desktop build.
+  # Explicit opt-in for an authorized build containing the official plugin.
   $productItems += @(
     "vendor\dsh-univer-office",
     "vendor\dsh-univer-office.pin"
   )
+} else {
+  # A preceding local Office-enabled build may have left installer-owned files.
+  $vendorStage = [System.IO.Path]::GetFullPath((Join-Path $Product "vendor"))
+  $officeStage = Join-Path $vendorStage "dsh-univer-office"
+  $officeEntry = Get-Item -LiteralPath $officeStage -Force -ErrorAction SilentlyContinue
+  if ($officeEntry) {
+    $resolvedOffice = (Resolve-Path -LiteralPath $officeStage).Path
+    if ($resolvedOffice -cne $officeStage -or ($officeEntry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      throw "Refusing to replace an unexpected Office directory in Windows staging"
+    }
+    Remove-Item -LiteralPath $resolvedOffice -Recurse -Force
+  }
+  $officePin = Join-Path $vendorStage "dsh-univer-office.pin"
+  if (Test-Path -LiteralPath $officePin -PathType Leaf) { Remove-Item -LiteralPath $officePin -Force }
 }
 foreach ($item in $productItems) {
   $src = Join-Path $Root $item
@@ -208,8 +221,13 @@ if ($BimRuntimeSource) {
 & $nodeDest (Join-Path $Root "scripts\verify-engineering-runtime.mjs") $Product
 if ($LASTEXITCODE -ne 0) { throw "Staged engineering PDF/CAD native runtime verification failed" }
 
-& $node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $Product
-if ($LASTEXITCODE -ne 0) { throw "official Univer runtime verification failed" }
+if ($IncludeLicensedUniver) {
+  & $node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $Product
+  if ($LASTEXITCODE -ne 0) { throw "official Univer runtime verification failed" }
+} else {
+  & $node (Join-Path $Root "scripts\verify-unbundled-office.mjs") $Product
+  if ($LASTEXITCODE -ne 0) { throw "Windows staging contains an unexpected Office bundle" }
+}
 
 $dshLink = Get-Item -LiteralPath $Dsh
 if ($dshLink.LinkType) {

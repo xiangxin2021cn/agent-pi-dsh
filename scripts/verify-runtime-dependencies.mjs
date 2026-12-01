@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { distributionPolicy, isSelectedMainline } from './dsh-distribution-policy.mjs'
+import { isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 
 // Adapt the official Desktop dependency-graph check to our existing HTTP shell
 // and pnpm workspace layout. Inspect manifests rather than require.resolve(name):
@@ -41,6 +42,10 @@ export function verifyDependencyClosure(roots, runtimeRoots = roots) {
 export function verifyProductDependencyClosure(dsh, product) {
   const roots = [join(dsh, 'apps/cli')]
   if (isSelectedMainline(product)) roots.push(...distributionPolicy.requiredWorkspaces.map(path => join(dsh, path)))
-  if (product) roots.push(...['bundles/tender-host', 'packages/business-core', 'vendor/dsh-univer-office'].map(path => join(product, path)))
+  if (product) {
+    roots.push(join(product, 'bundles/tender-host'), join(product, 'packages/business-core'))
+    const office = join(product, 'vendor/dsh-univer-office')
+    if (existsSync(office) || !isOnDemandOfficeRelease(product)) roots.push(office)
+  }
   return verifyDependencyClosure(roots, [dsh, ...(product ? [product] : [])])
 }

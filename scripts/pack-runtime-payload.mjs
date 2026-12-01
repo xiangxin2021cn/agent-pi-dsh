@@ -40,6 +40,7 @@ import {
   assertUniverPublicReleaseTree,
 } from './univer-public-release.mjs'
 import { materializeDshUniverOffice } from './materialize-dsh-univer-office.mjs'
+import { isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 import { isSelectedMainline, stageDistributionManifests } from './dsh-distribution-policy.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -62,6 +63,7 @@ const cadSourceChecksum = `${cadSourceArchive}.sha256`
 const fallbackFontSha256 = 'e2bc8a2e7f37474b774fff8db758681ece40bb6947a90d571bce9dd60671a8e4'
 const dshBuildReceipt = join(root, '.codex-temp', 'dsh-build', dshBuildReceiptName)
 const reuseDshBuild = process.argv.includes('--reuse-verified-dsh-build')
+const officeOnDemand = isOnDemandOfficeRelease(root)
 
 function run(cmd, args, opts = {}) {
   const result = spawnSync(cmd, args, { stdio: 'inherit', ...opts })
@@ -113,12 +115,14 @@ function verifyCadViewerAssets(dir, label) {
 verifyWritingDnaSkill(root)
 run(process.execPath, [join(root, 'scripts', 'kernel-version-policy.mjs'), '--history'])
 run(process.execPath, [join(root, 'scripts', 'apply-dsh-patches.mjs')])
-try {
+if (!officeOnDemand) {
+  try {
+    assertUniverPublicReleaseTree(root, { runtime: false })
+  } catch {
+    await materializeDshUniverOffice({ root })
+  }
   assertUniverPublicReleaseTree(root, { runtime: false })
-} catch {
-  await materializeDshUniverOffice({ root })
 }
-assertUniverPublicReleaseTree(root, { runtime: false })
 verifyProjectPlanRuntime(root)
 const dshSrc = realpathSync(join(root, 'vendor', 'deepseek-harness'))
 if (reuseDshBuild) {
@@ -180,7 +184,8 @@ const productItems = [
   'package.json', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md', 'DSH_PIN', '.gitmodules',
   'release/kernel-version-history.json',
   'vendor/dsh-super-injector', 'vendor/dsh-router-standard', 'vendor/dshmarket',
-  'vendor/anysearch-dsh', 'vendor/dsh-univer-office', 'vendor/dsh-unlimited-effort',
+  'vendor/anysearch-dsh', 'vendor/dsh-unlimited-effort',
+  ...(officeOnDemand ? [] : ['vendor/dsh-univer-office']),
   'vendor/README.md', 'vendor/dsh-super-injector.pin', 'vendor/dsh-router-standard.pin',
   'vendor/anysearch-dsh.pin', 'vendor/dsh-univer-office.pin',
   'vendor/core-plugins.pin.json',
@@ -201,7 +206,7 @@ for (const item of productItems) {
   }
 }
 verifyWritingDnaSkill(productDest)
-assertUniverPublicReleaseTree(productDest, { runtime: false })
+if (!officeOnDemand) assertUniverPublicReleaseTree(productDest, { runtime: false })
 verifyCadHostCleanRelease(productDest)
 verifyProjectPlanRuntime(productDest, { portable: true })
 const stagedCadViewer = join(productDest, 'bundles', 'tender-web', 'lib', 'cad-viewer')

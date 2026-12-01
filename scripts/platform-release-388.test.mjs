@@ -39,6 +39,7 @@ test('Linux-only 3.9.3 builds use the exact tag and exclude both Mac jobs', () =
   assert.deepEqual(select('v3.8.9', 'tag'), ['linux-x64'])
   assert.match(select('v3.9.3', 'branch').error, /requires exact tag dispatch/)
   assert.match(select('v3.9.3', 'tag', { MACOS_ONLY: 'true' }).error, /without macos_only/)
+  assert.match(select('v3.9.3', 'tag', { LINUX_ONLY: 'false' }).error, /Mac release requires the signed build/)
   assert.match(select('v3.9.2', 'tag').error, /requires v3\.8\.9 or v3\.9\.3/)
 })
 
@@ -58,7 +59,7 @@ test('3.8.9 macOS uploads require signed and notarized final DMG and ZIP', () =>
   assert.notEqual(mac.identity, null, 'explicitly null identity bypasses Electron signing')
   assert.equal(unsigned.if, "matrix.platform != 'mac' || inputs.tag != 'v3.8.9'")
   for (const step of [sign, notarize, verify, checksums, stage]) {
-    assert.equal(step.if, "matrix.platform == 'mac' && inputs.tag == 'v3.8.9'")
+    assert.equal(step.if, "matrix.platform == 'mac' && inputs.tag == 'v3.8.9' && !inputs.macos_preview")
     assert.equal(step['continue-on-error'], undefined)
   }
   assert.ok(steps.indexOf(sign) < steps.indexOf(notarize))
@@ -84,11 +85,12 @@ test('3.8.9 macOS uploads require signed and notarized final DMG and ZIP', () =>
   const mac27 = jobs['verify-macos-27']
   const macUpload = jobs['upload-macos']
   const compatibility = mac27.steps.at(-1).run
-  const release = macUpload.steps.at(-1).run
+  const release = macUpload.steps.find(step => step.name === 'Upload both validated macOS packages to the draft').run
+  const readback = macUpload.steps.at(-1).run
   assert.equal(mac27['runs-on'], 'xcode-27')
   assert.equal(mac27.needs, 'build')
   assert.equal(macUpload.needs, 'verify-macos-27')
-  assert.equal(mac27.if, "inputs.tag == 'v3.8.9' && !inputs.assemble_windows && !inputs.linux_only")
+  assert.equal(mac27.if, "inputs.tag == 'v3.8.9' && !inputs.assemble_windows && !inputs.linux_only && !inputs.macos_preview")
   assert.equal(macUpload.if, mac27.if)
   assert.equal(mac27.steps[1].with.name, 'release-mac-arm64')
   assert.match(compatibility, /sw_vers -productVersion/)
@@ -97,6 +99,7 @@ test('3.8.9 macOS uploads require signed and notarized final DMG and ZIP', () =>
   assert.match(release, /gh release view [\s\S]+\.isDraft\)" = true/)
   assert.match(release, /for arch in arm64 x64/)
   assert.match(release, /sha256sum -c [\s\S]+gh release upload/)
+  assert.match(readback, /gh release download [\s\S]+sha256sum -c/)
 })
 
 test('3.8.8 maintenance workflows check out application scripts from the immutable tag', () => {

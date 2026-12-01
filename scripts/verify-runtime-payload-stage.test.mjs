@@ -29,7 +29,7 @@ const nativeClient = [
   '}',
   'var inject = ["slots", "locale", "conversation", "uiConversation"];',
   'id: "univer-turn-preview",',
-  'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+  pin.version === '0.6.2' ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
   'name: "plugins.bundle.config",',
   '',
 ].join('\n')
@@ -40,7 +40,7 @@ function write(path, content) {
   writeFileSync(path, content)
 }
 
-function fixture(t) {
+function fixture(t, { withOffice = true } = {}) {
   const stage = mkdtempSync(join(tmpdir(), 'agent-pi-payload-stage-'))
   t.after(() => rmSync(stage, { recursive: true, force: true }))
   const product = join(stage, 'product')
@@ -56,16 +56,18 @@ function fixture(t) {
     ['cordis.patch.yml', '- insert:\n    - id: univer\n      name: dsh-univer-office\n'],
     ['package.json', JSON.stringify({ name: pin.name, version: pin.version, license: pin.license, dsh: { bundle: { patch: './cordis.patch.yml' } } })],
   ]
-  for (const [name, content] of files) write(join(plugin, name), content)
-  write(join(plugin, 'AGENT-PI-VENDOR-RECEIPT.json'), JSON.stringify({
-    schema: 'agent-pi-dsh/univer-office-vendor-receipt/v1',
-    package: { name: pin.name, version: pin.version, license: pin.license }, source: pin.source,
-    tarball: { url: pin.tarball, integrity: pin.integrity, shasum: pin.shasum, bytes: pin.archiveBytes, entries: pin.archiveEntries },
-    compatibilityPatch: { path: 'scripts/patch-univer-alpha1.mjs', sha256: sha(patch) },
-    patchedClient: { path: 'lib/client.js', sha256: sha(Buffer.from(nativeClient)) },
-    files: files.map(([path, content]) => ({ path, size: Buffer.byteLength(content), sha256: sha(content) }))
-      .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-  }))
+  if (withOffice) {
+    for (const [name, content] of files) write(join(plugin, name), content)
+    write(join(plugin, 'AGENT-PI-VENDOR-RECEIPT.json'), JSON.stringify({
+      schema: 'agent-pi-dsh/univer-office-vendor-receipt/v1',
+      package: { name: pin.name, version: pin.version, license: pin.license }, source: pin.source,
+      tarball: { url: pin.tarball, integrity: pin.integrity, shasum: pin.shasum, bytes: pin.archiveBytes, entries: pin.archiveEntries },
+      compatibilityPatch: { path: 'scripts/patch-univer-alpha1.mjs', sha256: sha(patch) },
+      patchedClient: { path: 'lib/client.js', sha256: sha(Buffer.from(nativeClient)) },
+      files: files.map(([path, content]) => ({ path, size: Buffer.byteLength(content), sha256: sha(content) }))
+        .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+    }))
+  }
   write(join(product, 'vendor/dsh-univer-office.pin'), JSON.stringify(pin))
   write(join(product, 'scripts/patch-univer-alpha1.mjs'), patch)
   write(join(stage, 'deepseek-harness/package.json'), '{}\n')
@@ -123,5 +125,21 @@ test('portable runtime payload still rejects missing or modified official Office
     const result = run(stage)
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /missing receipted file|mismatch/)
+  })
+})
+
+
+test('3.9.3 mainline portable runtime accepts Office on demand and rejects bundled components', async (t) => {
+  for (const bundled of [null, 'product/vendor/dsh-univer-office/package.json', 'deepseek-harness/vendor/@univerjs-pro/exchange-client/package.json']) await t.test(bundled ?? 'Office on demand', (t) => {
+    const { stage } = fixture(t, { withOffice: false })
+    write(join(stage, 'product/package.json'), JSON.stringify({ version: '3.9.3', agentPiProduct: { edition: 'mainline' } }))
+    if (bundled) write(join(stage, bundled), '{}')
+    const result = run(stage)
+    if (bundled) {
+      assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /contains a bundled Office component/)
+    } else {
+      assert.equal(result.status, 0, result.stderr || result.stdout)
+    }
   })
 })
