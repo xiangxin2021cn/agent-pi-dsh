@@ -27,34 +27,97 @@
   "patched": {
     "manifest": {
       "path": "bundles/tender-host/lib/cad-decoder/CAD-HOST-CLEAN-BUILD.json",
-      "bytes": 4211,
-      "sha256": "268052363d396c8c2a5a85fd268ef597720a182bdb95b4791fb6ddf1a7026a2b"
+      "bytes": 4708,
+      "sha256": "88333d20dfcef14b10ae8c0e1a07cddfe937bb44851c9878f1315efb75397685"
+    },
+    "worker": {
+      "path": "bundles/tender-host/lib/cad-decoder/libredwg-parser-worker.js",
+      "bytes": 442800,
+      "sha256": "a0205ac4cf91f7161e54d43bd55cfa7303ce8e03ad64b4989ee395a4dd77f72a"
     },
     "wasm": {
       "path": "bundles/tender-host/lib/cad-decoder/libredwg-web.wasm",
-      "bytes": 10821107,
-      "sha256": "9f68e44c503730372e04552df703fae9807638448c61dc5b042f5f6f6ae82543"
+      "bytes": 7865675,
+      "sha256": "8803719fbe2f6961e0d90f25d46080c9474d891880970a58bba61e05d19c6b43"
     },
-    "decoderVersion": "0.7.10+bit-cursor-fix.1",
+    "decoderVersion": "0.9.11+bit-cursor-fix.1",
     "sourceArchive": {
-      "path": "sources/Agent-Pi-DSH-3.8.2-CAD-host-corresponding-source.tar.gz",
-      "bytes": 25450749,
-      "sha256": "c13fb769abb0a61832c86d620e2a0bb849bc69ef43fd634edd900810abb74806"
+      "path": "sources/Agent-Pi-DSH-3.9.6-CAD-host-corresponding-source.tar.gz",
+      "bytes": 24807111,
+      "sha256": "dd7b704bb6668add9959e6996d5de17fe7605c9624cbd78d86619763f930dc02"
     }
   },
   "compatibility": {
-    "method": "Actual compiled browser worker in Node VM browser shim; full parsed result crosses real Node Worker structured-clone boundary. WebGL/browser visual rendering is not tested.",
-    "drawingSha256": "30b7062c7cf1c796ff664290f723279e27f132c88c6c414fe10da742284602b3",
-    "workerSha256": "16c4af3d3d8c99689601171f0bef016b65a41511267f4cfe4712322c7c5e663d",
-    "wasmSha256": "9f68e44c503730372e04552df703fae9807638448c61dc5b042f5f6f6ae82543",
-    "result": {
-      "entities": 110908,
-      "inserts": 8414,
-      "unresolvedBlocks": 0,
-      "unresolvedLayers": 0,
-      "solids": 57,
-      "splines": 398,
-      "embeddedObjects": 97
-    }
+    "method": "Chromium opened public example_2000 and example_2018 via the paired worker and WASM. Model counts and DXF checks from the clean host on six upstream examples.",
+    "workerSha256": "a0205ac4cf91f7161e54d43bd55cfa7303ce8e03ad64b4989ee395a4dd77f72a",
+    "wasmSha256": "8803719fbe2f6961e0d90f25d46080c9474d891880970a58bba61e05d19c6b43",
+    "samples": [
+      {
+        "file": "example_2000.dwg",
+        "sha256": "34574244d7556d1ef7b437443d9b3d1ad8662e1c669c42d80cff6a8a19799be9",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": false,
+        "eof": true
+      },
+      {
+        "file": "example_2004.dwg",
+        "sha256": "e72d5e86d5d36d64b08822fb25a46079f592fd895a6157b1b8d9b07775e06108",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": true,
+        "eof": true
+      },
+      {
+        "file": "example_2007.dwg",
+        "sha256": "fe2d27229f67ae801b64cc01b50d4f7cdf53770de3e23640be9c24a14de5bc12",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": true,
+        "eof": true
+      },
+      {
+        "file": "example_2010.dwg",
+        "sha256": "457fb3d06cacd16dd945b7342651bebdefde03d7eca0d1bd5743c6730e436634",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": true,
+        "eof": true
+      },
+      {
+        "file": "example_2013.dwg",
+        "sha256": "ce80953e4881899cde8c42b97919feb2697259554ca54dc4005b19068a12c18f",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": true,
+        "eof": true
+      },
+      {
+        "file": "example_2018.dwg",
+        "sha256": "7bc7721224003062b237845842b7a976e46771c37eba6833b9ed3712e7a5a65a",
+        "layers": 5,
+        "blocks": 16,
+        "entities": 211,
+        "inserts": 10,
+        "unresolved": 0,
+        "hasAcisSection": true,
+        "eof": true
+      }
+    ]
   }
 }

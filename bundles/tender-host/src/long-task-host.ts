@@ -46,7 +46,7 @@ export function registerLongTaskHost(ctx: any, createUserMessage: (input: any) =
     }
     try {
       const root = getAgent(sessionId), subagents = ctx.get('subagents')
-      if (!root || !subagents?.interrupt || !subagents?.drainChildren) return
+      if (!root || !subagents?.interrupt) return
       const latest = longTaskStatus(cwd, project, sessionId), attempts = latest.run?.attempts || []
       const scope = wave || { attempts: new Set(attempts.filter(row => Object.values(row.externalChildren || {}).some(child => child.settledAt === undefined)).map(row => row.id)), selected: new Set<string>() }
       const children = attempts.filter(row => latest.run?.paused || latest.phase === 'blocked' || scope.attempts.has(row.id))
@@ -58,6 +58,9 @@ export function registerLongTaskHost(ctx: any, createUserMessage: (input: any) =
         for (const child of children) {
           try { subagents.interrupt(child.id, { kind: 'ancestor', agent: root }) } catch { warn() }
         }
+        // 0.3 removed drainChildren. Keep the pending receipt until subagent/end;
+        // waitForTreeWork and drainDescendants would also affect unrelated work.
+        if (!subagents.drainChildren) return
         const results = await Promise.allSettled([...new Set(children.map(row => row.parentSessionId))].map(async id => {
           const parent = getAgent(id)
           if (!parent) throw new Error('外部执行的原父智能体尚未就绪，停止状态等待核对。')
@@ -156,7 +159,7 @@ export function registerLongTaskHost(ctx: any, createUserMessage: (input: any) =
     const turn = event.data?.turn ?? openTurns.get(session.id)
     const attempt = session.id === sessionId ? latest.attempts.find(row => row.messageId && turn !== undefined && consumed.get(row.messageId) === turn || row.id === noticeTurns.get(`${session.id}:${turn}`)) || status.attempt
       : [...latest.attempts].reverse().find(row => row.children[session.id] && event.seq >= (row.children[session.id]!.fromSeq || 0))
-    if (event.type === 'subagent/catalog' && event.data?.version === 2 && event.data.mode === 'external' && attempt) {
+    if (event.type === 'subagent/catalog' && [2, 3].includes(event.data?.version) && event.data.mode === 'external' && attempt) {
       const owned = latest.attempts.find(row => row.externalChildren?.[event.data.childId]) || attempt
       recoverLongTaskExternalAttempt(cwd, project, { sessionId, attemptId: owned.id, parentSessionId: session.id, snapshot: { session: { id: session.id }, inheritedEventCount: session.inheritedEventCount, events: [event] } })
     }
@@ -360,10 +363,13 @@ export function registerLongTaskHost(ctx: any, createUserMessage: (input: any) =
   ctx.provide('longTaskRuntime', service)
   const externalLifecycle = (type: 'subagent/start' | 'subagent/end', carrier: unknown, info: any) => {
     if (info.local || !externalParentOf) return
-    const parent = externalParentOf(carrier)
-    if (!parent || getAgent(parent.id) !== parent) return
+    // Since DSH 0.3 the carrier names the tree root, not necessarily the direct creator.
+    const root = externalParentOf(carrier)
+    if (!root || getAgent(root.id) !== root) return
+    const parent = info.parentSessionId === undefined ? root : getAgent(info.parentSessionId)
+    if (!parent) return
     const owner = ownerOf(parent)
-    if (!owner) return
+    if (!owner || parent !== root && owner.sessionId !== root.id) return
     const { cwd, project, sessionId } = owner, status = longTaskStatus(cwd, project, sessionId)
     const registered = status.run?.attempts.find(row => row.externalChildren?.[info.id])
     if (type === 'subagent/end' && !registered) return

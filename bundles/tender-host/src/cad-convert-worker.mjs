@@ -41,7 +41,8 @@ async function main(source, output) {
   const database = new AcDbDatabase()
   acdbHostApplicationServices().workingDatabase = database
   await converter.read(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), database)
-  writeDatabaseDxf(database, output)
+  // ACDSDATA in modern DXF preserves binary ACIS regions without fabricating SAT.
+  writeDatabaseDxf(database, output, 'AC1032')
 }
 
 main(process.argv[2], process.argv[3]).catch((error) => {

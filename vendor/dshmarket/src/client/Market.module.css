@@ -230,13 +230,16 @@
    in a quiet horizontal scroll — the next card peeks, so it's obvious
    there's more, without a second row of height. */
 .recentBlock{margin:2px 0 4px;padding:0 0 8px}
-.recentRow{display:flex;align-items:stretch;gap:8px;margin-bottom:0;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l3,#d9dde3) transparent}
+.recentRow{display:flex;align-items:stretch;gap:8px;margin-bottom:0;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--dsw-alias-border-l3,#d9dde3) transparent}
 .recentRow::-webkit-scrollbar{height:6px}
 .recentRow::-webkit-scrollbar-thumb{background:var(--dsw-alias-border-l3,#d9dde3);border-radius:99px}
 .recentRow::-webkit-scrollbar-track{background:transparent}
-/* ~3.25 tiles at the panel width, so ~800px still peeks the next card.
-   24px is three 8px gaps (between 1–2, 2–3, and 3–the-peek). */
-.recentRow > *{box-sizing:border-box;flex:0 0 auto;width:min(380px,calc((100% - 16px) / 2.6));min-width:260px}
+/* Whole-card columns so paging and scroll-snap always land flush on a card edge
+   instead of slicing a card across the viewport. */
+.recentRow > *{box-sizing:border-box;flex:0 0 auto;width:calc((100% - 16px) / 3);scroll-snap-align:start;scroll-snap-stop:always}
+@container (min-width:1240px){.recentRow > *{width:calc((100% - 24px) / 4)}}
+@container (max-width:840px){.recentRow > *{width:calc((100% - 8px) / 2)}}
+@container (max-width:540px){.recentRow > *{width:100%}}
 /* #940: collapse clips in place (max-height + visibility, NOT display:none
    and NOT unmounting). visibility keeps the clipped tiles out of the tab
    order and the accessibility tree. Compound selector so overflow:hidden
@@ -245,6 +248,7 @@
 .recentTile{display:flex;flex-direction:column;justify-content:space-between;gap:8px;height:128px;box-sizing:border-box;overflow:hidden;padding:12px 14px;background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1,#fff));border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l4,#00000029));border-radius:var(--dsw-radius-lg,16px);transition:background-image 160ms cubic-bezier(.16,1,.3,1)}
 .recentTile .installBtn.installBtn{height:24px;min-height:24px;padding:0 8px}
 .recentAv.recentAv{width:40px;height:40px;font-size:15px;flex-shrink:0}
+.recentSponsorLogo.recentSponsorLogo{border-radius:8px;background:#000}
 .recentTitle{display:flex;align-items:center;gap:10px;min-width:0}
 .recentTitle > :last-child{flex-shrink:0}
 .recentName{min-width:0;flex:1}
@@ -1127,6 +1131,19 @@
    dialog and the sidebar page. */
 .backupGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .backupCard{background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1,#fff));border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l4,#00000029));border-radius:var(--dsw-radius-xl,20px);padding:16px;display:flex;flex-direction:column;gap:10px}
+.backupDivider{border:0;border-top:.5px solid var(--dsw-alias-border-l2,#00000014);margin:6px 0 2px}
+.backupSubhead{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary,inherit)}
+.backupDirRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.backupDirRow > :first-child{flex:1 1 200px;min-width:0}
+.backupMeta{font-size:12px;color:var(--dsw-alias-label-tertiary,#6b7280);margin:0}
+.actionCardBody{display:flex;flex-direction:column;gap:8px}
+.actionCardMeta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.actionCardPkg{font-size:12px;padding:2px 8px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-bg-module-platform,#f3f4f6);color:var(--dsw-alias-label-primary,inherit);overflow-wrap:anywhere}
+.actionCardReason{font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280);line-height:1.5}
+.actionCardFooter{border-top:.5px solid var(--dsw-alias-border-l1,#00000014);padding-top:12px;margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.actionCardScope{font-size:12px;color:var(--dsw-alias-label-secondary,#6b7280)}
+.actionCardActions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.actionCardStatus{border-top:.5px solid var(--dsw-alias-border-l1,#00000014);padding-top:10px;font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary,#6b7280);overflow-wrap:anywhere}
 .backupCard h3{font-size:14px;margin:0}
 .backupCard p{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary,#6b7280);margin:0}
 .backupActions{display:flex;gap:8px;flex-wrap:wrap;position:relative}
@@ -1533,7 +1550,7 @@
 .fpLink:hover{text-decoration:underline}
 .fpLink:disabled{opacity:.5;cursor:default}
 .recTrigger{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary,#8b93a1)}
-.recBlock{margin:2px 0 12px}
+.recBlock{margin:2px 0 16px;padding:0 0 14px;border-bottom:1px solid var(--dsw-alias-border-l2,#e5e7eb)}
 .recHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 4px;padding:0 4px}
 .recHead .favoritesSectionHead{margin:0;padding:0;font-weight:600}
 .recActions{display:flex;align-items:center;gap:4px}

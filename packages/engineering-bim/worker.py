@@ -1,4 +1,4 @@
-"""Bounded IFC worker. JSON in/out only; tested with IfcOpenShell 0.8.5.
+"""Bounded IFC worker. JSON in/out only; tested with IfcOpenShell 0.8.5 and 0.9.0.post1.
 
 Geometry is triangulated SI geometry, never an IFC authoring quantity or a
 contract measurement. All outputs await human engineering review.
@@ -12,6 +12,7 @@ from collections import Counter
 
 ALGORITHM = "ifc-bim-v1"
 MAX_FILE = 256 * 1024 * 1024
+PRISM_TYPES = ("IfcBeam", "IfcSlab", "IfcWall", "IfcColumn", "IfcFooting", "IfcMember", "IfcBuildingElementProxy")
 
 
 def issue(code, message, global_id=None, severity="warning"):
@@ -142,7 +143,7 @@ def query_row(element, scale, source_hash):
     from ifcopenshell.util.placement import get_local_placement
     container = get_container(element)
     placement = get_local_placement(element.ObjectPlacement).tolist() if element.ObjectPlacement else None
-    return {**reference(element), "container": reference(container) if container else None,
+    return {**reference(element), "description": clean(element.Description), "container": reference(container) if container else None,
             "placementProjectUnits": placement,
             "positionMeters": [placement[i][3] * scale for i in range(3)] if placement and scale else None,
             "properties": clean(get_psets(element, psets_only=True)), "nativeQuantities": native_quantities(element, source_hash),
@@ -253,6 +254,8 @@ def prism(model, body, component, ifc_class=None):
     representation = model.create_entity("IfcShapeRepresentation", ContextOfItems=body, RepresentationIdentifier="Body", RepresentationType="SweptSolid", Items=[solid])
     product = ifcopenshell.api.root.create_entity(model, ifc_class=ifc_class or component["type"], name=component["name"])
     product.Tag = component["id"]
+    if "sourceEvidence" in component:
+        product.Description = component["sourceEvidence"]
     product.Representation = model.create_entity("IfcProductDefinitionShape", Representations=[representation])
     angle = math.radians(component.get("rotationDegrees", 0))
     matrix = np.eye(4)
@@ -276,8 +279,12 @@ def generate(root, request, result):
         raise ValueError("Generate requires 1..200 explicit components")
     seen = set()
     for component in components:
-        if not isinstance(component, dict) or component.get("type") not in ("IfcBeam", "IfcSlab", "IfcBuildingElementProxy"):
-            raise ValueError("Only rectangular IfcBeam/IfcSlab/IfcBuildingElementProxy are supported")
+        if not isinstance(component, dict) or component.get("type") not in PRISM_TYPES:
+            raise ValueError(f"Only rectangular {'/'.join(PRISM_TYPES)} are supported")
+        if "sourceEvidence" in component:
+            evidence = component["sourceEvidence"]
+            if not isinstance(evidence, str) or not evidence.strip() or len(evidence) > 1024 or not evidence.isprintable():
+                raise ValueError("sourceEvidence must be a single line of 1..1024 printable characters")
         if not isinstance(component.get("id"), str) or not component["id"] or component["id"] in seen or not isinstance(component.get("name"), str):
             raise ValueError("Every component requires a unique id and explicit name")
         seen.add(component["id"])

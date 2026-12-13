@@ -5,7 +5,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 /** Write a JSON payload with no-store caching. */
-export declare function sendJson(response: ServerResponse, status: number, payload: unknown): void;
+export declare function sendJson(response: ServerResponse, status: number, payload: unknown, extraHeaders?: Record<string, string>): void;
 /**
  * The host's own request gate, when it publishes one (#603).
  *
@@ -36,15 +36,11 @@ export declare function admissionFacts(request: IncomingMessage): {
     socket: IncomingMessage['socket'];
     url: string;
 };
-export interface HostRequestPeer {
-    readonly principal: { readonly kind: string };
-    readonly signal: AbortSignal;
-}
 /**
  * Answer the request with the host's rejection, if it has one.
  * @returns true when the request was refused and answered here.
  */
-export declare function refuseUnadmitted(request: IncomingMessage, response: ServerResponse, peer?: HostRequestPeer): boolean;
+export declare function refuseUnadmitted(request: IncomingMessage, response: ServerResponse): boolean;
 /** Point the fence at the host's declared authorities. Returns the previous source. */
 export declare function setTrustedHostsSource(source: () => readonly string[]): () => readonly string[];
 /**
@@ -125,7 +121,24 @@ export declare function trustedAuthority(host: string, trustedHosts: readonly st
  */
 export declare function loopbackAuthority(host: string | undefined): boolean;
 export declare function sameOrigin(request: IncomingMessage): boolean;
-/** Read a request body as bytes, refusing anything over `maxBytes` (stops reading as soon as it is over). */
-export declare function readRawBody(request: IncomingMessage, maxBytes: number): Promise<Buffer>;
-/** Read and parse a JSON request body, rejecting anything over 4 KiB. */
-export declare function readJsonBody(request: IncomingMessage, maxBytes?: number): Promise<unknown>;
+export declare const DEFAULT_BODY_STALL_TIMEOUT_MS = 15000;
+export declare const DEFAULT_BODY_TOTAL_TIMEOUT_MS = 60000;
+export declare const LARGE_BODY_TOTAL_TIMEOUT_MS = 600000;
+export declare class RequestBodyTimeoutError extends Error {
+    constructor(message?: string);
+}
+export declare class RequestBodyTooLargeError extends Error {
+    constructor(message?: string);
+}
+export interface ReadBodyOptions {
+    /** Max silence between chunks (ms). Defaults to `DEFAULT_BODY_STALL_TIMEOUT_MS` (15s). */
+    stallTimeoutMs?: number;
+    /** Hard ceiling across the entire read (ms). Defaults to `DEFAULT_BODY_TOTAL_TIMEOUT_MS` (60s), or `LARGE_BODY_TOTAL_TIMEOUT_MS` (10m) when `maxBytes > 1 MiB`. */
+    totalTimeoutMs?: number;
+}
+/** Flush an HTTP 408 JSON response cleanly and close any incomplete request stream on finish. */
+export declare function sendBodyTimeout(request: IncomingMessage, response: ServerResponse): void;
+/** Read a request body as bytes, enforcing `maxBytes`, a stall watchdog, and a total ceiling without per-chunk timer churn. */
+export declare function readRawBody(request: IncomingMessage, maxBytes: number, options?: ReadBodyOptions): Promise<Buffer>;
+/** Read and parse a JSON request body, enforcing `maxBytes`, a stall watchdog, and a total ceiling. */
+export declare function readJsonBody(request: IncomingMessage, maxBytes?: number, options?: ReadBodyOptions): Promise<unknown>;

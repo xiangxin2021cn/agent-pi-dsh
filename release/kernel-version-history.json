@@ -296,5 +296,41 @@
     "upstreamReleaseTag": "dsh-v0.2.3-alpha.3",
     "upstreamReleaseCommit": "841f76d3c51966375ebed9b25512ebce4ac02079",
     "reason": "Update the mainline DSH kernel and bundled plugins to the selected alpha.3 source."
+  },
+  {
+    "version": "3.9.4",
+    "edition": "mainline",
+    "releaseTag": "v3.9.4",
+    "dshVersion": "dsh-v0.2.3-alpha.3",
+    "dshPin": "bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "sourceChannel": "official master snapshot",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/bb64ccbbf1961926ea452b0f63447514b8cfa474",
+    "upstreamReleaseTag": "dsh-v0.2.3-alpha.3",
+    "upstreamReleaseCommit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+    "reason": "Keep the DSH pin and production component baseline for the Windows updater-only candidate."
+  },
+  {
+    "version": "3.9.5",
+    "edition": "mainline",
+    "releaseTag": "v3.9.5",
+    "dshVersion": "dsh-v0.2.3-alpha.4",
+    "dshPin": "086c2aa5f394717b2e3e16d8503266623ffd4cb4",
+    "sourceChannel": "official release commit",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/086c2aa5f394717b2e3e16d8503266623ffd4cb4",
+    "reason": "Update the mainline DSH core and Pi model adapter, preserving the production component baseline and desktop updater."
+  },
+  {
+    "version": "3.9.6",
+    "edition": "mainline",
+    "releaseTag": "v3.9.6-hotfix.1",
+    "dshVersion": "dsh-v0.3.0-rc.1",
+    "dshPin": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+    "sourceChannel": "official release tag",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+    "upstreamReleaseTag": "dsh-v0.3.0-rc.1",
+    "upstreamReleaseCommit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+    "reason": "Same-version RC1 kernel and bundled plugin update.",
+    "buildRevision": "hotfix.1",
+    "previousDshPin": "8d5a8f0d760f4f799db2c823c334bed8444dcf05"
   }
 ]

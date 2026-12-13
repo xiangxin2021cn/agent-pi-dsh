@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { PendingUpdateJournal } from "./pending-updates.js";
 import { NPM_NAME_RE } from "./sources.js";
 // The host can unload and evaluate the market module again during a repair.
 const REPORTS = Symbol.for('dshmarket.startup-update-repair-reports');
@@ -10,7 +11,7 @@ function entriesOf(report) {
         ...report.finished.map(name => ({ name, state: 'verified' })),
         ...report.failed.filter(({ name }) => !abandoned.has(name))
             .map(({ name, cause }) => ({ name, cause, state: 'pending' })),
-        ...report.abandoned.map(name => ({ name, state: 'abandoned' })),
+        ...report.abandoned.map(name => ({ name, state: 'abandoned', repairId: report.recordIds?.get(name) })),
     ].filter(({ name }) => NPM_NAME_RE.test(name));
 }
 function keyOf(profile, directory) {
@@ -44,17 +45,31 @@ export function observeStartupRepair(profile, directory) {
             checking: state.outstanding.size > 0,
             entries: [...state.entries.values()].map(({ entry }) => entry),
         }),
+        dismiss: (name, repairId) => {
+            const shown = state.entries.get(name)?.entry;
+            if (shown?.state !== 'abandoned' || shown.repairId !== repairId)
+                return;
+            PendingUpdateJournal.forProfile(directory).dismissAbandoned(profile, name, repairId);
+            if (state.outstanding.size > 0)
+                (state.dismissed ??= new Set()).add(repairId);
+            clearStartupRepairEntry(profile, directory, name);
+        },
         finish: report => {
             if (!state.outstanding.delete(attempt))
                 return;
             state.revision += 1;
-            if (report === undefined)
-                return;
-            for (const entry of entriesOf(report)) {
-                const previous = state.entries.get(entry.name);
-                if (previous === undefined || previous.attempt <= attempt)
-                    state.entries.set(entry.name, { attempt, entry });
+            if (report !== undefined) {
+                for (const entry of entriesOf(report)) {
+                    const recordId = report.recordIds?.get(entry.name);
+                    if (recordId !== undefined && state.dismissed?.has(recordId))
+                        continue;
+                    const previous = state.entries.get(entry.name);
+                    if (previous === undefined || previous.attempt <= attempt)
+                        state.entries.set(entry.name, { attempt, entry });
+                }
             }
+            if (state.outstanding.size === 0)
+                state.dismissed?.clear();
         },
     };
 }

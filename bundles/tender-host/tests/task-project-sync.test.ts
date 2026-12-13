@@ -56,7 +56,8 @@ test('a cwd containing a project leaves ordinary chat unbound while explicitly b
   assert.equal(businessProjectForAgent({ session: parent }), null)
   bindProjectSession(f.cwd, f.project, parent.id, 'decision')
   const child = { id: 'child', header: { cwd: f.cwd, parentSession: parent.id } }
-  assert.equal(businessProjectForAgent({ session: child })?.projectId, f.project.projectId)
+  assert.equal(businessProjectForAgent({ session: child }), null, 'a parent id alone does not authorize inheritance')
+  assert.equal(businessProjectForAgent({ session: { ...child, header: { ...child.header, origin: 'subagent' } } })?.projectId, f.project.projectId)
   assert.equal(businessProjectForAgent({ session: { id: 'unrelated', header: { cwd: f.cwd } } }), null)
 })
 

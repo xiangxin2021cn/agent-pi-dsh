@@ -8,7 +8,6 @@
  * same-origin POSTs and only sources present in the curated registry.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { HostRequestPeer } from './http.ts';
 import { type PluginCommandRuntime } from './dsh-cli.ts';
 import { type AgentsLookup } from './agents.ts';
 import type { StartupRepairSnapshot } from './startup-repair-report.ts';
@@ -21,8 +20,7 @@ export interface WebServerService {
     register(route: {
         kind: 'exact' | 'prefix';
         path: string;
-        auth?: 'required';
-        handler: (request: IncomingMessage, response: ServerResponse, peer?: HostRequestPeer) => void | Promise<void>;
+        handler: (request: IncomingMessage, response: ServerResponse) => void | Promise<void>;
     }): () => void;
 }
 export interface MarketHost {
@@ -69,6 +67,8 @@ export interface MarketConfig {
     profile: string;
     /** Read the official Desktop profile's startup repair results. */
     startupRepair?: () => StartupRepairSnapshot;
+    /** Dismiss one exhausted update in this profile by its journal record ID. */
+    dismissStartupRepair?: (name: string, repairId: string) => void;
     /** Host-authoritative profile directory; ordinary DSH derives it from DSH_HOME. */
     profileDirectory?: string;
     /** Installation-owned bundles live beside this host, outside the Desktop profile. */

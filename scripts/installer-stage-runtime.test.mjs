@@ -12,6 +12,13 @@ const targetPath = 'resources/runtime/product/bundles/project-plan/target'
 const dependencyBackup = 'resources/runtime/.agent-pi-previous-dsh-node-modules'
 const targetBackup = 'resources/runtime/.agent-pi-previous-project-plan-target'
 const journalName = '.agent-pi-runtime-upgrade.json'
+const nativePaths = [
+  ['bundles/tender-host/node_modules', '.agent-pi-previous-cad-node-modules'],
+  ['bundles/tender-host/lib/cad-decoder', '.agent-pi-previous-cad-decoder'],
+  ['bundles/tender-host/lib/cad-native', '.agent-pi-previous-cad-native'],
+  ['bundles/tender-web/lib/cad-viewer', '.agent-pi-previous-cad-viewer'],
+  ['bundles/engineering-bim/runtime', '.agent-pi-previous-bim-runtime'],
+]
 
 function write(path, value = 'fixture sentinel') {
   mkdirSync(dirname(path), { recursive: true })
@@ -279,4 +286,73 @@ test('native NSIS atomically publishes Unicode ownership and retries before publ
   assert.equal(readFileSync(join(legacy, 'resources/app.asar.old'), 'utf8'), 'old archive')
   assert.equal(run(legacy).status, 0, 'root ownership must permit reentry after app.asar was staged')
   assert.doesNotThrow(() => stageRuntime(legacy, 'check'))
+})
+
+test('explicit native staging isolates old CAD and BIM bytes and restores the original group on failure', t => {
+  const value = oldInstall(t)
+  const product = join(value.install, 'resources/runtime/product')
+  for (const [path] of nativePaths.filter(([path]) => !path.endsWith('/cad-native'))) write(join(product, path, 'old.txt'), path)
+  const peer = join(value.root, 'external-user-python/keep.txt')
+  write(peer, 'External user runtime')
+  junction(value.root, dirname(peer), join(product, 'bundles/engineering-bim/runtime/external-peer'))
+  stageRuntime(value.install, 'stage', { nativeCad: true })
+  const state = JSON.parse(readFileSync(join(value.install, journalName)))
+  assert.equal(state.schemaVersion, 2)
+  assert.equal(state.profile, 'native-cad')
+  assert.equal(Object.keys(state.hadOriginal).length, 7)
+  for (const [path, backup] of nativePaths) {
+    assert.equal(existsSync(join(product, path)), false)
+    if (!path.endsWith('/cad-native')) assert.equal(readFileSync(join(value.install, 'resources', backup, 'old.txt'), 'utf8'), path)
+    write(join(product, path, 'new.txt'), 'New candidate file')
+  }
+  newDependencies(value.install)
+  stageRuntime(value.install, 'rollback', { nativeCad: true })
+  for (const [path, backup] of nativePaths) {
+    assert.equal(existsSync(join(product, path, 'new.txt')), false)
+    assert.equal(existsSync(join(value.install, 'resources', backup)), false)
+    if (!path.endsWith('/cad-native')) assert.equal(readFileSync(join(product, path, 'old.txt'), 'utf8'), path)
+  }
+  assert.equal(readFileSync(peer, 'utf8'), 'External user runtime')
+  assertPreserved(value)
+})
+
+test('native profile restores legacy v1 first, resumes verified v2 cleanup, and leaves default CAD paths alone', t => {
+  const value = oldInstall(t)
+  const product = join(value.install, 'resources/runtime/product')
+  for (const [path] of nativePaths) write(join(product, path, 'old.txt'), path)
+  stageRuntime(value.install, 'stage')
+  assert.equal(readFileSync(join(product, nativePaths[0][0], 'old.txt'), 'utf8'), nativePaths[0][0])
+  newDependencies(value.install)
+  stageRuntime(value.install, 'stage', { nativeCad: true })
+  for (const [path, backup] of nativePaths) assert.equal(readFileSync(join(value.install, 'resources', backup, 'old.txt'), 'utf8'), path)
+  newDependencies(value.install)
+  for (const [path] of nativePaths.filter(([path]) => !path.endsWith('/cad-decoder'))) write(join(product, path, 'new.txt'), 'Verified new file')
+  const journal = join(value.install, journalName)
+  const state = JSON.parse(readFileSync(journal))
+  write(`${journal}.new`, JSON.stringify({ ...state, phase: 'committing' }))
+  renameSync(`${journal}.new`, journal)
+  rmSync(join(value.install, 'resources', nativePaths[0][1]), { recursive: true })
+  assert.throws(() => stageRuntime(value.install, 'rollback'), /verified commit/)
+  assert.throws(() => stageRuntime(value.install, 'stage', { nativeCad: true }), /verified commit/)
+  stageRuntime(value.install, 'commit', { nativeCad: true })
+  assert.equal(existsSync(journal), true)
+  for (const [, backup] of nativePaths) assert.equal(existsSync(join(value.install, 'resources', backup)), false)
+  stageRuntime(value.install, 'finish', { nativeCad: true })
+  assert.equal(existsSync(journal), false)
+  for (const [path] of nativePaths.filter(([path]) => !path.endsWith('/cad-decoder'))) assert.equal(readFileSync(join(product, path, 'new.txt'), 'utf8'), 'Verified new file')
+  assertPreserved(value)
+})
+
+test('native preflight refuses a linked packaged BIM path without traversing the external runtime', t => {
+  const value = oldInstall(t)
+  const external = join(value.root, 'external-user-runtime/keep.txt')
+  write(external, 'User-selected external runtime')
+  const runtime = join(value.install, 'resources/runtime/product/bundles/engineering-bim/runtime')
+  junction(value.root, dirname(external), runtime)
+  assert.throws(() => stageRuntime(value.install, 'check', { nativeCad: true }), /linked/)
+  assert.throws(() => stageRuntime(value.install, 'stage', { nativeCad: true }), /linked/)
+  assert.equal(readFileSync(external, 'utf8'), 'User-selected external runtime')
+  assert.equal(readFileSync(value.oldDev, 'utf8'), value.oldDev)
+  assert.equal(existsSync(join(value.install, journalName)), false)
+  assertPreserved(value)
 })

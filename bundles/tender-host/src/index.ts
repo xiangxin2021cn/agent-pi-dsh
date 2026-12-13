@@ -6,7 +6,7 @@ import { repairKimiCodingSettings, migrateRetiredDeepSeekSession } from './llm-s
 import type { LlmStreamRuntime } from './prompt-optimize.ts'
 import { registerProfessionalDepth } from './professional-depth.ts'
 import { registerReportSkillRouting } from './report-skill.ts'
-import { convertDwgToDxf } from './cad-convert.ts'
+import { prepareCadSource } from './cad-convert.ts'
 import { sessionCwd, textResult } from './cwd.ts'
 import { registerAnySearchSettings } from './anysearch-settings.ts'
 import { registerOfficePdfToolSafety } from './office-pdf-tool-safety.ts'
@@ -70,11 +70,11 @@ export async function apply(ctx: {
   registerAnySearchSettings(ctx)
   ctx.tools.register(defineTool({
     name: 'cad_prepare',
-    description: 'Convert a workspace DWG to a verified ASCII DXF using the bundled MLightCAD/LibreDWG viewer libraries. Returns the DXF path and source SHA-256; read the DXF for layers, geometry, dimensions, text and blocks, and check the original drawing visually.',
+    description: 'Prepare a workspace DWG for CAD analysis. Returns the verified drawing path, engine and source SHA-256. Use cad_read for layers, geometry, dimensions, text and blocks, and check the original drawing visually.',
     parameters: { path: { type: 'string', required: true, description: 'Workspace DWG path' } },
     output: { schema: { type: 'json' }, render: (_args: unknown, value: unknown) => [{ type: 'text', text: textResult(value) }] },
     async execute(args: { path: string }, exec: { agent?: { session?: { header?: { cwd?: string } } } }) {
-      return textResult(await convertDwgToDxf(sessionCwd(exec), args.path))
+      return textResult(await prepareCadSource(sessionCwd(exec), args.path))
     },
   }))
   ctx.inject(['webServer'], (inner) => {

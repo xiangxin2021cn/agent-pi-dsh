@@ -719,7 +719,10 @@ test('3.8.8 mainline accepts its exact metadata and prior hotfix pairs, refusing
   commit(value.root)
   assert.equal(assertCadIntegrationUnchanged(value).hostExtension.review, '3.8.7-mainline-hotfix.5-fresh-runtime-baseline')
   for (const path of changed) {
-    const current = readFileSync(join(repository, path), 'utf8').replaceAll('\r\n', '\n')
+    // This assertion checks the historical 3.8.8 release, independently of the active checkout.
+    const current = execFileSync('git', ['show', `28888149e1249661945e17c29d9baf8a725712e1:${path}`], {
+      cwd: repository, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    })
     value.reviewed.set(path, current)
     write(join(value.root, path), current)
   }

@@ -293,6 +293,8 @@ async function askForPicks(options) {
         const stream = options.llm.stream({
             provider: selection.provider,
             model: selection.model,
+            // Stable call identity so providers like opencode-go attach x-opencode-session (#1348).
+            sessionId: 'dshmarket',
             // Leave sampling and reasoning at the selected model's DSH defaults.
             system: prompt.system,
             messages: [Object.freeze({

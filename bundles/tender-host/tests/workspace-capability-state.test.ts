@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -7,6 +7,7 @@ import type { TenderCapabilityIndex } from '../../../packages/business-core/src/
 import {
   capabilityStatus,
   initTenderWorkspace,
+  registerProjectSources,
   replaceCapability,
   upsertWorkspaceSection,
   workspacePaths,
@@ -40,6 +41,26 @@ test('a core workspace revision makes persisted capability packs stale', () => {
   const status = capabilityStatus(cwd, projectId)
   const refreshed = status.index.capabilities.find((item) => item.capability === 'document_analysis')
   assert.equal(refreshed?.stale, true)
+})
+
+test('replaying identical registered sources and capability writes reuses revisions', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'ap-cap-reuse-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const projectId = 'station'
+  const input = { title: 'Station', inputPaths: [join(cwd, 'requirements.txt')] }
+  writeFileSync(input.inputPaths[0], 'Requirements')
+  const { workspace } = registerProjectSources(cwd, projectId, input)
+  const first = replaceCapability(cwd, projectId, 'document_analysis', { sections: [] })
+  const replay = registerProjectSources(cwd, projectId, input)
+  assert.equal(replay.workspace.revision, workspace.revision)
+  assert.deepEqual(replaceCapability(cwd, projectId, 'document_analysis', { sections: [] }).envelope, first.envelope)
+  upsertWorkspaceSection(cwd, projectId, { project: { ...workspace.project, title: 'New scope' } })
+  const renewed = replaceCapability(cwd, projectId, 'document_analysis', { sections: [] })
+  assert.equal(renewed.envelope.revision, first.envelope.revision + 1)
+  writeFileSync(input.inputPaths[0], 'Amended scope')
+  const amended = registerProjectSources(cwd, projectId, input)
+  assert.notEqual(amended.workspace.documents[0].sha256, workspace.documents[0].sha256)
+  assert.equal(capabilityStatus(cwd, projectId, 'document_analysis').index.capabilities.find(row => row.capability === 'document_analysis')?.stale, true)
 })
 
 test('host capability index preserves a deterministic not_ready audit result', () => {

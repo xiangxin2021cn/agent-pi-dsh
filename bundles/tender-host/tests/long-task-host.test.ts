@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { Session, SESSION_FORMAT_VERSION } from '../../../vendor/deepseek-harness/packages/core/session/src/index.ts'
+import { createSession, restoreSession, type Session } from './dsh-session-fixture.ts'
 import { createAssistantMessage, createToolResultMessage, createUserMessage } from '../../../vendor/deepseek-harness/packages/llm/llm/src/message.ts'
 import { createBusinessProject, updateBusinessProjectContract } from '../../../packages/business-projects/index.ts'
 import { bindProjectSession, dispatchFingerprint, loadBoard, saveBoard } from '../src/orchestration.ts'
@@ -24,7 +24,7 @@ function fixture(t: any) {
   t.mock.method(globalThis, 'setInterval', (fn: Function) => { timer = fn; return { unref() {} } as any })
   t.mock.method(globalThis, 'clearInterval', () => {})
   const session = (id: string, parentSession?: string) => {
-    const row = Session.create(id as any, undefined, { version: SESSION_FORMAT_VERSION, id: id as any, createdAt: Date.now(), cwd, isSeeded: false, ...(parentSession ? { parentSession: parentSession as any, origin: 'subagent' as const } : {}) })
+    const row = createSession(id as any, cwd, parentSession as any)
     sessions.set(id, row); return row
   }
   const append = (row: Session, type: any, data: any) => { const event = row.append(type, data, ...(['user/message', 'assistant/message', 'tool/result'].includes(type) ? [{ surfaceOp: 'append' as const }] : [])); listeners.get('session/event')?.(row, event); return event }
@@ -72,7 +72,7 @@ function registerRecovery(f: ReturnType<typeof fixture>, unload = true) {
     async resolveAgent(id: string) {
       loads.push(id); assert.equal(id, 'main', 'recovery must name the registered original Session')
       const restored = structuredClone(stored)
-      f.root.session = Session.fromRestore(id as any, restored.events, restored.session, restored.inheritedEventCount, 'detached')
+      f.root.session = restoreSession(restored)
       f.sessions.set(id, f.root.session); f.agents.set(id, f.root)
       f.listeners.get('agent/created')?.({ agent: f.root, source: 'resume' })
       return { agent: f.root }
@@ -89,7 +89,9 @@ test('external lifecycle uses the exact scoped parent and fences repeat dispatch
   const info = { id: 'external-one', runId: 'activation-one', provider: 'oar-codex', local: false }
   f.listeners.get('subagent/start')!.call({ parent: { ...f.root } }, info)
   assert.equal(longTaskStatus(f.cwd, f.project, 'main').external, undefined, 'a stale parent identity cannot author a receipt')
-  f.append(f.root.session, 'subagent/catalog', { version: 2, mode: 'external', childId: info.id, childCreatedAt: Date.now() })
+  f.listeners.get('subagent/start')!.call({ parent: f.root }, { ...info, parentSessionId: 'unrelated' })
+  assert.equal(longTaskStatus(f.cwd, f.project, 'main').external, undefined)
+  f.append(f.root.session, 'subagent/catalog', { version: 3, name: 'reviewer', mode: 'external', childId: info.id, childCreatedAt: Date.now() })
   f.listeners.get('subagent/start')!.call({ parent: f.root }, info)
   f.finish(); await f.tick()
   const waiting = await f.host().status(f.cwd, f.project, 'main')
@@ -116,11 +118,11 @@ test('restored native external catalog and notice remain reviewable and automati
 
 test('pause interrupts only recorded external children and joins their exact direct parents', async t => {
   const f = fixture(t); await f.dispatch(); f.consume(); const child = f.agent('native-child', 'main')
-  const info = { id: 'external-nested', runId: 'activation-nested', provider: 'oar-claude', local: false }
-  f.listeners.get('subagent/start')!.call({ parent: child }, info)
+  const info = { parentSessionId: child.id, id: 'external-nested', runId: 'activation-nested', provider: 'oar-claude', local: false }
+  f.listeners.get('subagent/start')!.call({ parent: f.root }, info)
   const interruptions: any[] = [], drains: any[] = []
   f.services.set('subagents', {
-    interrupt(id: string, authority: any) { interruptions.push([id, authority]); f.listeners.get('subagent/end')!.call({ parent: child }, { ...info, stopReason: 'aborted' }) },
+    interrupt(id: string, authority: any) { interruptions.push([id, authority]); f.listeners.get('subagent/end')!.call({ parent: f.root }, { ...info, stopReason: 'aborted' }) },
     async drainChildren(parent: any, ids: string[]) { drains.push([parent, ids]) },
     drainDescendants() { assert.fail('resumable pause must not permanently close descendant admission') },
   })
@@ -129,6 +131,24 @@ test('pause interrupts only recorded external children and joins their exact dir
   assert.equal(interruptions.length, 1); assert.equal(interruptions[0][0], info.id)
   assert.equal(interruptions[0][1].agent, f.root); assert.equal(interruptions[0][1].kind, 'ancestor')
   assert.equal(drains.length, 1); assert.equal(drains[0][0], child); assert.deepEqual(drains[0][1], [info.id])
+  assert.deepEqual(longTaskStatus(f.cwd, f.project, 'main').external!.pending, [])
+})
+
+test('0.3 pause interrupts once and awaits the actual lifecycle end without draining the whole tree', async t => {
+  const f = fixture(t); await f.dispatch(); f.consume()
+  const info = { id: 'external-review', parentSessionId: 'main', runId: 'review-1', provider: 'oar-codex', local: false }
+  f.listeners.get('subagent/start')!.call({ parent: f.root }, info)
+  const interrupted: string[] = []
+  f.services.set('subagents', {
+    interrupt(id: string) { interrupted.push(id) },
+    waitForTreeWork() { assert.fail('unrelated tasks must not delay pause') },
+    drainDescendants() { assert.fail('must not close other tasks') },
+  })
+  f.host().pause(f.cwd, f.project, 'main', true)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(interrupted, [info.id])
+  assert.deepEqual(longTaskStatus(f.cwd, f.project, 'main').external!.pending, [info.id])
+  f.listeners.get('subagent/end')!.call({ parent: f.root }, { ...info, stopReason: 'aborted' })
   assert.deepEqual(longTaskStatus(f.cwd, f.project, 'main').external!.pending, [])
 })
 

@@ -65,7 +65,15 @@ test('router-standard bootstrap handles an rc.1 session without an events getter
     type: 'user/message',
     data: { source: { kind: 'user' }, content: [{ type: 'text', text: '请处理一下' }] },
   })
-  assert.equal(appended.length, 1)
+  assert.equal(appended.length, 0)
+  const user = { id: 'req', source: { kind: 'user' }, content: [{ type: 'text', text: '请处理一下' }] }
+  const step = () => handlers.get('agent/pre-step')(
+    { agent, messages: [user] }, async () => ({ kind: 'enter', messages: [user] }),
+  )
+  const first = await step()
+  assert.deepEqual(first.messages.map(message => message.id), ['req', 'router-guide-req'])
+  events.push({ type: 'user/message', data: first.messages[1] })
+  assert.deepEqual((await step()).messages, [user])
 })
 
 test('router-standard confines the legacy Session.events fallback to its compatibility helper', () => {
@@ -73,7 +81,7 @@ test('router-standard confines the legacy Session.events fallback to its compati
   const bootstrap = readFileSync(join(preset, 'router-bootstrap.mjs'), 'utf8')
   assert.equal((core.match(/\bsession\.events\b/g) || []).length, 1)
   assert.doesNotMatch(core, /const events = session\.events/)
-  assert.doesNotMatch(bootstrap, /\bsession\.events\b/)
+  assert.doesNotMatch(bootstrap.replace(/^[ \t]*\*.*$/gm, ''), /\bsession\.events\b/)
 })
 
 test('vendored Router Standard is pinned and patched deterministically', (t) => {
@@ -83,7 +91,7 @@ test('vendored Router Standard is pinned and patched deterministically', (t) => 
   writeFileSync(join(pluginRoot, 'preset', 'agent.cordis.yml'), "    text: You are a helpful software engineer assistant.\n    - id: workflow-worker-thread\n      name: '@deepseek-ai/dsh-workflow-worker-thread'\n")
   writeFileSync(join(pluginRoot, 'package.json'), JSON.stringify({
     name: 'dsh-router-standard',
-    version: '0.1.0',
+    version: '0.3.0',
   }))
   writeFileSync(join(pluginRoot, 'preset', 'router-core.mjs'), [
     'export function sessionMode(session) {',
@@ -93,23 +101,24 @@ test('vendored Router Standard is pinned and patched deterministically', (t) => 
   ].join('\n'))
   writeFileSync(join(pluginRoot, 'preset', 'router-bootstrap.mjs'), [
     'import {',
-    '  applyPersona, bandFor, coreFor, parseMode, personaFor, sessionMode, testinessFor, clamp01,',
+    '  applyPersona, bandFor, bandOf, coreFor, parseMode, personaFor, sessionMode, testinessFor, clamp01,',
     "} from './router-core.mjs'",
     "    if (session.events.some((event) => event.type === 'tool/call')) {",
+    "      if (session.events.some((event) => event.type === 'user/message' && event.data?.id === id)) continue",
     '',
   ].join('\n'))
 
   assert.equal(patchRouterStandardForDshRc1({ pluginRoot }), 'applied')
   assert.equal(patchRouterStandardForDshRc1({ pluginRoot }), 'already-applied')
   assert.match(readFileSync(join(pluginRoot, 'preset', 'router-core.mjs'), 'utf8'), /snapshotEvents/)
-  assert.match(readFileSync(join(pluginRoot, 'preset', 'router-bootstrap.mjs'), 'utf8'), /bandOf, coreFor, extractText/)
+  assert.match(readFileSync(join(pluginRoot, 'preset', 'router-bootstrap.mjs'), 'utf8'), /bandOf, coreFor, parseMode, personaFor, sessionEvents/)
   const composition = readFileSync(join(pluginRoot, 'preset', 'agent.cordis.yml'), 'utf8')
   assert.match(composition, /prefix: You are a helpful software engineer assistant/)
   assert.match(composition, /@deepseek-ai\/dsh-workflow-ptc/)
   assert.doesNotMatch(composition, /workflow-worker-thread/)
 
   const vendorScript = readFileSync(join(root, 'scripts', 'vendor-dsh-plugins.ps1'), 'utf8')
-  assert.match(vendorScript, /b39112dce54b90e67b50b166c2773861d7945d1f/)
+  assert.match(vendorScript, /97dfe7c872886232f4aed3bcbf3d123642375175/)
   assert.doesNotMatch(vendorScript, /dsh-router-standard\/main/)
   assert.match(vendorScript, /patch-router-standard-rc1\.mjs/)
 })

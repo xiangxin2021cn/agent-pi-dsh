@@ -39,6 +39,15 @@ test('direct and deferred market mutations reject managed components without run
     cancelActive() { commands++; throw new Error('managed component reached package cancellation') },
   })
   t.after(stop)
+  const owner = new AbortController()
+  let revokedStatus
+  await routes.get('/dsh-market/update')({
+    method: 'POST', url: '/dsh-market/update', headers: { host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080' },
+    socket: { remoteAddress: '127.0.0.1' },
+    async *[Symbol.asyncIterator]() { yield Buffer.from('{"name":"example-plugin"}'); owner.abort() },
+  }, { writeHead(status) { revokedStatus = status }, end() {} }, { principal: { kind: 'owner' }, signal: owner.signal })
+  assert.equal(revokedStatus, 401, 'revoking the peer while reading a body must stop the mutation')
+  assert.equal(commands, 0)
   for (const name of [...TEAM_COMPONENTS, 'dsh-agent-pi-compaction']) {
     for (const path of ['/dsh-market/update', '/dsh-market/uninstall']) {
       for (const busyPolicy of [undefined, 'drain']) {
@@ -52,7 +61,7 @@ test('direct and deferred market mutations reject managed components without run
         await routes.get(path)(request, {
           writeHead(value) { status = value }, end(value) { body = JSON.parse(value) },
         })
-        assert.equal(status, 400, `${name} ${path} ${busyPolicy}`)
+        assert.equal(status, 400, `${name} ${path} ${busyPolicy} ${body?.error}`)
         assert.match(body.error, /内置|built-in/)
         assert.equal(commands, 0)
         assert.equal(readFileSync(join(profile, 'package.json'), 'utf8'), before)

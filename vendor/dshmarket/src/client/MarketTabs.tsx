@@ -32,6 +32,7 @@ import type { MarketOperationsCtx } from './market-operations.ts'
 import type { MarketSectionProps } from './market-types.ts'
 import { useAiSearch } from './AiSearch.tsx'
 import { AiRecommend } from './AiRecommend.tsx'
+import { useDirectoryPickerAvailable } from './host-directory-picker.ts'
 
 type MarketGoneNoticeCtx = { props: MarketSectionProps }
   & Pick<MarketStateCtx, 'reconnecting' | 'setReconnectRound' | 't'>
@@ -43,8 +44,60 @@ type MarketGoneNoticeCtx = { props: MarketSectionProps }
  */
 const RECENT_AUTOPLAY_MS = 10_000
 
-function RecentArrows({ rowRef, t }: { rowRef: RefObject<HTMLDivElement | null>; t: (key: 'recentPrev' | 'recentNext') => string }) {
+/**
+ * Compute card-aligned horizontal scroll stops for the "Recently added" strip
+ * so every autoplay tick and arrow click lands flush on a whole card boundary
+ * and wraps back to 0 after `ceil(N / perPage)` turns.
+ */
+export function recentPageStops(row: HTMLElement): number[] {
+  const max = Math.max(0, row.scrollWidth - row.clientWidth)
+  if (max <= 2) return [0]
+
+  const tiles = Array.from(row.children).filter((node): node is HTMLElement => node instanceof HTMLElement)
+  const first = tiles[0]
+  if (first !== undefined && first.offsetWidth > 0) {
+    const origin = first.offsetLeft
+    const lefts = tiles.map(tile => Math.max(0, tile.offsetLeft - origin))
+    const cardW = first.offsetWidth
+    const stride = lefts.length > 1 && lefts[1]! > 0 ? lefts[1]! : cardW
+    const gap = Math.max(0, stride - cardW)
+    const perPage = Math.max(1, Math.round((row.clientWidth + gap) / stride))
+    const stops: number[] = []
+    for (let i = 0; i < lefts.length; i += perPage) {
+      const target = Math.min(lefts[i]!, max)
+      if (stops.length === 0 || target > stops[stops.length - 1]! + 2) stops.push(target)
+      if (target >= max - 2) break
+    }
+    if (stops.length === 0) return [0]
+    if (stops[stops.length - 1]! < max - 2) stops.push(max)
+    return stops
+  }
+
+  // Fallback when child geometry is unavailable (e.g. jsdom without layout).
+  const step = Math.max(1, row.clientWidth)
+  const stops: number[] = [0]
+  for (let pos = step; pos < max - 2; pos += step) stops.push(pos)
+  if (stops[stops.length - 1]! < max - 2) stops.push(max)
+  return stops
+}
+
+export function nextRecentPageStop(row: HTMLElement, direction: 1 | -1, wrap = false): number {
+  const stops = recentPageStops(row)
+  const current = row.scrollLeft
+  if (direction === 1) {
+    const next = stops.find(stop => stop > current + 2)
+    if (next !== undefined) return next
+    return wrap ? 0 : stops[stops.length - 1]!
+  }
+  for (let i = stops.length - 1; i >= 0; i -= 1) {
+    if (stops[i]! < current - 2) return stops[i]!
+  }
+  return 0
+}
+
+export function RecentArrows({ rowRef, t }: { rowRef: RefObject<HTMLDivElement | null>; t: (key: 'recentPrev' | 'recentNext') => string }) {
   const [edges, setEdges] = useState({ left: false, right: false })
+  const arrowsRef = useRef<HTMLSpanElement | null>(null)
   useEffect(() => {
     const row = rowRef.current
     if (row === null) return
@@ -60,52 +113,106 @@ function RecentArrows({ rowRef, t }: { rowRef: RefObject<HTMLDivElement | null>;
   }, [rowRef])
   // Turns the page by itself every RECENT_AUTOPLAY_MS so every new plugin (and
   // the sponsored one up front) gets seen; at the end it goes back to the
-  // start. Stops while the pointer or focus is in the strip and while the tab is
-  // hidden. Using the arrows
-  // restarts the wait, so a click is never followed by an instant second turn.
+  // start. Pauses while the pointer or focus is in the strip or on the arrows,
+  // or while the tab is hidden, and restarts a full wait when the user leaves
+  // so moving the cursor away never triggers an abrupt flip.
   const [round, setRound] = useState(0)
+  const hasOverflow = edges.left || edges.right
   useEffect(() => {
     const row = rowRef.current
     if (row === null) return
+    const arrows = arrowsRef.current
     // Reduced motion keeps the paging (it is content, not decoration) but
     // jumps instead of gliding.
     const behavior: ScrollBehavior = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
-    let held = false
-    let pointer = false
-    let focus = false
-    const sync = () => { held = pointer || focus }
-    const onEnter = () => { pointer = true; sync() }
-    const onLeave = () => { pointer = false; sync() }
-    const onFocusIn = () => { focus = true; sync() }
-    const onFocusOut = () => { focus = false; sync() }
-    row.addEventListener('mouseenter', onEnter)
-    row.addEventListener('mouseleave', onLeave)
-    row.addEventListener('focusin', onFocusIn)
-    row.addEventListener('focusout', onFocusOut)
-    const timer = setInterval(() => {
-      if (held || document.hidden) return
-      const max = row.scrollWidth - row.clientWidth
-      if (max <= 2) return
-      if (row.scrollLeft >= max - 2) row.scrollTo({ left: 0, behavior })
-      else row.scrollBy({ left: row.clientWidth * 0.85, behavior })
-    }, RECENT_AUTOPLAY_MS)
-    return () => {
-      clearInterval(timer)
-      row.removeEventListener('mouseenter', onEnter)
-      row.removeEventListener('mouseleave', onLeave)
-      row.removeEventListener('focusin', onFocusIn)
-      row.removeEventListener('focusout', onFocusOut)
+    const isHovered = (el: HTMLElement | null): boolean => {
+      if (el === null) return false
+      try { return el.matches(':hover') } catch { return false }
     }
-  }, [rowRef, round])
-  if (!edges.left && !edges.right) return null
+    const isFocused = (el: HTMLElement | null): boolean =>
+      el !== null && document.activeElement !== null && el.contains(document.activeElement)
+
+    let pointerRow = isHovered(row)
+    let pointerArrows = isHovered(arrows)
+    let focusRow = isFocused(row)
+    let focusArrows = isFocused(arrows)
+    let timer: ReturnType<typeof setInterval> | null = null
+
+    const isHeld = () =>
+      pointerRow || pointerArrows || focusRow || focusArrows
+      || isHovered(row) || isHovered(arrows) || document.hidden
+
+    const cancel = () => {
+      if (timer !== null) {
+        clearInterval(timer)
+        timer = null
+      }
+    }
+    const schedule = () => {
+      cancel()
+      if (isHeld()) return
+      timer = setInterval(() => {
+        if (isHeld()) return
+        const max = row.scrollWidth - row.clientWidth
+        if (max <= 2) return
+        const target = nextRecentPageStop(row, 1, true)
+        row.scrollTo({ left: target, behavior })
+      }, RECENT_AUTOPLAY_MS)
+    }
+
+    const onRowEnter = () => { pointerRow = true; cancel() }
+    const onRowLeave = () => { pointerRow = false; schedule() }
+    const onRowFocusIn = () => { focusRow = true; cancel() }
+    const onRowFocusOut = (event: FocusEvent) => {
+      focusRow = event.relatedTarget instanceof Node && row.contains(event.relatedTarget)
+      if (!focusRow) schedule()
+    }
+    const onArrowsEnter = () => { pointerArrows = true; cancel() }
+    const onArrowsLeave = () => { pointerArrows = false; schedule() }
+    const onArrowsFocusIn = () => { focusArrows = true; cancel() }
+    const onArrowsFocusOut = (event: FocusEvent) => {
+      focusArrows = arrows !== null && event.relatedTarget instanceof Node && arrows.contains(event.relatedTarget)
+      if (!focusArrows) schedule()
+    }
+    const onVisibility = () => {
+      if (document.hidden) cancel()
+      else schedule()
+    }
+
+    row.addEventListener('mouseenter', onRowEnter)
+    row.addEventListener('mouseleave', onRowLeave)
+    row.addEventListener('focusin', onRowFocusIn)
+    row.addEventListener('focusout', onRowFocusOut)
+    arrows?.addEventListener('mouseenter', onArrowsEnter)
+    arrows?.addEventListener('mouseleave', onArrowsLeave)
+    arrows?.addEventListener('focusin', onArrowsFocusIn)
+    arrows?.addEventListener('focusout', onArrowsFocusOut)
+    document.addEventListener('visibilitychange', onVisibility)
+    schedule()
+
+    return () => {
+      cancel()
+      row.removeEventListener('mouseenter', onRowEnter)
+      row.removeEventListener('mouseleave', onRowLeave)
+      row.removeEventListener('focusin', onRowFocusIn)
+      row.removeEventListener('focusout', onRowFocusOut)
+      arrows?.removeEventListener('mouseenter', onArrowsEnter)
+      arrows?.removeEventListener('mouseleave', onArrowsLeave)
+      arrows?.removeEventListener('focusin', onArrowsFocusIn)
+      arrows?.removeEventListener('focusout', onArrowsFocusOut)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [rowRef, round, hasOverflow])
+  if (!hasOverflow) return null
   const page = (direction: 1 | -1) => {
     const row = rowRef.current
     if (row === null) return
     setRound(value => value + 1)
-    row.scrollBy({ left: direction * row.clientWidth * 0.85, behavior: 'smooth' })
+    const behavior: ScrollBehavior = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    row.scrollTo({ left: nextRecentPageStop(row, direction, false), behavior })
   }
   return (
-    <span className={css.recentArrows}>
+    <span ref={arrowsRef} className={css.recentArrows}>
       <button type="button" className={css.recentArrow} disabled={!edges.left} aria-label={t('recentPrev')} onClick={() => page(-1)}>
         <IconChevronLeftOutline14 size={14} />
       </button>
@@ -168,25 +275,33 @@ export function MarketGoneNotice({ c }: { c: MarketGoneNoticeCtx }) {
 type BackupTabCtx = { props: MarketSectionProps }
   & Pick<MarketStateCtx,
     'autoBackup' | 'backupBusy' | 'fileInputRef' | 'gistBusy' | 'gistId' | 'gistMessage' |
-    'gistMode' | 'gistOk' | 'gistResult' | 'gistToken' | 'presetOpen' | 'rememberPassword' |
+    'gistMode' | 'gistOk' | 'gistResult' | 'gistToken' | 'hostDirectoryPicker' | 'presetOpen' | 'rememberPassword' |
     'setAutoBackup' | 'setBackupMessage' | 'setGistId' | 'setGistMode' | 'setGistToken' |
     'setPresetOpen' | 'setRememberPassword' | 'setWebdavNeedsPassword' | 'setWebdavPassword' |
     'setWebdavSaved' | 'setWebdavUrl' | 'setWebdavUser' | 't' | 'webdavNeedsPassword' |
     'webdavPassword' | 'webdavUrl' | 'webdavUser'>
   & Pick<MarketInstallCtx, 'downloadFile'>
   & Pick<MarketGroupsBackupCtx,
-    'openExportPicker' | 'previewBackup' | 'runGist' | 'runWebdav'>
+    'localBackupDir' | 'localBackupHasFile' | 'localBackupLastAt' | 'localPickerOpen' |
+    'openExportPicker' | 'previewBackup' | 'runGist' | 'runLocalBackup' | 'runWebdav' |
+    'saveLocalBackupDir' | 'setLocalBackupDir' | 'setLocalPickerOpen'>
   & Pick<MarketRenderCtx, 'labelledCheckbox'>
 
 export function BackupTab({ c }: { c: BackupTabCtx }) {
   const {
     autoBackup, backupBusy, downloadFile, fileInputRef, gistBusy, gistId, gistMessage, gistMode,
-    gistOk, gistResult, gistToken, labelledCheckbox, openExportPicker, presetOpen, previewBackup,
-    rememberPassword, runGist, runWebdav, setAutoBackup, setBackupMessage, setGistId, setGistMode,
-    setGistToken, setPresetOpen, setRememberPassword, setWebdavNeedsPassword, setWebdavPassword,
-    setWebdavSaved, setWebdavUrl, setWebdavUser, t, webdavNeedsPassword, webdavPassword, webdavUrl,
-    webdavUser,
+    gistOk, gistResult, gistToken, hostDirectoryPicker, labelledCheckbox, localBackupDir,
+    localBackupHasFile, localBackupLastAt, localPickerOpen, openExportPicker, presetOpen,
+    previewBackup, rememberPassword, runGist, runLocalBackup, runWebdav, saveLocalBackupDir,
+    setAutoBackup, setBackupMessage, setGistId, setGistMode, setGistToken, setLocalBackupDir,
+    setLocalPickerOpen, setPresetOpen, setRememberPassword, setWebdavNeedsPassword,
+    setWebdavPassword, setWebdavSaved, setWebdavUrl, setWebdavUser, t, webdavNeedsPassword,
+    webdavPassword, webdavUrl, webdavUser,
   } = c
+  const canPickFolder = useDirectoryPickerAvailable(hostDirectoryPicker)
+  const localLastLabel = localBackupLastAt !== null && Number.isFinite(Date.parse(localBackupLastAt))
+    ? new Date(localBackupLastAt).toLocaleString(undefined, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : null
   return (
     <div className={css.backupGrid}>
       <section className={css.backupCard}>
@@ -223,6 +338,60 @@ export function BackupTab({ c }: { c: BackupTabCtx }) {
             }}
           />
         </div>
+        <hr className={css.backupDivider} />
+        <div className={css.backupSubhead}>{t('localFolderTitle')}</div>
+        <p>{t('localFolderHint')}</p>
+        <div className={css.backupDirRow}>
+          <Input
+            className={css.backupInput}
+            icon={<IconFolderOpen16 size={14} />}
+            value={localBackupDir}
+            placeholder={t('localFolderPlaceholder')}
+            onChange={e => setLocalBackupDir(e.target.value)}
+          />
+          {canPickFolder && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={backupBusy}
+              onClick={() => setLocalPickerOpen(true)}
+            >{t('chooseFolder')}</Button>
+          )}
+        </div>
+        <div className={css.backupActions}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={backupBusy || localBackupDir.trim() === ''}
+            onClick={() => runLocalBackup('backup')}
+          >{backupBusy ? t('backupWorking') : t('localFolderSave')}</Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={backupBusy || localBackupDir.trim() === ''}
+            onClick={() => runLocalBackup('restore')}
+          >{t('localFolderRestore')}</Button>
+        </div>
+        {(localLastLabel !== null || localBackupHasFile) && (
+          <p className={css.backupMeta}>
+            {localLastLabel !== null
+              ? t('localFolderLastSaved').replace('{0}', localLastLabel)
+              : t('localFolderHasFile')}
+          </p>
+        )}
+        {canPickFolder && hostDirectoryPicker?.render({
+          open: localPickerOpen,
+          busy: backupBusy,
+          onPicked: (path) => {
+            setLocalPickerOpen(false)
+            saveLocalBackupDir(path)
+          },
+          onCancel: () => setLocalPickerOpen(false),
+          onError: (message) => {
+            setLocalPickerOpen(false)
+            setBackupMessage(message)
+          },
+        })}
       </section>
       <section className={css.backupCard}>
         <h3>{t('webdav')}</h3>
@@ -534,7 +703,8 @@ export function DiscoverTab({ c }: { c: DiscoverTabCtx }) {
                     </div>
                   </section>
               )}
-              {aiPlugins === null && (
+              {aiPlugins === null && q.trim() === '' && cat === 'all' && source === 'all'
+                && timeRange === 'all' && sortField === 'downloads' && sortDir === 'desc' && (
                 <AiRecommend t={t} lang={lang} plugins={data.plugins} render={items => <Masonry items={items} render={plugin => pluginCard(plugin)} />} />
               )}
               {aiPlugins !== null

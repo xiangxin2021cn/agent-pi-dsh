@@ -14,6 +14,13 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const nsisString = value => String(value).replaceAll('$', () => '$$').replaceAll('"', '$\\"')
 const sourcePaths = ['package.json', 'packages/core/tools/package.json', 'packages/llm/llm/package.json', 'vendor/cordis/package.json'].sort()
 const artifactPaths = ['apps/cli/lib/bin.js', 'apps/web/dist/index.html', 'packages/core/tools/lib/index.js', 'packages/llm/llm/lib/index.js', 'vendor/cordis/lib/index.js'].sort()
+const nativeManaged = [
+  ['bundles/tender-host/node_modules', '@mlightcad/libredwg-web/libredwg-web.wasm', '.agent-pi-previous-cad-node-modules'],
+  ['bundles/tender-host/lib/cad-decoder', 'libredwg-web.wasm', '.agent-pi-previous-cad-decoder'],
+  ['bundles/tender-host/lib/cad-native', 'stale-native-only.dll', '.agent-pi-previous-cad-native'],
+  ['bundles/tender-web/lib/cad-viewer', 'workers/libredwg-web.wasm', '.agent-pi-previous-cad-viewer'],
+  ['bundles/engineering-bim/runtime', 'python/old-cgal-only.dll', '.agent-pi-previous-bim-runtime'],
+]
 
 function write(path, value) {
   mkdirSync(dirname(path), { recursive: true })
@@ -35,10 +42,7 @@ function instrumentProduction(source) {
     .replace(/^\s*Abort\s*$/gm, '    Quit')
 }
 
-test('production NSIS upgrade stages preserve shared peers and gate the final installed receipt', {
-  skip: process.platform !== 'win32' && 'Production NSIS upgrade stages require Windows',
-  timeout: 180000,
-}, async (t) => {
+async function exerciseUpgradeStages(t, nativeOnly = false) {
   const base = join(repository, '.codex-temp')
   mkdirSync(base, { recursive: true })
   const fixture = mkdtempSync(join(realpathSync(base), 'installer-upgrade-stages-'))
@@ -91,6 +95,23 @@ if (process.argv[4] === '--workspace-typert') {
     ],
   }))
   write(join(payloadProduct, 'vendor/dsh-univer-office/lib/client.js'), 'new Office client')
+  if (nativeOnly) {
+    for (const path of ['bundles/tender-host/node_modules/current-dependency.txt', 'bundles/tender-host/lib/cad-native/AgentPiCadNative.exe',
+      'bundles/tender-web/lib/cad-viewer/index.html', 'bundles/engineering-bim/runtime/python/current-occt-only.dll']) write(join(payloadProduct, path), 'new native candidate fixture')
+    // The real native/BIM cold verifiers run separately. These stand-ins keep
+    // the production NSIS commands and test that failed admission rolls back.
+    write(join(payloadProduct, 'scripts/cad-native-candidate.mjs'), `import {appendFileSync,existsSync} from 'node:fs'; import {join,resolve} from 'node:path';
+const p=resolve(process.argv[4]||''); if(process.argv[2]!=='verify'||process.argv[3]!=='--product')process.exit(71);
+appendFileSync(join(p,'.native-validation-calls'),'cad\\n');
+if(!existsSync(join(p,'bundles/tender-host/lib/cad-native/AgentPiCadNative.exe'))||!existsSync(join(p,'bundles/tender-web/lib/cad-viewer/index.html'))||
+existsSync(join(p,'bundles/tender-host/lib/cad-decoder'))||existsSync(join(p,'bundles/tender-host/node_modules/@mlightcad/libredwg-web'))||
+existsSync(join(p,'bundles/tender-web/lib/cad-viewer/workers/libredwg-web.wasm'))||existsSync(join(p,'.fixture-cad-failure')))process.exit(72);
+`)
+    write(join(payloadProduct, 'scripts/verify-bim-runtime.mjs'), `import {appendFileSync,existsSync} from 'node:fs'; import {join,resolve} from 'node:path';
+const p=resolve(process.argv[3]||''); if(process.argv[2]!=='--product')process.exit(73); appendFileSync(join(p,'.native-validation-calls'),'bim\\n');
+if(!existsSync(join(p,'bundles/engineering-bim/runtime/python/current-occt-only.dll'))||existsSync(join(p,'bundles/engineering-bim/runtime/python/old-cgal-only.dll'))||existsSync(join(p,'.fixture-bim-failure')))process.exit(74);
+`)
+  }
   const entry = path => ({ path, bytes: statSync(join(payloadDsh, path)).size, sha256: hash(readFileSync(join(payloadDsh, path))) })
   const receipt = { schemaVersion: dshBuildReceiptSchema, kind: 'agent-pi-dsh-official-build', dshCommit: expectedDshCommit, dshVersion: expectedDshVersion, dshPin: expectedDshCommit, buildCommands: dshBuildCommands, sourceFiles: sourcePaths.map(entry), artifacts: artifactPaths.map(entry) }
   write(join(payloadDsh, 'DSH-BUILD-RECEIPT.json'), JSON.stringify(receipt))
@@ -128,8 +149,12 @@ if (process.argv[4] === '--workspace-typert') {
     { name: 'damaged-after-cleanup', interrupted: false, fault: true, missingHelper: false, exitCode: 10 },
     { name: 'workspace-definition-dependency-failure', typertFault: true, exitCode: 10 },
     { name: 'missing-trusted-helper', interrupted: false, fault: false, missingHelper: true, exitCode: 9 },
+    { name: 'native-cad-bim-upgrade', native: true, exitCode: 0 },
+    { name: 'native-cad-gate-failure', native: true, cadFault: true, exitCode: 10 },
+    { name: 'native-bim-gate-failure', native: true, bimFault: true, exitCode: 10 },
+    { name: 'native-interrupted-upgrade', native: true, interruptedNative: true, exitCode: 0 },
   ]
-  for (const item of cases) await t.test(item.name, () => {
+  for (const item of cases.filter(item => !!item.native === nativeOnly)) await t.test(item.name, () => {
     const area = join(fixture, item.name)
     const install = join(area, item.legacy ? 'Agent Pi DSH' : 'install with spaces')
     const dsh = join(install, dshRelative)
@@ -154,6 +179,23 @@ if (process.argv[4] === '--workspace-typert') {
     write(oldBuild, 'old redundant JAR')
     const sentinels = [join(install, 'user-notes.txt'), join(product, 'knowledge/user-template.docx'), join(product, 'bundles/project-plan/runtime/lib/required.jar'), join(area, 'original-project/drawing.dwg'), join(area, 'profile/plugins/customer/keep.txt')]
     for (const path of sentinels) write(path, path)
+    const oldManagedFiles = []
+    if (item.native) {
+      for (const [path, file] of nativeManaged) {
+        if (path.endsWith('/cad-native') && !item.interruptedNative) continue
+        const original = join(product, path, file)
+        write(original, `old managed ${path}`)
+        oldManagedFiles.push(original)
+      }
+      symlinkSync(dirname(sentinels.at(-1)), join(product, 'bundles/engineering-bim/runtime/external-user-runtime'), 'junction')
+      if (item.cadFault) write(join(product, '.fixture-cad-failure'), 'fixture')
+      if (item.bimFault) write(join(product, '.fixture-bim-failure'), 'fixture')
+      if (item.interruptedNative) {
+        stageRuntime(install, 'stage', { nativeCad: true })
+        write(join(dsh, 'node_modules/.pnpm/partial/package.json'), 'interrupted dependency')
+        write(join(product, 'bundles/tender-host/lib/cad-native/partial.dll'), 'unverified partial native file')
+      }
+    }
     symlinkSync(dirname(sentinels.at(-1)), join(dsh, 'node_modules/external-profile'), 'junction')
     symlinkSync(join(dsh, 'node_modules'), join(dsh, 'node_modules/cycle'), 'junction')
     if (item.interruptedRuntime) {
@@ -212,7 +254,7 @@ if (process.argv[4] === '--workspace-typert') {
     const fault = item.fault ? `Delete "${nsisString(join(dsh, 'packages/core/tools/lib/index.js'))}"` : ''
     const binary = join(area, 'upgrade-probe.exe')
     const probe = join(area, 'upgrade-probe.nsi')
-    write(probe, `Unicode true\nName "Isolated production upgrade stage probe"\nRequestExecutionLevel user\nSilentInstall silent\nAutoCloseWindow true\n!include "LogicLib.nsh"\n!include "FileFunc.nsh"\nOutFile "${nsisString(binary)}"\nVar ProbePluginsDir\n${identityDefines}\n${functions}\nSection\nStrCpy $INSTDIR "${nsisString(install)}"\nStrCpy $ProbePluginsDir "${nsisString(plugins)}"\nCall ValidateInstallRoot\nCall PrepareUniverCleanup\n${recovered}\nCall EnsureInstallRootReceipt\nCall StageAppAsar\n${interruptedArchive}\nCall StageUniverVendor\nCall StageManagedRuntime\n${checkpoint('after-stage')}\nnsExec::ExecToLog '"$ProbePluginsDir\\7za.exe" x -y -aoa -bd "$ProbePluginsDir\\payload.7z" "-o$INSTDIR"'\nPop $0\nStrCmp $0 "0" overlay_ok\nSetErrorLevel 3\nQuit\noverlay_ok:\n${checkpoint('after-overlay')}\nSetOutPath "$INSTDIR\\resources\\runtime"\nnsExec::ExecToLog '"$ProbePluginsDir\\node.exe" "product\\scripts\\repair-dsh-links.mjs" repair "deepseek-harness"'\nPop $0\nStrCmp $0 "0" +3\nSetErrorLevel 7\nQuit\n${fault}\n${instrumentProduction(gate)}\nCall CompleteVerifiedRuntime\n${checkpoint('after-cleanup')}\nFileOpen $9 "$OUTDIR\\finalized.txt" w\nFileWrite $9 "verified"\nFileClose $9\nSectionEnd\n`)
+    write(probe, `Unicode true\nName "Isolated production upgrade stage probe"\nRequestExecutionLevel user\nSilentInstall silent\nAutoCloseWindow true\n!include "LogicLib.nsh"\n!include "FileFunc.nsh"\nOutFile "${nsisString(binary)}"\nVar ProbePluginsDir\n${identityDefines}\n${item.native ? '!define INCLUDE_NATIVE_CAD 1' : ''}\n${functions}\nSection\nStrCpy $INSTDIR "${nsisString(install)}"\nStrCpy $ProbePluginsDir "${nsisString(plugins)}"\nCall ValidateInstallRoot\nCall PrepareUniverCleanup\n${recovered}\nCall EnsureInstallRootReceipt\nCall StageAppAsar\n${interruptedArchive}\nCall StageUniverVendor\nCall StageManagedRuntime\n${checkpoint('after-stage')}\nnsExec::ExecToLog '"$ProbePluginsDir\\7za.exe" x -y -aoa -bd "$ProbePluginsDir\\payload.7z" "-o$INSTDIR"'\nPop $0\nStrCmp $0 "0" overlay_ok\nSetErrorLevel 3\nQuit\noverlay_ok:\n${checkpoint('after-overlay')}\nSetOutPath "$INSTDIR\\resources\\runtime"\nnsExec::ExecToLog '"$ProbePluginsDir\\node.exe" "product\\scripts\\repair-dsh-links.mjs" repair "deepseek-harness"'\nPop $0\nStrCmp $0 "0" +3\nSetErrorLevel 7\nQuit\n${fault}\n${instrumentProduction(gate)}\nCall CompleteVerifiedRuntime\n${checkpoint('after-cleanup')}\nFileOpen $9 "$OUTDIR\\finalized.txt" w\nFileWrite $9 "verified"\nFileClose $9\nSectionEnd\n`)
     // No production Install/Uninstall section, registry, shortcuts, process
     // termination, user profile, or application startup enters this probe.
     const compile = run(compiler, ['/V2', '/INPUTCHARSET', 'UTF8', probe], area, join(area, 'compiler.log'))
@@ -246,12 +288,12 @@ if (process.argv[4] === '--workspace-typert') {
         assert.equal(resumed.previous, false)
         assert.equal(resumed.journal, false)
       }
-      assert.deepEqual(stages.map(stage => stage.phase), item.fault || item.typertFault ? ['after-stage', 'after-overlay'] : ['after-stage', 'after-overlay', 'after-cleanup'])
+      assert.deepEqual(stages.map(stage => stage.phase), item.fault || item.typertFault || item.cadFault || item.bimFault ? ['after-stage', 'after-overlay'] : ['after-stage', 'after-overlay', 'after-cleanup'])
       assert.deepEqual(stages[0].hashes, oldHashes, 'staging must preserve old shared peers before overlay')
       assert.equal(stages[0].current, false)
       assert.equal(stages[0].previous, true)
       assert.deepEqual(stages[1].hashes, newHashes, 'the real archive overlay must install the declared current bytes')
-      if (!(item.fault || item.typertFault)) {
+      if (!(item.fault || item.typertFault || item.cadFault || item.bimFault)) {
         assert.deepEqual(stages[2].hashes, newHashes, 'production backup cleanup must preserve newly overlaid shared peers')
         assert.equal(stages[2].previous, false)
       }
@@ -270,15 +312,31 @@ if (process.argv[4] === '--workspace-typert') {
       assert.equal(existsSync(join(install, 'resources/runtime/.agent-pi-previous-project-plan-target')), false)
       assert.equal(readFileSync(join(product, 'vendor/dsh-univer-office/lib/client.js'), 'utf8'), 'new Office client')
       assert.equal(realpathSync(join(dsh, 'node_modules/tools')), realpathSync(join(dsh, 'packages/core/tools')))
-    } else if (item.fault || item.typertFault) {
+    } else if (item.fault || item.typertFault || item.cadFault || item.bimFault) {
       assert.equal(readFileSync(oldDev, 'utf8'), 'old dev dependency')
       assert.equal(readFileSync(oldBuild, 'utf8'), 'old redundant JAR')
       assert.equal(readFileSync(join(install, 'resources/app.asar'), 'utf8'), 'old app archive')
       assert.equal(readFileSync(join(current, 'package.json'), 'utf8'), 'old current plugin')
     }
+    if (item.native) {
+      assert.equal(readFileSync(join(product, '.native-validation-calls'), 'utf8'), item.cadFault ? 'cad\n' : 'cad\nbim\n')
+      for (const [, , backup] of nativeManaged) assert.equal(existsSync(join(install, 'resources', backup)), false)
+      for (const file of oldManagedFiles) assert.equal(existsSync(file), item.exitCode !== 0, file)
+      assert.equal(existsSync(join(product, 'bundles/tender-host/lib/cad-native/partial.dll')), false)
+      if (item.exitCode === 0) assert.equal(readFileSync(join(product, 'bundles/engineering-bim/runtime/python/current-occt-only.dll'), 'utf8'), 'new native candidate fixture')
+      else assert.equal(existsSync(join(product, 'bundles/engineering-bim/runtime/python/current-occt-only.dll')), false)
+    }
     for (const path of sentinels) assert.equal(readFileSync(path, 'utf8'), path)
   })
-})
+}
+
+test('production NSIS upgrade stages preserve shared peers and gate the final installed receipt', {
+  skip: process.platform !== 'win32' && 'Production NSIS upgrade stages require Windows', timeout: 180000,
+}, t => exerciseUpgradeStages(t))
+
+test('explicit native NSIS upgrades replace old CAD and BIM transactionally and reject failed installed gates', {
+  skip: process.platform !== 'win32' && 'Production NSIS upgrade stages require Windows', timeout: 180000,
+}, t => exerciseUpgradeStages(t, true))
 
 test('production NSIS Office gate rejects missing helpers, failing verification, and process launch errors', {
   skip: process.platform !== 'win32' && 'Production NSIS Office gate requires Windows',

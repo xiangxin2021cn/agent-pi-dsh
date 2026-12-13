@@ -18,7 +18,14 @@ The runner chooses explicit plugin configuration, then
 No dependency is installed or downloaded on startup. The engine is replaceable
 independently of the host, and disabling its plugin prevents its use.
 
-Windows releases include the reviewed public runtime: CPython 3.13.7,
+Fresh Windows builds include a separate BIM runtime only when
+`AGENT_PI_BIM_RUNTIME_SOURCE` or `-BimRuntimeSource` is supplied. Keep engine files
+outside the source `bundles` directory and use a fresh build when changing this
+selection. Reusing a staged or unpacked tree can retain a previous engine.
+The lightweight [IFC4 exporter](../packages/engineering-bim/README.md#lightweight-ifc4-export)
+works without that runtime.
+
+The reviewed public runtime uses CPython 3.13.7,
 IfcOpenShell Python API 0.8.5 and its independently rebuilt native core 0.8.0.
 `scripts/bim-public-pins.json` binds its complete runtime receipt to
 `release/Agent-Pi-DSH-3.8.0-BIM-corresponding-source.tar.gz`; the archive name
@@ -40,6 +47,46 @@ Remove-Item Env:AGENT_PI_BIM_LOCAL_ONLY -ErrorAction SilentlyContinue
 The public check verifies the source archive and receipt binding, every recorded
 runtime file and an isolated native geometry load. It does not accept an
 unreviewed wheel or a manually changed redistribution label.
+
+## Optional IfcOpenShell 0.9.0.post1 candidate
+
+This Windows x64 build is for local validation only. The
+[0.9.0.post1 release](https://github.com/IfcOpenShell/IfcOpenShell/releases/tag/ifcopenshell-python-0.9.0post1)
+provides the Python API and native core. Its wheel omits IFC4X1, so the recipe
+adds just the five IFC4X1 plugins from
+[0.9.0](https://github.com/IfcOpenShell/IfcOpenShell/releases/tag/ifcopenshell-python-0.9.0).
+Open CASCADE is the only staged geometry kernel. The recipe reuses the reviewed
+0.8.5 runtime's embedded interpreter, dependencies, MSVC runtime and notices.
+It excludes the old IFC engine and verifies each input against its SHA-256.
+
+Run from the repository root in PowerShell with a separate reviewed 0.8.5
+runtime as `$base`. The candidate output must be a new directory.
+
+```powershell
+$base = '<reviewed-0.8.5-runtime-directory>'
+$materials = New-Item -ItemType Directory -Force -Path .codex-temp/bim-wheels
+$runtime = '.codex-temp/bim-ifc09'
+$pins = Get-Content scripts/bim-ifc09.pins.json -Raw | ConvertFrom-Json
+foreach ($wheel in $pins.wheels.PSObject.Properties.Value) {
+  $path = Join-Path $materials.FullName ([System.IO.Path]::GetFileName($wheel.url))
+  Invoke-WebRequest -Uri $wheel.url -OutFile $path
+}
+python -I -B scripts/stage-bim-ifc09-runtime.py --base $base --materials $materials.FullName --output $runtime
+if ($LASTEXITCODE) { throw 'BIM staging failed' }
+node scripts/verify-bim-runtime.mjs $runtime
+if ($LASTEXITCODE) { throw 'BIM verification failed' }
+$env:AGENT_PI_BIM_PYTHON_PATH = (Resolve-Path "$runtime/python/python.exe").Path
+& $env:AGENT_PI_BIM_PYTHON_PATH -I -B packages/engineering-bim/tests/test_worker.py
+node --test packages/engineering-bim/tests/bim.test.ts packages/engineering-bim/tests/rectangular-ifc.test.ts
+```
+
+The interpreter override enables the candidate for a process launched from
+this shell. To include it in a private test build, set
+`AGENT_PI_BIM_RUNTIME_SOURCE` to the absolute candidate directory and
+`AGENT_PI_BIM_LOCAL_ONLY` to `1` in that build shell. Leave both unset for a
+standard build. The 0.8.5 public pins and corresponding source remain separate.
+The 0.9.0.post1 candidate cannot pass `--public` until its native dependency
+review and matching source materials are complete.
 
 ## Separate private-validation recipe
 

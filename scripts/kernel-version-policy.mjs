@@ -37,6 +37,9 @@ export function assertKernelVersionBump({ basePin, baseVersion, currentPin, curr
     && edition === 'mainline' && buildRevision === 'rebuild.1'
     && basePin === '39163dd30f703a79079e2d2446545cff3c453738'
     && currentPin === 'ca33fd6843b205e279c7ccb6cb73a472c78f5760') return
+  // The RC1 hotfix keeps the application version and has a separate artifact revision.
+  if (baseVersion === '3.9.6' && currentVersion === baseVersion && edition === 'mainline' && buildRevision === 'hotfix.1'
+    && basePin === '8d5a8f0d760f4f799db2c823c334bed8444dcf05' && currentPin === 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87') return
   if (basePin !== currentPin && compareVersions(currentVersion, baseVersion) <= 0) {
     throw new Error(`DSH_PIN changed but application version did not increase: ${baseVersion} -> ${currentVersion}`)
   }

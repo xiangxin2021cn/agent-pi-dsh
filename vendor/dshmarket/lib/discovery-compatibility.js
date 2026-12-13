@@ -504,7 +504,11 @@ export class DiscoveryManifestIndex {
  * @returns the version, or null when the packument cannot be read or nothing
  *   in the history declares itself compatible.
  */
-export async function findCompatibleVersion(npmName, hostVersion, hostPackages, registry, fetcher = marketFetch, minimumVersionExclusive = null, stableOnly = false) {
+export async function findCompatibleVersion(npmName, hostVersion, hostPackages, registry, fetcher = marketFetch, minimumVersionExclusive = null, stableOnly = false, maximumVersionInclusive = null, exactVersion = null) {
+    if (maximumVersionInclusive !== null && !isSemver(maximumVersionInclusive))
+        return null;
+    if (exactVersion !== null && !isSemver(exactVersion))
+        return null;
     let doc;
     try {
         const res = await fetcher(`${registryFor(npmName, registry)}/${encodeURIComponent(npmName)}`, { signal: AbortSignal.timeout(15_000), headers: { accept: 'application/json', 'user-agent': 'dsh-market' } });
@@ -521,7 +525,9 @@ export async function findCompatibleVersion(npmName, hostVersion, hostPackages, 
     const candidates = Object.keys(versions)
         .filter(version => isSemver(version)
         && (!stableOnly || isStableReleaseVersion(version))
-        && (minimumVersionExclusive === null || compareSemver(version, minimumVersionExclusive) > 0))
+        && (minimumVersionExclusive === null || compareSemver(version, minimumVersionExclusive) > 0)
+        && (maximumVersionInclusive === null || compareSemver(version, maximumVersionInclusive) <= 0)
+        && (exactVersion === null || version === exactVersion))
         .sort((left, right) => compareSemver(right, left));
     for (const version of candidates) {
         if (deriveHostCompatibility(manifestFacts(versions[version]), hostVersion, hostPackages).status === 'compatible') {

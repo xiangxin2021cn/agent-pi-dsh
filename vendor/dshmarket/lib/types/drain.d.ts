@@ -179,8 +179,8 @@ export interface DrainCoordinatorOptions {
     now?: () => number;
     maxRetained?: number;
     log?: (level: 'info' | 'warn' | 'error', event: string, detail: string) => void;
-    /** Stop the package command when a hold is lost mid-mutation. */
-    abortMutation?: () => boolean;
+    /** Stop the package command when cancelled, when a hold is lost, or on dispose. */
+    abortMutation?: (reason?: 'cancel' | 'barrier' | 'dispose') => boolean;
 }
 export declare class DrainCoordinator {
     private readonly host;

@@ -91,6 +91,17 @@ interface HotContext {
  */
 export declare function resolveProfileEntry(profileDir: string, name: string): string;
 /**
+ * Whether a loader entry's fiber is alive (not failed, disposed, or unloading).
+ *
+ * `cordis-plugin-loader` keeps the disposed or failed `Fiber` instance on
+ * `entry.fiber` instead of clearing it to `undefined` (`uid` becomes `null`
+ * and `state` becomes FAILED=3 / DISPOSED=4 / UNLOADING=5). Checking only
+ * `entry.fiber !== undefined` treated stopped and failed entries as live
+ * (#1317). Test fakes and older loaders that omit `state`/`uid` (`fiber: {}`)
+ * still count as live.
+ */
+export declare function isLiveFiber(fiber: unknown): boolean;
+/**
  * Insert rows of a plugin's bundle patch, or null when the patch contains
  * anything beyond plain `id`/`name` insert rows (config blocks, disables,
  * expressions) — those compositions fall back to restart activation.
@@ -117,6 +128,13 @@ export interface PatchScan {
     blocker: PatchBlocker | null;
     /** The key that stopped the scan, when there is one to name. */
     key?: string;
+    /**
+     * For a `disabled`/`enabled` row, whether the patch leaves that row off.
+     * Undefined when the value is not a literal (`!!js …`): the scan cannot
+     * evaluate an expression, and guessing "switched off" there is how
+     * `disabled: false` came to read as "that row stays off" (#1382).
+     */
+    off?: boolean;
 }
 export declare function scanPatch(patchText: string): PatchScan;
 /**
@@ -124,7 +142,7 @@ export declare function scanPatch(patchText: string): PatchScan;
  * cause and what happens next. Shared by the hot mount and the activation
  * verdict so the two cannot drift apart on the same fact again.
  */
-export declare function patchBlockerReason(blocker: PatchBlocker, key?: string): string;
+export declare function patchBlockerReason(blocker: PatchBlocker, key?: string, off?: boolean): string;
 /**
  * Wipe leftover hot-mount inputs; call once when the market host starts.
  * `state.json` (disable choices + groups) deliberately survives.
@@ -334,7 +352,7 @@ export interface BrokenPlugin {
     /** When the market removed the declaration (ISO 8601). */
     at: string;
 }
-export type BrokenReason = 'incomplete-build-locked' | 'incomplete-build-cancelled';
+export type BrokenReason = 'incomplete-build-locked' | 'incomplete-build-cancelled' | 'declaration-removed';
 /** Upper bound on bookmarked catalog URLs kept in state.json (#414). */
 export declare const MAX_FAVORITES = 500;
 /** Upper bound on blocked package names kept in state.json (#657). */
@@ -508,6 +526,37 @@ hostDirectory?: string | null): Promise<string[]>;
  * a client bundle that the bundle layer never mounts.
  */
 export declare function bundleLayerTargets(profileDir: string, bundles: Iterable<string>, hostDirectory?: string | null): Set<string>;
+/**
+ * The same answer with the NAME OF THE BUNDLE that mounts each package.
+ *
+ * The installed list needs the owner, not just the verdict: pnpm's
+ * auto-install-peers writes a plugin's host peers into the profile as
+ * dependencies (every plugin with a `@deepseek-ai/dsh-client-*` peer does
+ * this), and the bundles the host ships mount those very packages under row
+ * ids of their own (#1367). Such a package is provided by the bundle layer,
+ * not installed by the user, so the market must not offer it a card with
+ * 停用/卸载 — the profile does not decide whether it loads.
+ *
+ * First bundle wins for a shared target: the market only needs one honest
+ * answer to "who provides this", and the boot mounts the first layer that
+ * names it.
+ */
+export declare function bundleLayerTargetOwners(profileDir: string, bundles: Iterable<string>, hostDirectory?: string | null): Map<string, string>;
+/**
+ * The packages a bundle DECLARES as its own dependency or peer, mapped to
+ * that bundle.
+ *
+ * The sibling of `bundleLayerTargetOwners`, for the packages a bundle patch
+ * never names: `@deepseek-ai/dsh-client-ui-dockkit` is a plain dependency of
+ * `@deepseek-ai/dsh-web-app`, so no row mounts it and the owner map misses
+ * it — the installed list then keeps a card that reads "installed, not
+ * active" for a library the host needs (#1367). Ownership, not scope, is the
+ * criterion either way: only the in-box bundles are ever passed here, so a
+ * community plugin's own dependencies stay the user's business.
+ *
+ * First bundle wins, same as by-name ownership.
+ */
+export declare function bundleDeclaredDependencyOwners(profileDir: string, bundles: Iterable<string>, hostDirectory?: string | null): Map<string, string>;
 /**
  * Row ids and package names the user's own patch layer (cordis.patch.yml)
  * already contains. Line-wise scan on purpose: the file may hold structures

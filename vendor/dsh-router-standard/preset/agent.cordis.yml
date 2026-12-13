@@ -162,12 +162,6 @@
   config:
     - id: compaction-basic
       name: '@deepseek-ai/dsh-compaction-basic'
-      config:
-        thresholdRatio: 0.72
-        summarizationFallbacks:
-          - provider: deepseek-official
-            model: deepseek-v4-flash-vision-exp
-            maxTokens: 32768
 
     - id: command-compact
       name: '@deepseek-ai/dsh-command-compact'
@@ -222,10 +216,12 @@
         toolName: subagent_fork
         backgroundMode: continuable
 
-    # Product providers are host-plane singletons. Agent Pi installs Codex and
-    # exposes it here; Claude Code remains opt-in for copied presets.
+    # Product providers are host-plane singletons. Copy this preset, then
+    # remove `disabled` from either ordinary tool row to expose that product
+    # only to agents composed from the copy.
     - id: tool-subagent-codex
       name: '@deepseek-ai/dsh-tool-subagent'
+      disabled: true
       config:
         provider: codex
         toolName: subagent_codex
@@ -270,5 +266,5 @@
 - id: tool-web
   name: '@deepseek-ai/dsh-tool-web'
   config:
-    fetch: true
+    fetch: false
     searchTimeoutMs: 60000

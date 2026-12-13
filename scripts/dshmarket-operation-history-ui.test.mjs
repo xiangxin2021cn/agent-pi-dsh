@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..'), market = join(root, 'vendor/dshmarket/src/client')
 const require = createRequire(import.meta.url), store = join(root, 'vendor/deepseek-harness/node_modules/.pnpm')
@@ -14,8 +14,10 @@ function dependency(name, entry = '') {
 }
 
 test('restored failed operations retain their evidence and distinguish history from current inventory', async () => {
+  // Use the React peer selected by this renderer, including its JSX runtime.
+  const renderer = createRequire(dependency('react-dom', 'package.json'))
   const { build, stop } = require(dependency('esbuild', 'lib/main.js'))
-  const React = require(dependency('react')), { renderToStaticMarkup } = require(dependency('react-dom', 'server.js'))
+  const React = renderer('react'), { renderToStaticMarkup } = renderer('react-dom/server')
   const { JSDOM } = require(dependency('jsdom')), scratch = mkdtempSync(join(tmpdir(), 'ap-market-history-'))
   const originalFetch = globalThis.fetch
   let calls = 0
@@ -29,7 +31,7 @@ test('restored failed operations retain their evidence and distinguish history f
         : ['IconCheckOutline16','IconLoadingOutline16','IconWarningOutline16','IconChevronDownOutline14','IconChevronUpOutline14'].map(name => `export const ${name}=()=>null`).join(';') }))
       builder.onResolve({ filter: /\.css$/ }, () => ({ path: 'css', namespace: 'fixture-css' }))
       builder.onLoad({ filter: /.*/, namespace: 'fixture-css' }, () => ({ contents: 'export default new Proxy({}, {get:(_object,key)=>String(key)})', loader: 'js' }))
-      builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: join(dirname(dependency('react', 'index.js')), args.path === 'react' ? 'index.js' : args.path.slice(6) + '.js'), external: true }))
+      builder.onResolve({ filter: /^react(?:\/.*)?$/ }, args => ({ path: renderer.resolve(args.path), external: true }))
     } }] }); stop()
     const source = require(join(scratch, 'history.cjs'))
     const old = { id: 'op-7', kind: 'update', name: '@xmanrui/dsh-im', url: 'https://github.com/isolated/im', state: 'failed', reason: '更新失败，且更新前的构建未能验证恢复（ERR_PNPM_UNEXPECTED_STORE）', detail: '原始日志仍保留' }

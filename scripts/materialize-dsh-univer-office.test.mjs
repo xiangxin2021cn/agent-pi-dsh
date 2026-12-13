@@ -105,18 +105,18 @@ function fixture(t, {
   return { archivePath, directory, pin, pinPath, root }
 }
 
-test('tracked pin binds Univer 0.6.2 to the npm tarball and upstream source commit', () => {
+test('tracked pin binds Univer 0.7.0 to the npm tarball and upstream source commit', () => {
   const pin = loadUniverPin(join(import.meta.dirname, '..', 'vendor', 'dsh-univer-office.pin'))
-  assert.equal(pin.version, '0.6.2')
+  assert.equal(pin.version, '0.7.0')
   assert.equal(pin.license, 'Apache-2.0')
-  assert.equal(pin.source.tag, 'v0.6.2')
-  assert.equal(pin.source.tagObject, '98966af4524c0dda55e44b45a8efec173a10ee52')
-  assert.equal(pin.source.commit, '98966af4524c0dda55e44b45a8efec173a10ee52')
-  assert.equal(pin.tarball, 'https://registry.npmjs.org/dsh-univer-office/-/dsh-univer-office-0.6.2.tgz')
-  assert.equal(pin.integrity, 'sha512-6hN8sI6OxZQf/I6E7sO5ivGtd1Y8H8UwhwpSx1HBKPmftiGuUOsecwGyGz3xx+xoQK4Wr0DKZuRIdRoAnaiYnQ==')
-  assert.equal(pin.shasum, '087830c547c384b8e08280a74f706634d049d9ef')
-  assert.equal(pin.archiveBytes, 38_537_598)
-  assert.equal(pin.archiveEntries, 302)
+  assert.equal(pin.source.tag, 'v0.7.0')
+  assert.equal(pin.source.tagObject, '7f76510da1e801f1f94e7e37881eaa0251919a70')
+  assert.equal(pin.source.commit, '7f76510da1e801f1f94e7e37881eaa0251919a70')
+  assert.equal(pin.tarball, 'https://registry.npmjs.org/dsh-univer-office/-/dsh-univer-office-0.7.0.tgz')
+  assert.equal(pin.integrity, 'sha512-S/YcTBanxYosPPJ+uRTxf63U+AQQDQzB4Wecuh0nd3FLKei6w8PmCbJp9IBN1n30Zg066nc2Udv9B5fPxUNruQ==')
+  assert.equal(pin.shasum, 'b87b45f27e25d517719bcb2da642a6b7a00a2433')
+  assert.equal(pin.archiveBytes, 40_245_760)
+  assert.equal(pin.archiveEntries, 314)
 })
 
 test('materializes, receipts, and verifies the clean native package without modifying the upstream client', async (t) => {

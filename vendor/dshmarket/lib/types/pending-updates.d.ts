@@ -33,6 +33,8 @@ export interface PendingUpdate {
     spec: string;
     step: 'removing' | 'installing';
     attempts: number;
+    /** Older journals have no flag and report the exhausted update once on upgrade. */
+    abandonmentReported?: boolean;
     startedAt: string;
 }
 export interface PendingUpdateInput {
@@ -70,6 +72,10 @@ export declare class PendingUpdateJournal {
      * user just removed on purpose.
      */
     forget(profile: string, name: string): void;
+    /** Only an explicit dismissal of this exhausted update may retire the record. */
+    dismissAbandoned(profile: string, name: string, id: string): boolean;
+    /** Keep the task actionable across starts, but emit the terminal error just once. */
+    reportAbandoned(id: string, report: RepairReport, lastFailure?: string): void;
     /** Count a start that could not settle it, without forgetting the record. */
     bump(id: string): void;
     private read;
@@ -124,6 +130,8 @@ export type RepairFailureCause = 'version-changed' | 'refused' | 'not-composed' 
 /** The reinstall did not run, but the build from before the update is installed and loaded. */
  | 'kept-old';
 export interface RepairReport {
+    /** Journal identities for this run; a late report may describe a superseded update. */
+    recordIds?: ReadonlyMap<string, string>;
     /** Packages a previous start removed and this one put back. */
     reinstalled: string[];
     /** Records that needed no work: the profile already held a settled version. */
@@ -150,6 +158,25 @@ export declare const REPAIR_INSTALL_TIMEOUT_MS = 300000;
  * told where to act.
  */
 export declare const MAX_AUTO_REPAIR_ATTEMPTS = 3;
+/**
+ * Whether this profile is actually composed with the package.
+ *
+ * `readInstalledVersion` only looks at node_modules, and the half-removed
+ * state #928 describes is exactly "still on disk, no longer declared" —
+ * treating that as settled cleared the record while the plugin was not
+ * composed at all (#949 review). Being declared is necessary but not
+ * sufficient: a package that loads through the bundle layer is composed only
+ * when the profile lists it in `dsh.profile.bundles`, and the desktop manager
+ * can fail at its application stage AFTER writing the build and the
+ * dependency but BEFORE that row (#928) — the reporter's restart restored
+ * files and dependencies, left `dsh.profile.bundles` without the name, and
+ * the record said "recorded as finished".
+ *
+ * The row is required only of a package that declares `dsh.bundle`: a
+ * client-only package has no bundle layer to be listed in, and demanding the
+ * row of one would reinstall it on every start.
+ */
+export declare function isPackageComposed(profile: string, profileDirectory: string, name: string): boolean;
 /**
  * Drop a profile write lock whose owner is gone.
  *

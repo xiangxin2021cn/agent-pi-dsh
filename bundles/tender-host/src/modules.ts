@@ -1,3 +1,4 @@
+import { chinaTenderWorkflow } from '../../china-tender/src/workflow.ts'
 import { currentWorkbench } from '../../../packages/business-projects/workbench-registry.ts'
 import { createHash } from 'node:crypto'
 import type { BusinessProjectRecord } from '../../../packages/business-projects/types.ts'
@@ -112,6 +113,41 @@ function fail(message: string): never {
   throw new Error(message)
 }
 
+// Upgrade only the former seven-stage tender sequence. Keep saved projects and
+// customer-edited labels, skills and deliverables intact on disk.
+function upgradeTenderOrder(stages: ModuleFile['stages']): void {
+  const canonical = WORKFLOWS.tender.stages
+  const [setup, parse, decision, ...later] = canonical
+  const previous = [setup, decision, parse, ...later]
+  if (stages.length !== previous.length || stages.some((stage, i) => stage.id !== previous[i].id)) return
+  const [, bid, analysis, pricing] = stages
+  stages.splice(1, 2, analysis, bid)
+  const key = (input: StageConsume) => input.kind === 'handoff' ? input.stageId : input.capability
+  for (const stage of [analysis, bid, pricing]) {
+    const defaults = canonical.find(row => row.id === stage.id)!
+    const dependencies = new Map(defaults.consumes!.map(input => [key(input), { ...input }]))
+    for (const input of stage.consumes ?? []) {
+      if (input.kind === 'handoff' && stage === analysis && input.stageId === bid.id) continue
+      if (input.kind === 'capability' || !dependencies.has(key(input))) dependencies.set(key(input), input)
+    }
+    stage.consumes = [...dependencies.values()]
+  }
+  if (bid.prompt.startsWith('先确认采购地与履约地、制度、行业、标的')) bid.prompt = decision.prompt
+  if (bid.hintZh?.startsWith('先形成投标/不投标建议')) bid.hintZh = decision.hintZh
+  if (!bid.approvalGate) bid.approvalGate = structuredClone(decision.approvalGate)
+  else if (bid.approvalGate.promptZh.includes('进入招标分析')) bid.approvalGate.promptZh = decision.approvalGate!.promptZh
+  if (pricing.prompt.startsWith('读取已验收分析成果和现有报价清单。')) pricing.prompt = canonical[3].prompt
+}
+
+function capturedWorkflow(snapshot: WorkflowDefinition): WorkflowDefinition {
+  const workflow = structuredClone(snapshot)
+  if (workflow.module === 'tender' || workflow.controlProfile === 'tender') {
+    upgradeTenderOrder(workflow.stages)
+    if (workflow.module === 'tender' && workflow.stages[2]?.id === 'bid-risk-decision') workflow.controlProfile = 'tender'
+  }
+  return workflow
+}
+
 function asStringArray(value: unknown, field: string): string[] {
   if (value === undefined) return []
   if (!Array.isArray(value)) fail(`${field} 必须是字符串数组`)
@@ -135,7 +171,7 @@ export function validateModuleFile(value: unknown): ModuleFile {
   if (raw.schemaVersion !== 1) fail('schemaVersion 必须是 1')
   const id = String(raw.id ?? '')
   if (!MODULE_ID_PATTERN.test(id)) fail(`模块 id "${id}" 不合法：小写字母开头，2-32 位小写字母/数字/连字符`)
-  if (WORKFLOWS[id] || registeredWorkflows()[id]) fail(`模块 id "${id}" 是内置模块，不可覆盖；请换一个 id`)
+  if (id === 'china-tender' || WORKFLOWS[id] || registeredWorkflows()[id]) fail(`模块 id "${id}" 是内置模块，不可覆盖；请换一个 id`)
   const labelZh = String(raw.labelZh ?? '').trim()
   if (!labelZh) fail('labelZh（模块中文名）不能为空')
   const label = raw.label === undefined ? undefined : String(raw.label).trim() || undefined
@@ -275,6 +311,7 @@ export function validateModuleFile(value: unknown): ModuleFile {
     }
   }
   if (controlProfile === 'tender') {
+    upgradeTenderOrder(stages)
     const canonical = WORKFLOWS.tender.stages.map((stage) => stage.id)
     const actual = stages.map((stage) => stage.id)
     if (actual.length !== canonical.length || actual.some((stageId, index) => stageId !== canonical[index])) {
@@ -283,6 +320,7 @@ export function validateModuleFile(value: unknown): ModuleFile {
     if (setupStageId !== WORKFLOWS.tender.setupStageId) {
       fail(`controlProfile=tender 的 setupStageId 必须是 ${WORKFLOWS.tender.setupStageId}`)
     }
+    if (!stages[2].approvalGate) fail('投标决策必须保留人工确认。')
   }
   return { schemaVersion: 1, id, label, labelZh, icon, controlProfile, setupStageId, bindingAreaByStage, kbPack, stages }
 }
@@ -399,14 +437,15 @@ export function listWorkbenchModules(options: { includeDisabled?: boolean } = {}
 export function workflowFor(input: string | BusinessProjectRecord): WorkflowDefinition {
   const module = typeof input === 'string' ? input : input.module
   if (typeof input !== 'string') {
-    if (input.workflowSnapshot) return structuredClone(input.workflowSnapshot)
+    if (input.workflowSnapshot) return capturedWorkflow(input.workflowSnapshot)
     // Legacy projects did not store snapshots. Retained definitions let them keep
     // the workflow that existed at creation, even after the user edits/deletes it.
     const history = readModuleHistory(module)
     const revision = history.filter((item) => !item.from || item.from <= input.createdAt).at(-1)
-    if (revision) return structuredClone(revision.workflow)
+    if (revision) return capturedWorkflow(revision.workflow)
     // Pre-snapshot built-in projects must remain readable after their provider
     // is uninstalled. Execution still goes through assertModuleEnabled.
+    if (module === 'china-tender') return structuredClone(chinaTenderWorkflow)
     if (WORKFLOWS[module]) return structuredClone(WORKFLOWS[module])
   }
   const builtin = registeredWorkflows()[module]
@@ -426,6 +465,7 @@ export function usesTenderControlProfile(module: string | BusinessProjectRecord)
 
 /** UI visibility is not authorization: enforce availability at execution entry points. */
 export function assertModuleEnabled(id: string): void {
+  if (id === 'china-tender') id = 'tender'
   const module = listWorkbenchModules().modules.find((item) => item.id === id)
   if (!module) {
     throw new Error(`Workbench module is disabled or unavailable: ${id}`)
@@ -436,6 +476,7 @@ export function assertModuleEnabled(id: string): void {
 }
 
 export function workflowForCreation(id: string): WorkflowDefinition {
+  if (id === 'china-tender') throw new Error('中国招投标已合并到通用投标，请使用 tender 创建项目。')
   assertModuleEnabled(id)
   return workflowFor(id)
 }

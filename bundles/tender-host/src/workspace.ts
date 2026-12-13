@@ -42,6 +42,7 @@ import {
 } from '../../../packages/business-core/src/tender/index.ts'
 import { wrapCapabilityParseError } from './capability-schema.ts'
 import { CAPABILITY_FILE_NAMES, SAFE_PROJECT_ID, ensureDir, projectDir, readJson, writeJson } from './fsutil.ts'
+import { setupSourceStatus } from './setup-restore.ts'
 import { looksLikeProductivityFile, registerEnterpriseProductivity } from './productivity-source.ts'
 import { applyReviewedOverlay, readReviewedRates } from './pricing-review.ts'
 
@@ -168,6 +169,9 @@ export function upsertWorkspaceSection(
     ...patch,
     revision: current.revision + 1,
   })
+  if (isDeepStrictEqual(current, { ...next, revision: current.revision })) {
+    return { workspace: current, audit: auditTenderWorkspace(current) }
+  }
   if (options.trustedResponseState) {
     const businessResponses = (workspace: TenderWorkspace) => workspace.responses.map(({ artifactReview, dependencySnapshot, ...response }) => response)
     // Receipts observe an existing plan; recording one must not invalidate BOQ/strategy packs.
@@ -291,6 +295,14 @@ export function replaceCapability(
   const auditedReadiness = (audit as { readiness?: TenderCapabilityReadiness }).readiness
   const readiness: TenderCapabilityReadiness = auditedReadiness
     ?? (issueCount === 0 ? 'ready' : 'needs_review')
+  const packPath = join(paths.packs, `${CAPABILITY_FILE_NAMES[capability]}.json`)
+  const auditPath = join(paths.packs, `${CAPABILITY_FILE_NAMES[capability]}.audit.json`)
+  if (current?.revision && !current.stale && current.readiness === readiness && current.issueCount === issueCount && existsSync(packPath) && existsSync(auditPath)) {
+    const previous = parseTenderCapabilityEnvelope(JSON.parse(readFileSync(packPath, 'utf8')))
+    if (previous.revision === current.revision && isDeepStrictEqual(previous, {
+      ...envelope, revision: previous.revision, updatedAt: previous.updatedAt,
+    })) return { envelope: previous, audit, index }
+  }
   index = {
     ...index,
     coreRevision: workspace.revision,
@@ -305,8 +317,8 @@ export function replaceCapability(
       }
       : entry),
   }
-  writeJson(join(paths.packs, `${CAPABILITY_FILE_NAMES[capability]}.json`), envelope)
-  writeJson(join(paths.packs, `${CAPABILITY_FILE_NAMES[capability]}.audit.json`), audit)
+  writeJson(packPath, envelope)
+  writeJson(auditPath, audit)
   index = refreshCapabilityStaleness(cwd, projectId, workspace, index, module)
   writeJson(paths.index, index)
   return { envelope, audit, index }
@@ -490,7 +502,12 @@ export function registerProjectSources(
   const current = loadWorkspace(cwd, projectId, module)
   const byPath = new Map(current.documents.map((doc) => [resolve(doc.path).toLowerCase(), doc]))
   for (const doc of documentsFromInputPaths(input.inputPaths)) {
-    byPath.set(resolve(doc.path).toLowerCase(), doc)
+    const key = resolve(doc.path).toLowerCase()
+    const existing = byPath.get(key)
+    const { sha256 } = setupSourceStatus(cwd, projectId, doc.path, [])
+    if (!existing) byPath.set(key, { ...doc, sha256 })
+    else if (doc.status === 'withdrawn') byPath.set(key, { ...existing, status: doc.status })
+    else if (existing.status === 'active' && sha256) byPath.set(key, { ...existing, sha256 })
   }
   if (module === 'tender') registerEnterpriseProductivity(cwd, projectId, input.inputPaths)
   return upsertWorkspaceSection(cwd, projectId, { documents: [...byPath.values()] }, { module })

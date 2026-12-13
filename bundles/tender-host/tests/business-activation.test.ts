@@ -9,6 +9,7 @@ import SystemPrompt from '../../../vendor/deepseek-harness/packages/core/system-
 import Tools, { defineTool } from '../../../vendor/deepseek-harness/packages/core/tools/lib/index.js'
 import * as nativeRegistry from '../../../vendor/deepseek-harness/packages/core/tool-registry-native/lib/index.js'
 import { PtcToolRegistry } from '../../../vendor/deepseek-harness/packages/core/tool-registry-ptc/lib/index.js'
+import SessionData from '../../../vendor/deepseek-harness/packages/session/session-data-persisted/lib/index.js'
 import SessionProjections from '../../../vendor/deepseek-harness/packages/session/session-projection/lib/index.js'
 import { applyEntryPatches, parseEntryYaml } from '../../../vendor/deepseek-harness/vendor/include/lib/index.js'
 import { createBusinessProject } from '../../../packages/business-projects/index.ts'
@@ -76,10 +77,11 @@ test('native tool scopes stay independent and explicit binding lifts only its bu
   assert.equal(f.denied.has(ordinary.id), false)
 })
 
-test('alpha.3 native and PTC agents keep their own business and permission restrictions', async t => {
+test('rc.1 native and PTC agents keep their own business and permission restrictions', async t => {
   const f = fixture()
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(SessionData)
   await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)

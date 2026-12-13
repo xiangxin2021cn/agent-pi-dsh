@@ -13,7 +13,7 @@ import { resolveHeadCommit } from "./accelerate.js";
 import { inProbe } from "./probe-context.js";
 import { marketFetch } from "./net.js";
 import { registryFor } from "./npmrc.js";
-import { pinnedVersion } from "./policy.js";
+import { getPolicy, pinnedVersion } from "./policy.js";
 import { deriveHostCompatibility, manifestFacts } from "./discovery-compatibility.js";
 import { isRegistryRangeSpec } from "./source-migration.js";
 import { publishedReleaseUpdate } from "./release-updates.js";
@@ -454,6 +454,14 @@ export async function readVersionMaturity(name, version, profile, activeProfileD
         reason: maturity.mature ? 'eligible' : maturity.publishedAt === null ? 'unknown-age' : 'held',
     };
 }
+/** A registry answer the HTTP status alone explains; `/latest`'s fallback keys on it. */
+class RegistryHttpError extends Error {
+    status;
+    constructor(status) {
+        super(`HTTP ${status}`);
+        this.status = status;
+    }
+}
 async function fetchJson(url, allowNotFound = false) {
     // Through the proxy when one is configured: Node's global fetch ignores
     // HTTP_PROXY, so on a machine whose route out is a local proxy every
@@ -465,7 +473,7 @@ async function fetchJson(url, allowNotFound = false) {
     if (allowNotFound && res.status === 404)
         return undefined;
     if (!res.ok)
-        throw new Error(`HTTP ${res.status}`);
+        throw new RegistryHttpError(res.status);
     return res.json();
 }
 /**
@@ -588,26 +596,58 @@ export async function fetchNpmLatest(name) {
         return pin;
     return await fetchRegistryLatest(name);
 }
+/** A plain JSON object; null, arrays and primitives are not one. */
+function record(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : null;
+}
+/**
+ * Statuses that mean the `/latest` shortcut itself is unavailable (or briefly
+ * rate-limited), not that the registry is down. Only those earn the bigger
+ * packument read; a 404, an auth failure, a 5xx, a timeout and a network
+ * error stay the check's own answer.
+ */
+const LATEST_FALLBACK_STATUSES = new Set([400, 405, 429, 501]);
+/**
+ * The registry's `latest` manifest: the `/latest` shortcut, or — only when the
+ * shortcut itself is unavailable — the packument's `dist-tags.latest` and that
+ * version's manifest (#932). A malformed packument answers null rather than
+ * pretending the package is unpublished.
+ */
+async function latestOrPackument(name, options = {}) {
+    try {
+        return (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`), options.allowMissing));
+    }
+    catch (error) {
+        const fallback = options.fallbackOnAnyFailure === true
+            || (error instanceof RegistryHttpError && LATEST_FALLBACK_STATUSES.has(error.status));
+        if (!fallback)
+            throw error;
+    }
+    const doc = await fetchJson(npmUrl(encodeURIComponent(name)), options.allowMissing);
+    if (doc === undefined)
+        return undefined;
+    const packument = record(doc);
+    const tags = record(packument?.['dist-tags']);
+    if (packument === null || tags === null)
+        return null;
+    if (!Object.hasOwn(tags, 'latest'))
+        return undefined;
+    const tagged = tags.latest;
+    if (typeof tagged !== 'string')
+        return null;
+    const versions = record(packument.versions);
+    const manifest = versions !== null && Object.hasOwn(versions, tagged) ? record(versions[tagged]) : null;
+    // A stale per-version manifest would make the host guard judge the wrong
+    // release; the tag alone is the fact this read is after.
+    if (manifest === null || (manifest.version !== undefined && manifest.version !== tagged))
+        return { version: tagged };
+    return { ...manifest, version: tagged };
+}
 /** What the registry itself calls `latest`, whatever a pin says (the desktop path checks the registry's identity against it). */
 export async function fetchRegistryLatest(name) {
     try {
-        const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`)));
-        if (typeof meta.version === 'string')
-            return meta.version;
-    }
-    catch {
-        // Fall through to the full packument (#932).
-    }
-    // #932: the `/latest` shortcut can fail on its own — measured HTTP 429 from
-    // registry.npmjs.org while the full packument answered 200 with the same
-    // dist-tag. Returning null there made a fresh install fall back to the bare
-    // name, and pnpm's fresh-release hold then installed an OLDER version than
-    // the catalog and the confirmation screen had just shown. The packument is
-    // a bigger read, so it is only asked when the shortcut failed.
-    try {
-        const doc = (await fetchJson(npmUrl(encodeURIComponent(name))));
-        const latest = doc['dist-tags']?.latest;
-        return typeof latest === 'string' ? latest : null;
+        const meta = await latestOrPackument(name, { fallbackOnAnyFailure: true });
+        return typeof meta?.version === 'string' ? meta.version : null;
     }
     catch {
         return null;
@@ -844,11 +884,12 @@ options = {}) {
     const composed = new Set(readProfileBundles(activeProfileDir));
     const installedIdentity = JSON.stringify(Object.entries(installed).sort(([a], [b]) => a.localeCompare(b))
         .map(([name, spec]) => [name, spec, readInstalledVersion(profile, name, activeProfileDir), readGitResolutionCommit(profile, spec, activeProfileDir)]));
+    const selfUpdateAllowed = getPolicy().selfUpdate;
     // The channel is part of the key: switching to betas has to change the
     // answer immediately, and a cache keyed on the profile alone would serve
     // the stable verdict for the rest of the TTL — reading as "the setting did
     // nothing".
-    const cacheKey = `${activeProfileDir}\u0000${options.holdYoungReleases === true ? 'hold' : 'any'}\u0000${[...channelFor].map(([n, c]) => `${n}:${c}`).sort().join(',')}\u0000${[...onlineSourceFor].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${[...catalogNpmByRepo].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${options.holdYoungReleases === true ? profilePolicyFingerprint(activeProfileDir) : ''}\u0000${options.packageNames === undefined ? '*' : [...options.packageNames].sort().join(',')}` + JSON.stringify([...(options.releaseSources ?? [])]) + installedIdentity + JSON.stringify([...lockCommits].sort())
+    const cacheKey = `${activeProfileDir}\u0000${options.holdYoungReleases === true ? 'hold' : 'any'}\u0000${selfUpdateAllowed ? 'self' : 'noself'}\u0000${[...channelFor].map(([n, c]) => `${n}:${c}`).sort().join(',')}\u0000${[...onlineSourceFor].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${[...catalogNpmByRepo].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${options.holdYoungReleases === true ? profilePolicyFingerprint(activeProfileDir) : ''}\u0000${options.packageNames === undefined ? '*' : [...options.packageNames].sort().join(',')}` + JSON.stringify([...(options.releaseSources ?? [])]) + installedIdentity + JSON.stringify([...lockCommits].sort())
         + JSON.stringify(options.hostCompatibility === undefined ? null : [options.hostCompatibility.version, [...options.hostCompatibility.packages].sort()]);
     if (!force && updatesCache?.key === cacheKey && Date.now() < updatesCache.recheckAt) {
         return updatesCache.data;
@@ -860,6 +901,15 @@ options = {}) {
     await Promise.all(Object.entries(installed).filter(([name]) => packages === null || packages.has(name)).map(async ([name, spec]) => {
         const version = readInstalledVersion(profile, name, activeProfileDir);
         const normalizedSpec = spec.toLowerCase();
+        if (!selfUpdateAllowed && (name === 'dshmarket' || name === 'dsh-market')) {
+            const kind = normalizedSpec.startsWith('link:')
+                ? (isGenerationLink(spec) ? 'generation' : 'linked')
+                : normalizedSpec.startsWith('file:')
+                    ? 'linked'
+                    : (spec.startsWith('github:') || isGitHostedSpec(spec)) ? 'github' : 'npm';
+            result[name] = { kind, version, current: version, latest: null, updateAvailable: false };
+            return;
+        }
         const productSource = agentPiBundledRegistrySource(activeProfileDir, name, spec);
         if (normalizedSpec.startsWith('file:') || productSource !== null) {
             const onlineSource = productSource ?? onlineSourceFor.get(name);
@@ -1000,7 +1050,7 @@ options = {}) {
                         return;
                     }
                 }
-                const meta = (await fetchJson(npmUrl(`${encodeURIComponent(name)}/latest`), true));
+                const meta = await latestOrPackument(name, { allowMissing: true });
                 const registryStable = typeof meta?.version === 'string' && parseSemver(meta.version) !== null ? meta.version : null;
                 if (meta !== undefined && registryStable === null)
                     throw new Error('npm latest response has no valid version');

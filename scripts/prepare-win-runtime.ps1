@@ -4,7 +4,8 @@ param(
   [switch]$IncludeLicensedUniver,
   [string]$DshBuildReceipt,
   [string]$BimRuntimeSource = $env:AGENT_PI_BIM_RUNTIME_SOURCE,
-  [switch]$BimLocalValidationOnly = ($env:AGENT_PI_BIM_LOCAL_ONLY -eq "1")
+  [switch]$BimLocalValidationOnly = ($env:AGENT_PI_BIM_LOCAL_ONLY -eq "1"),
+  [string]$CadNativeCandidateSource
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,8 +27,15 @@ $Product = Join-Path $Runtime "product"
 if ($LASTEXITCODE -ne 0) { throw "Writing DNA source is missing or differs from its reviewed upstream pin" }
 & node (Join-Path $Root "scripts\verify-project-plan-runtime.mjs") $Root
 if ($LASTEXITCODE -ne 0) { throw "Project plan runtime is missing or stale; run scripts/build-project-plan.mjs" }
-& node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $Root
-if ($LASTEXITCODE -ne 0) { throw "CAD host decoder or its corresponding source is missing or stale" }
+if ($CadNativeCandidateSource) {
+  if ((Get-Content -LiteralPath (Join-Path $Root "package.json") -Raw | ConvertFrom-Json).agentPiProduct.edition -ne "mainline") { throw "Native CAD local acceptance is restricted to the mainline Windows product" }
+  $CadNativeCandidateSource = (Resolve-Path -LiteralPath $CadNativeCandidateSource -ErrorAction Stop).Path
+  & node (Join-Path $Root "scripts\cad-native-candidate.mjs") verify-source --root $Root --source $CadNativeCandidateSource
+  if ($LASTEXITCODE -ne 0) { throw "Native CAD candidate source verification failed" }
+} else {
+  & node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $Root
+  if ($LASTEXITCODE -ne 0) { throw "CAD host decoder or its corresponding source is missing or stale" }
+}
 $IconSrc = Join-Path $Desktop "brand\app-logo.png"
 if (-not (Test-Path $IconSrc)) { $IconSrc = Join-Path $Root "AgentPI-logo-2.png" }
 $IconDest = Join-Path $Desktop "build\icon.png"
@@ -167,8 +175,10 @@ foreach ($item in $productItems) {
 
 & node (Join-Path $Root "scripts\verify-project-plan-runtime.mjs") $Product
 if ($LASTEXITCODE -ne 0) { throw "Staged project plan runtime verification failed" }
-& node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $Product
-if ($LASTEXITCODE -ne 0) { throw "Staged CAD host decoder verification failed" }
+if (-not $CadNativeCandidateSource) {
+  & node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $Product
+  if ($LASTEXITCODE -ne 0) { throw "Staged CAD host decoder verification failed" }
+}
 
 function Stage-ProjectNodeModules([string]$projectRelative, [string]$requiredPackage) {
   $stageProject = Join-Path $Product $projectRelative
@@ -188,10 +198,15 @@ function Stage-ProjectNodeModules([string]$projectRelative, [string]$requiredPac
 # changes. Install these two complete prod closures only in the owned stage.
 Stage-ProjectNodeModules "packages\business-core" "zod"
 Stage-ProjectNodeModules "bundles\tender-host" "pdf-lib"
-foreach ($relativePath in @("@mlightcad\libredwg-web\wasm\libredwg-web.wasm", "@mlightcad\libredwg-converter\dist\libredwg-web.wasm")) {
-  $publishedWasm = Join-Path (Join-Path $Product "bundles\tender-host\node_modules") $relativePath
-  if (-not (Test-Path -LiteralPath $publishedWasm)) { throw "CAD npm WASM missing before clean-runtime staging: $publishedWasm" }
-  Remove-Item -LiteralPath $publishedWasm -Force
+if ($CadNativeCandidateSource) {
+  & $nodeDest (Join-Path $Root "scripts\cad-native-candidate.mjs") stage --root $Root --source $CadNativeCandidateSource --product $Product
+  if ($LASTEXITCODE -ne 0) { throw "Native CAD candidate staging failed" }
+} else {
+  foreach ($relativePath in @("@mlightcad\libredwg-web\wasm\libredwg-web.wasm", "@mlightcad\libredwg-converter\dist\libredwg-web.wasm")) {
+    $publishedWasm = Join-Path (Join-Path $Product "bundles\tender-host\node_modules") $relativePath
+    if (-not (Test-Path -LiteralPath $publishedWasm)) { throw "CAD npm WASM missing before clean-runtime staging: $publishedWasm" }
+    Remove-Item -LiteralPath $publishedWasm -Force
+  }
 }
 
 # The optional engine stays inside its removable bundle. Default preparation

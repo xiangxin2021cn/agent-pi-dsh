@@ -16,6 +16,7 @@ import {
   isInstalled,
   localizeBilingualList,
   profileBlockedText,
+  profileBlockedEndKnown,
   offeredUpdateVersion,
   hostUpdateBlockedText,
 } from './market-data.ts'
@@ -53,7 +54,7 @@ type InstalledTabCtx = { props: MarketSectionProps }
   & Pick<MarketStateCtx,
     'activations' | 'assignFor' | 'bootId' | 'busyUrl' | 'cancelling' | 'collapsedGroups' |
     'creatingGroup' | 'data' | 'deletingGroup' | 'groupMenuFor' | 'groupOrder' | 'groups' |
-    'hostCompatibility' | 'hostVersion' | 'installTimes' | 'installedFiles' | 'installedSearchReset' |
+    'hostBusyNames' | 'hostCompatibility' | 'hostVersion' | 'installTimes' | 'installedFiles' | 'installedSearchReset' |
     'installedSort' | 'installedView' | 'lang' | 'newGroupName' | 'noteDraft' | 'notes' |
     'notingName' | 'pendingBackup' | 'progressPct' | 'qInstalled' | 'removingName' | 'repoHints' |
     'repoIdentities' | 'setAddPanel' | 'setAssignFor' | 'setCat' | 'setCollapsedGroups' |
@@ -71,21 +72,22 @@ type InstalledTabCtx = { props: MarketSectionProps }
     'doGroupToggle' | 'doRemoveMember' | 'doToggle' | 'ignoredUpdateSet' | 'openAddPanel' |
     'toggleCollapsedGroup' | 'unignoreUpdateNotice'>
   & Pick<MarketRenderCtx,
-    'authoredDescription' | 'batchActions' | 'groupQuery' | 'installedBlurb' | 'installedThemeNames' |
-    'matchesInstalledQuery' | 'onOffSwitch' | 'openThemePanel' | 'orderedInstalledEntries' |
-    'progressText' | 'renderInstalledBlockMenu' | 'ungroupedNames' | 'visibleGroupIds' |
-    'visibleUngrouped'>
+    'authoredDescription' | 'batchActions' | 'canOrganizeByCategory' | 'doOrganizeByCategory' |
+    'groupQuery' | 'installedBlurb' | 'installedThemeNames' | 'matchesInstalledQuery' | 'onOffSwitch' |
+    'openThemePanel' | 'orderedInstalledEntries' | 'organizingByCategory' | 'progressText' |
+    'renderInstalledBlockMenu' | 'ungroupedNames' | 'visibleGroupIds' | 'visibleUngrouped'>
 
 export function InstalledTab({ c }: { c: InstalledTabCtx }) {
   const {
     activations, askRestore, askSourceMigration, assignFor, authoredDescription, batchActions, bootId, busyUrl,
-    cancelCreateGroup, cancelling, catalogInstalled, collapsedGroups, creatingGroup, data,
+    cancelCreateGroup, cancelling, canOrganizeByCategory, catalogInstalled, collapsedGroups, creatingGroup, data,
     deletingGroup, dependencyOnlyNames, doAssign, doCancel, doCreateGroup, doDeleteGroup,
-    doGroupToggle, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor,
-    groupOrder, groupQuery, groups, hostCompatibility, hostVersion, ignoredUpdateSet, installTimes,
+    doGroupToggle, doOrganizeByCategory, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor,
+    groupOrder, groupQuery, groups, hostBusyNames, hostCompatibility, hostVersion, ignoredUpdateSet, installTimes,
     installedBlurb, installedFiles, installedSearchReset, installedSort, installedThemeNames,
     installedView, lang, matchesInstalledQuery, newGroupName, noteDraft, notes, notingName,
-    onOffSwitch, openAddPanel, openNotes, openThemePanel, orderedInstalledEntries, pendingBackup,
+    onOffSwitch, openAddPanel, openNotes, openThemePanel, orderedInstalledEntries, organizingByCategory,
+    pendingBackup,
     progressPct, progressText, qInstalled, removingName, renderInstalledBlockMenu, repoHints,
     repoIdentities, saveNote, setAddPanel, setAssignFor, setCat, setCollapsedGroups, setConfirming,
     setCreatingGroup, setDeletingGroup, setGroupMenuFor, setInstalledSort, setInstalledView,
@@ -115,22 +117,38 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
           <InstalledSortMenu value={installedSort} onChange={setInstalledSort} t={t} />
         )}
         {installedView === 'groups' && (
-          creatingGroup
-            ? (
-                <div
-                  className={css.groupCreateInline}
-                  onBlur={event => {
-                    const next = event.relatedTarget
-                    if (next instanceof Node && event.currentTarget.contains(next)) return
-                    cancelCreateGroup()
-                  }}
-                >
-                  <Input className={css.inlineInput} placeholder={t('groupNamePh')} value={newGroupName} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') doCreateGroup(); if (e.key === 'Escape') cancelCreateGroup() }} autoFocus />
-                  <Button variant="primary" size="sm" onClick={doCreateGroup}>{t('groupCreate')}</Button>
-                  <Button variant="ghost" size="sm" onClick={cancelCreateGroup}>{t('cancel')}</Button>
-                </div>
-              )
-            : <Button variant="outline" size="sm" onClick={() => setCreatingGroup(true)}>{t('groupNew')}</Button>
+          <>
+            {/* #898 first stage: one click files whatever is still under
+                "Ungrouped" by its catalog category. It deliberately runs only
+                on demand — a group must not appear under the user's hands
+                after an install. Hidden while the inline name editor owns
+                the row. */}
+            {!creatingGroup && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!canOrganizeByCategory || organizingByCategory}
+                title={canOrganizeByCategory ? t('groupOrganizeHint') : t('groupOrganizeEmpty')}
+                onClick={doOrganizeByCategory}
+              >{organizingByCategory ? t('groupOrganizing') : t('groupOrganize')}</Button>
+            )}
+            {creatingGroup
+              ? (
+                  <div
+                    className={css.groupCreateInline}
+                    onBlur={event => {
+                      const next = event.relatedTarget
+                      if (next instanceof Node && event.currentTarget.contains(next)) return
+                      cancelCreateGroup()
+                    }}
+                  >
+                    <Input className={css.inlineInput} placeholder={t('groupNamePh')} value={newGroupName} onChange={e => setNewGroupName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') doCreateGroup(); if (e.key === 'Escape') cancelCreateGroup() }} autoFocus />
+                    <Button variant="primary" size="sm" onClick={doCreateGroup}>{t('groupCreate')}</Button>
+                    <Button variant="ghost" size="sm" onClick={cancelCreateGroup}>{t('cancel')}</Button>
+                  </div>
+                )
+              : <Button variant="outline" size="sm" onClick={() => setCreatingGroup(true)}>{t('groupNew')}</Button>}
+          </>
         )}
       </div>
       {installedView === 'groups'
@@ -506,7 +524,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                         </span>
                         {entry?.deprecated === true && <span className={css.depBadge}>{t('deprecatedBadge')}</span>}
                       </div>
-                      {!missing && name !== 'dsh-market' && name !== 'dshmarket' && (
+                      {(!missing || act?.state === 'missing') && name !== 'dsh-market' && name !== 'dshmarket' && (
                         <span className={css.irowMenu}>{renderInstalledBlockMenu(name)}</span>
                       )}
                       </div>
@@ -791,7 +809,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                       onOffSwitch({
                         label: (off ? t('enable') : t('disable')) + ' ' + name,
                         on: !off,
-                        disabled: togglingName !== null || busyUrl !== null || updatingName !== null || removingName !== null,
+                        disabled: togglingName !== null || busyUrl !== null || updatingName !== null || removingName !== null || hostBusyNames.has(name),
                         toggle: () => doToggle(name, off),
                       })
                     )}
@@ -820,16 +838,18 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={updatingName !== null || removingName !== null || busyUrl !== null}
+                        disabled={updatingName !== null || removingName !== null || busyUrl !== null || hostBusyNames.has(name)}
                         onClick={() => askSourceMigration(name)}
                       >{status.sourceMigration.kind === 'npm-rename' ? t('renameRowAction') : t('migrateNpm')}</Button>
                     )}
                     {missing
                       ? <span className={css.metaTag}>{t('notInstalled')}</span>
+                      : updatingName === name
+                        ? <Button variant="outline" size="sm" className={css.irowUpdateBtn} disabled>{t('updating')}</Button>
                       : updatedNames.includes(name)
                         ? <span className={`${css.metaTag} ${css.metaTagOk}`}>{act?.library === true ? t('updatedLibrary') : act?.state === 'live' ? t('updatedLive') : t('updated')}</span>
-                        : updatingName === name
-                          ? <Button variant="outline" size="sm" className={css.irowUpdateBtn} disabled>{t('updating')}</Button>
+                      : hostBusyNames.has(name)
+                        ? <Button variant="outline" size="sm" className={css.irowUpdateBtn} disabled>{t('hostPluginChanging')}</Button>
                           : status !== undefined && generation && status.latest != null
                             ? <span className={css.metaTag} title={t('hostUpdateHint')}>{t('hostUpdateReady').replace('{0}', status.latest)}</span>
                           : status?.hostUpdateBlocked !== undefined && status.updateAvailable !== true
@@ -856,8 +876,8 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                             ? (
                                 <Tooltip label={profileBlockedText(status.profileBlocked, t)} side="top" delayMs={HOVER_TIP_DELAY_MS} portal maxWidth={280}>
                                   <span className={css.irowTrailingHint}>
-                                    <IconClock size={12} />
-                                    {t('profileBlockedBeside')}
+                                    {profileBlockedEndKnown(status.profileBlocked) && <IconClock size={12} />}
+                                    {t(profileBlockedEndKnown(status.profileBlocked) ? 'profileBlockedBeside' : 'profileBlockedBesideUnknown')}
                                   </span>
                                 </Tooltip>
                               )

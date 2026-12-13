@@ -1,17 +1,17 @@
 {
   "schema": "agent-pi-dsh/univer-office-pin/v1",
   "name": "dsh-univer-office",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "license": "Apache-2.0",
-  "tarball": "https://registry.npmjs.org/dsh-univer-office/-/dsh-univer-office-0.6.2.tgz",
-  "integrity": "sha512-6hN8sI6OxZQf/I6E7sO5ivGtd1Y8H8UwhwpSx1HBKPmftiGuUOsecwGyGz3xx+xoQK4Wr0DKZuRIdRoAnaiYnQ==",
-  "shasum": "087830c547c384b8e08280a74f706634d049d9ef",
-  "archiveBytes": 38537598,
-  "archiveEntries": 302,
+  "tarball": "https://registry.npmjs.org/dsh-univer-office/-/dsh-univer-office-0.7.0.tgz",
+  "integrity": "sha512-S/YcTBanxYosPPJ+uRTxf63U+AQQDQzB4Wecuh0nd3FLKei6w8PmCbJp9IBN1n30Zg066nc2Udv9B5fPxUNruQ==",
+  "shasum": "b87b45f27e25d517719bcb2da642a6b7a00a2433",
+  "archiveBytes": 40245760,
+  "archiveEntries": 314,
   "source": {
     "repository": "https://github.com/dream-num/dsh-univer-office",
-    "tag": "v0.6.2",
-    "tagObject": "98966af4524c0dda55e44b45a8efec173a10ee52",
-    "commit": "98966af4524c0dda55e44b45a8efec173a10ee52"
+    "tag": "v0.7.0",
+    "tagObject": "7f76510da1e801f1f94e7e37881eaa0251919a70",
+    "commit": "7f76510da1e801f1f94e7e37881eaa0251919a70"
   }
 }

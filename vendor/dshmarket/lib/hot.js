@@ -99,6 +99,26 @@ const HOT_MOUNT_TIMEOUT_MS = Number(process.env.DSH_MARKET_HOT_MOUNT_TIMEOUT_MS)
 let hotTreeClass;
 // Cordis declares FiberState as a const enum, so the installed host exposes its numeric values.
 const FAILED_FIBER_STATE = 3;
+/**
+ * Whether a loader entry's fiber is alive (not failed, disposed, or unloading).
+ *
+ * `cordis-plugin-loader` keeps the disposed or failed `Fiber` instance on
+ * `entry.fiber` instead of clearing it to `undefined` (`uid` becomes `null`
+ * and `state` becomes FAILED=3 / DISPOSED=4 / UNLOADING=5). Checking only
+ * `entry.fiber !== undefined` treated stopped and failed entries as live
+ * (#1317). Test fakes and older loaders that omit `state`/`uid` (`fiber: {}`)
+ * still count as live.
+ */
+export function isLiveFiber(fiber) {
+    if (fiber === null || typeof fiber !== 'object')
+        return false;
+    const candidate = fiber;
+    if (candidate.uid === null)
+        return false;
+    if (typeof candidate.state === 'number' && candidate.state >= FAILED_FIBER_STATE)
+        return false;
+    return true;
+}
 /** Live hot-mount trees by input file URL, so an unmount can reach the entries. */
 const hotTrees = new Map();
 /** Package name -> the input file URL of its live hot mount. */
@@ -168,6 +188,13 @@ export function parseSimplePatch(patchText) {
     const scan = scanPatch(patchText);
     return scan.blocker === null ? scan.rows : null;
 }
+/** Whether a literal `disabled`/`enabled` value leaves the row off. */
+function switchLeavesOff(key, value) {
+    const literal = /^\s*(['"]?)(true|false)\1\s*$/.exec(value ?? '');
+    if (literal === null)
+        return undefined;
+    return key === 'enabled' ? literal[2] === 'false' : literal[2] === 'true';
+}
 export function scanPatch(patchText) {
     const rows = [];
     let pending = null;
@@ -206,12 +233,22 @@ export function scanPatch(patchText) {
             pending = null;
             continue;
         }
-        const leaf = /^\s*(?:-\s+)?([A-Za-z_][\w-]*)\s*:/.exec(line);
+        const leaf = /^\s*(?:-\s+)?([A-Za-z_][\w-]*)\s*:(.*)$/.exec(line);
         const key = leaf?.[1];
+        // A row at column 0 overrides an existing entry, so every field an insert
+        // row may carry is legal here — `name` included. An override row has no
+        // `pending` for the shape above to fill, so its own `name` line fell into
+        // the leaf fallback and was reported as "a row beyond plain inserts (name)"
+        // — while the `disabled`/`config` line right below it was the real cause.
+        // And because the scan stops at the first body line it cannot read, the
+        // sentence flipped when a plugin reordered those two fields (#1382).
+        if (key === 'name' && topLevelRow)
+            continue;
         if (key === 'config')
             return { rows, blocker: 'config', key };
-        if (key === 'disabled' || key === 'enabled')
-            return { rows, blocker: 'disabled', key };
+        if (key === 'disabled' || key === 'enabled') {
+            return { rows, blocker: 'disabled', key, off: switchLeavesOff(key, leaf?.[2]) };
+        }
         return { rows, blocker: 'other', key };
     }
     if (pending !== null)
@@ -230,11 +267,21 @@ export function scanPatch(patchText) {
  * cause and what happens next. Shared by the hot mount and the activation
  * verdict so the two cannot drift apart on the same fact again.
  */
-export function patchBlockerReason(blocker, key) {
+export function patchBlockerReason(blocker, key, off) {
     switch (blocker) {
         case 'config':
             return 'bundle patch 里有 config 块,热挂载只重放纯 insert 行;重启后由 bundle 层按原样加载 / the bundle patch has a config block; hot-mount replays plain insert rows only — a restart loads the bundle as written';
         case 'disabled':
+            // #1382: the off sentence is only true when the value says off. A row
+            // the patch explicitly keeps on (`disabled: false`, `enabled: true`)
+            // was told the opposite of what it does; an expression cannot be read
+            // at all, so there the sentence stays silent about on/off.
+            if (off === false) {
+                return '这个包的 patch 用开关字段(disabled/enabled)把这一行打开着,热挂载不重放开关行;重启后由 bundle 层按原样加载,这一行是开着的 / the patch keeps this row switched on through a switch field; hot-mount does not replay switch rows — a restart loads the bundle as written, with that row on';
+            }
+            if (off === undefined) {
+                return '这个包的 patch 带开关字段(disabled/enabled),热挂载不重放开关行;重启后由 bundle 层按原样加载 / the patch carries a switch field; hot-mount does not replay switch rows — a restart loads the bundle as written';
+            }
             return '这个包有一行被关掉了(disabled),热挂载不重放开关行;重启后按原样加载,那一行仍然是关的 / one of its rows is switched off (disabled); hot-mount does not replay switch rows — a restart loads the bundle as written and that row stays off';
         case 'incomplete':
             return 'bundle patch 里有一行 id 没有配 name,市场读不懂这一行;重启后由 bundle 层按原样加载,仍不生效就修这个包的 patch / a row has an id but no name, so the market cannot read it — a restart loads the bundle as written; fix the package patch if it still does not work';
@@ -265,7 +312,7 @@ export function cleanHotDir(profileDir) {
 function stateFile(profileDir) {
     return join(profileDir, HOT_DIR, 'state.json');
 }
-const BROKEN_REASONS = new Set(['incomplete-build-locked', 'incomplete-build-cancelled']);
+const BROKEN_REASONS = new Set(['incomplete-build-locked', 'incomplete-build-cancelled', 'declaration-removed']);
 /** The on-disk shape of {@link MarketState.brokenPlugins}, sanitized. */
 function brokenPluginsFromUnknown(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -794,9 +841,43 @@ export function hotMountFailure(packageName, profileDir) {
     const components = failed.join(', ');
     return `组件 ${components} 启动失败。请在诊断中查看原因。 / Components failed to start (${components}). Check Diagnostics for the error.`;
 }
+/**
+ * Whether the loader still holds a live child for a hot mount this process
+ * made.
+ *
+ * The tables are the market's MEMORY of a mount; the tree's entries are what
+ * the composition actually has. A host replay that recomposes the profile can
+ * drop the market's include subtree, and the record then keeps claiming the
+ * package is live: `hot=true` on every later read, and an adopt check that
+ * believes it is already active (#1317). Asked on read, so the answer follows
+ * the composition instead of freezing the moment of mounting.
+ *
+ * An unreadable tree keeps the previous answer: a mount this process cannot
+ * inspect is not evidence that it went away.
+ */
+function hotMountStillLive(packageName, profileDir) {
+    const file = mountedFile(packageName, profileDir);
+    if (file === undefined)
+        return false;
+    const tree = hotTrees.get(file);
+    if (tree === undefined || typeof tree.entries !== 'function')
+        return true;
+    try {
+        for (const entry of tree.entries()) {
+            if (isLiveFiber(entry.fiber))
+                return true;
+        }
+    }
+    catch {
+        return true;
+    }
+    // A tree with no live entry is a mount the loader no longer serves: either
+    // the entries are gone or every fiber is stopped/failed.
+    return false;
+}
 /** Hot mounts the market can report as live. */
 export function listLiveHotMounts() {
-    return listHotMounts().filter(name => hotMountFailure(name) === null);
+    return listHotMounts().filter(name => hotMountFailure(name) === null && hotMountStillLive(name));
 }
 let hotSequence = 0;
 const hotHandles = new Map();
@@ -1060,12 +1141,14 @@ export async function hotMount(ctx, profileDir, packageName, keepOff) {
                 return {
                     ok: false,
                     deferred: true,
-                    reason: patchBlockerReason(scan.blocker, scan.key),
+                    reason: patchBlockerReason(scan.blocker, scan.key, scan.off),
                 };
             }
             rows = keepOff === undefined ? scan.rows : scan.rows.filter(row => !keepOff.has(row.id));
             if (rows.length === 0) {
-                return { ok: false, deferred: true, reason: patchBlockerReason('disabled', 'disabled') };
+                // Every row this package inserts is in the user's keep-off set, so the
+                // rows really are off — that sentence needs no value from the scan.
+                return { ok: false, deferred: true, reason: patchBlockerReason('disabled', 'disabled', true) };
             }
         }
         else if (declared.length > 0) {
@@ -1095,7 +1178,13 @@ export async function hotMount(ctx, profileDir, packageName, keepOff) {
         // Recheck the patch even when a tree is already live, but retain its
         // handle. Registering another include here would orphan the original.
         if (mountedFile(packageName, profileDir) !== undefined) {
-            return mountResult(hotMountFailure(packageName, profileDir));
+            if (hotMountStillLive(packageName, profileDir))
+                return mountResult(hotMountFailure(packageName, profileDir));
+            // The record outlived the entries it describes (a host replay dropped
+            // the include subtree). That is not "already mounted": tear the dead
+            // tree down so the mount below installs a real one, instead of leaving
+            // `hot=true` on a package nothing in the composition serves (#1317).
+            await hotUnmount(packageName);
         }
         if (clientOnly)
             shimNames.add(packageName);
@@ -1249,16 +1338,78 @@ hostDirectory) {
  * a client bundle that the bundle layer never mounts.
  */
 export function bundleLayerTargets(profileDir, bundles, hostDirectory) {
-    const targets = new Set();
+    return new Set(bundleLayerTargetOwners(profileDir, bundles, hostDirectory).keys());
+}
+/**
+ * The same answer with the NAME OF THE BUNDLE that mounts each package.
+ *
+ * The installed list needs the owner, not just the verdict: pnpm's
+ * auto-install-peers writes a plugin's host peers into the profile as
+ * dependencies (every plugin with a `@deepseek-ai/dsh-client-*` peer does
+ * this), and the bundles the host ships mount those very packages under row
+ * ids of their own (#1367). Such a package is provided by the bundle layer,
+ * not installed by the user, so the market must not offer it a card with
+ * 停用/卸载 — the profile does not decide whether it loads.
+ *
+ * First bundle wins for a shared target: the market only needs one honest
+ * answer to "who provides this", and the boot mounts the first layer that
+ * names it.
+ */
+export function bundleLayerTargetOwners(profileDir, bundles, hostDirectory) {
+    const owners = new Map();
     // Looked up lazily: a profile with no bundle the host provides never pays.
     let host = hostDirectory;
     for (const bundle of bundles) {
         if (host === undefined)
             host = findDshInstallDir();
-        for (const name of bundlePatchTargets(bundleDirectory(profileDir, host, bundle)))
-            targets.add(name);
+        for (const name of bundlePatchTargets(bundleDirectory(profileDir, host, bundle))) {
+            if (!owners.has(name))
+                owners.set(name, bundle);
+        }
     }
-    return targets;
+    return owners;
+}
+/**
+ * The packages a bundle DECLARES as its own dependency or peer, mapped to
+ * that bundle.
+ *
+ * The sibling of `bundleLayerTargetOwners`, for the packages a bundle patch
+ * never names: `@deepseek-ai/dsh-client-ui-dockkit` is a plain dependency of
+ * `@deepseek-ai/dsh-web-app`, so no row mounts it and the owner map misses
+ * it — the installed list then keeps a card that reads "installed, not
+ * active" for a library the host needs (#1367). Ownership, not scope, is the
+ * criterion either way: only the in-box bundles are ever passed here, so a
+ * community plugin's own dependencies stay the user's business.
+ *
+ * First bundle wins, same as by-name ownership.
+ */
+export function bundleDeclaredDependencyOwners(profileDir, bundles, hostDirectory) {
+    const owners = new Map();
+    // Looked up lazily: a profile with no bundle the host provides never pays.
+    let host = hostDirectory;
+    for (const bundle of bundles) {
+        if (host === undefined)
+            host = findDshInstallDir();
+        let manifest;
+        try {
+            manifest = JSON.parse(readFileSync(join(bundleDirectory(profileDir, host, bundle), 'package.json'), 'utf8'));
+        }
+        catch {
+            // Unreadable bundle: contributes nothing, which keeps the card rather
+            // than hiding a package on a guess.
+            continue;
+        }
+        for (const field of [manifest.dependencies, manifest.optionalDependencies, manifest.peerDependencies]) {
+            if (typeof field !== 'object' || field === null)
+                continue;
+            for (const name of Object.keys(field)) {
+                if (name === bundle || owners.has(name))
+                    continue;
+                owners.set(name, bundle);
+            }
+        }
+    }
+    return owners;
 }
 /**
  * Where the boot reads one bundle from (#1137).

@@ -11,7 +11,7 @@ const manifest = read('package.json'), desktop = read('apps/desktop/package.json
 const product = desktopProductIdentity(desktop)
 
 test('this product has one version, edition, installer and update identity', () => {
-  assert.equal(manifest.version, '3.8.7')
+  assert.equal(manifest.version, read('release/kernel-version-history.json').filter(row => row.edition === manifest.agentPiProduct.edition).at(-1).version)
   for (const file of ['apps/desktop/package.json', 'bundles/tender-host/package.json', 'bundles/agent-pi-compaction/package.json']) assert.equal(read(file).version, manifest.version, file)
   assert.equal(manifest.agentPiProduct.edition, product.edition)
   assert.equal(manifest.agentPiProduct.artifactStem, product.artifactStem)
@@ -26,5 +26,5 @@ test('each edition has its expected UI boundary and retains professional workben
   assert.equal(existsSync(resolve(root, dedicated)), product.edition === 'tender')
   const client = readFileSync(resolve(root, 'bundles/tender-web/src/client/index.js'), 'utf8')
   assert.equal(client.includes('createTenderEdition'), product.edition === 'tender')
-  for (const file of ['bundles/workbench/src/index.ts', 'bundles/knowledge/src/index.ts', 'bundles/china-tender/src/workflow.ts', 'bundles/tender-host/src/univer-office-open.ts', 'skills/tender-document-parsing/SKILL.md']) assert.ok(existsSync(resolve(root, file)), file)
+  for (const file of ['bundles/workbench/src/index.ts', 'bundles/knowledge/src/index.ts', 'bundles/workbench-tender/src/index.ts', 'bundles/tender-host/src/univer-office-open.ts', 'skills/tender-document-parsing/SKILL.md']) assert.ok(existsSync(resolve(root, file)), file)
 })

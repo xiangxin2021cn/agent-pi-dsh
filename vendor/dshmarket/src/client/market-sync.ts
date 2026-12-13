@@ -15,7 +15,7 @@ import {
   type MarketStatus,
   readSession,
 } from './market-data.ts'
-import { drop, enqueue, type OperationRecord, patch as patchRecord } from './operations.ts'
+import { drop, enqueue, type OperationRecord, patch as patchRecord, SETTLED_DONE_TTL_MS } from './operations.ts'
 import {
   ignoredUpdatesForBoot,
   notifyUpdatePreferencesChanged,
@@ -23,6 +23,7 @@ import {
 } from './update-notifications.ts'
 import css from './Market.module.css'
 import { discoveryScan } from './MarketImages.tsx'
+import { setOrgPolicy } from './org-policy.ts'
 import { type MarketStateCtx, observeUpdateCheckBoot, updateCheckBoot } from './market-state.tsx'
 import { RECONNECT_BUDGET_MS, RECONNECT_REQUEST_MS, SLOW_INSTALL_SECONDS } from './market-constants.ts'
 import { installedMap, sameInstalledMap } from './market-helpers.ts'
@@ -203,7 +204,17 @@ const knownHostIdsRef = useRef(new Set<string>())
       }
     }
 
-    const hostRecord = (operation: DrainOperationWire): OperationRecord => {
+    // The journal only records the terminal state, not the host's diagnostic.
+    // Keep a valid reason already learned for this failed task, but never
+    // mistake the earlier queue/wait message for a failure description.
+    const failureReason = (message: unknown, existing: OperationRecord | undefined): string => {
+      if (typeof message === 'string' && message.trim() !== '') return message
+      if (existing?.state === 'failed' && typeof existing.reason === 'string' && existing.reason.trim() !== '') {
+        return existing.reason
+      }
+      return t('agentDrainHistoryFailedShort')
+    }
+    const hostRecord = (operation: DrainOperationWire, existing: OperationRecord | undefined): OperationRecord => {
       const base = {
         id: `host-${operation.operationId}`,
         kind: operation.kind,
@@ -245,7 +256,7 @@ const knownHostIdsRef = useRef(new Set<string>())
       return {
         ...base,
         state: 'failed',
-        reason: operation.failure?.message ?? t('installFail'),
+        reason: failureReason(operation.failure?.message, existing),
         blockedBy: undefined,
         waitSince: undefined,
       }
@@ -256,7 +267,7 @@ const knownHostIdsRef = useRef(new Set<string>())
       for (const operation of operations) {
         if (dismissedHostRef.current.has(operation.operationId)) continue
         const existing = next.find(record => record.hostOperationId === operation.operationId)
-        const desired = hostRecord(operation)
+        const desired = hostRecord(operation, existing)
         if (existing === undefined) {
           next = enqueue(next, desired)
         } else {
@@ -264,12 +275,20 @@ const knownHostIdsRef = useRef(new Set<string>())
           next = patchRecord(next, existing.id, changes)
         }
       }
+      const currentBoot = typeof status.boot === 'string' && status.boot !== '' ? status.boot : null
+      const now = Date.now()
       for (const entry of history) {
         if (dismissedHostRef.current.has(entry.id)) continue
         const id = `host-${entry.id}`
         // A row projected while the operation was active must settle from the
         // journal, not stay queued forever because it already existed.
         const existing = next.find(record => record.id === id || record.hostOperationId === entry.id)
+        // Purely historical `succeeded` rows from an earlier host boot (or older
+        // than the retention window) are not recreated as fresh panel noise (#1372).
+        if (existing === undefined && entry.state === 'succeeded') {
+          if (currentBoot !== null && !entry.id.startsWith(`${currentBoot}-`)) continue
+          if (typeof entry.at === 'number' && Number.isFinite(entry.at) && now - entry.at > SETTLED_DONE_TTL_MS) continue
+        }
         const changes = entry.state === 'succeeded'
           // The journal does not carry the activation outcome, but a row that
           // already reported "refresh needed" must keep that report: this
@@ -279,7 +298,7 @@ const knownHostIdsRef = useRef(new Set<string>())
               : { state: 'done' as const, needsRefresh: false, blockedBy: undefined, waitSince: undefined, reason: undefined })
           : {
               state: entry.state === 'cancelled' ? 'warned' as const : 'failed' as const,
-              reason: entry.state === 'cancelled' ? t('agentDrainHistoryCancelled') : t('agentDrainHistoryFailedShort'),
+              reason: entry.state === 'cancelled' ? t('agentDrainHistoryCancelled') : failureReason(undefined, existing),
               blockedBy: undefined,
               waitSince: undefined,
             }
@@ -398,6 +417,26 @@ const knownHostIdsRef = useRef(new Set<string>())
     } catch { /* A temporary status failure will be retried while the check is pending. */ }
   }, [readMarketStatus, applyRepairStatus])
 
+  const dismissStartupRepair = async (name: string, repairId: string): Promise<void> => {
+    const res = await fetch(api('/dsh-market/startup-repair/dismiss'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, repairId }),
+    })
+    if (!res.ok) throw new Error('Could not dismiss startup recovery')
+    const reply = await res.json() as { ok: boolean; startupRepair?: MarketStatus['startupRepair'] }
+    const report = reply.startupRepair
+    if (!reply.ok || !report) throw new Error('Missing startup recovery report')
+    if (!mounted.current) return
+    if (report.id !== startupRepair?.id) {
+      // The host restarted since the click. Replace only the boot the user saw,
+      // then read status again so an older poll cannot bring that boot back.
+      setStartupRepair(previous => previous?.id === startupRepair?.id ? report : previous)
+      await refreshRepairStatus()
+      return
+    }
+    // A newer status or a different boot may already be on screen.
+    setStartupRepair(previous => previous?.id === report.id && previous.revision <= report.revision ? report : previous)
+  }
+
   const checkingRepair = startupRepair?.checking === true || checkoutRecovery?.checking === true
   useEffect(() => {
     if (!checkingRepair || marketGone) return
@@ -514,6 +553,7 @@ const knownHostIdsRef = useRef(new Set<string>())
         // lands later; and if it ever did not, the status poll re-renders
         // within seconds and the images correct themselves.
         applyGithubRouting(status)
+        if (status.policy !== undefined) setOrgPolicy(status.policy)
         if (typeof status.boot === 'string') {
           discoveryScan.setBoot(status.boot)
           if (mounted.current && observeUpdateCheckBoot(status.boot, boot)) refreshInstalled()
@@ -995,7 +1035,7 @@ const knownHostIdsRef = useRef(new Set<string>())
   }, [surface, themesFullscreen])
   return {
     applyDrainStatus, blockedNameSet, catalogInstalled, effectiveDisabledSet, favoriteUrlSet, fixEnv,
-    loadCatalog, readMarketStatus, refreshRepairStatus, rememberDrainMarker, restoreDrainMarkers,
+    dismissStartupRepair, loadCatalog, readMarketStatus, refreshRepairStatus, rememberDrainMarker, restoreDrainMarkers,
     scrollToTop, updateExemptSet,
   } as const
 }

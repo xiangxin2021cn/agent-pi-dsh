@@ -5,7 +5,7 @@ description: Build and validate implementation budgets, commitments, actuals, ac
 
 # Project Delivery Cost and Commercial
 
-Use `delivery_capability` as the cost and commercial system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -24,15 +24,15 @@ Use `delivery_capability` as the cost and commercial system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace`, ready `contract_scope`, and ready `resource_procurement` status.
+1. Read the workspace audit, ready `contract_scope`, and ready `resource_procurement` status.
 2. Confirm the project currency, data date, approved budget revision, commercial ledger cut, and cost-code mapping.
 3. Pause for user confirmation when budget revision, transaction status, commitment, variation
    approval, accrual basis, forecast assumption, or cost-code mapping is ambiguous.
-4. Call `delivery_capability` with `configure` for `cost_commercial`.
+4. Call `delivery_audit` with action=schema and capability `cost_commercial`.
 5. Register reviewed budget lines mapped to reviewed scope and resourced activities.
 6. Register commitments, posted actual costs, accruals, and variations with exact direct evidence.
 7. Register one forecast for each cost code and reconcile estimate-at-completion deterministically.
-8. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+8. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 9. Resolve missing cost coverage, unsupported posted records, currency or data-date differences,
    budget differences, variation differences, and EAC differences before claiming readiness.
 

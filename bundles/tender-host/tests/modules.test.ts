@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { validateModuleFile, workflowToModuleFile } from '../src/modules.ts'
+import { validateModuleFile, workflowFor, workflowToModuleFile } from '../src/modules.ts'
 import { WORKFLOWS } from '../src/workflows.ts'
 
 test('copying the tender workflow preserves professional review and human approval gates', () => {
@@ -19,7 +19,7 @@ test('copying the tender workflow preserves professional review and human approv
   )
   assert.equal(
     validated.stages.find((stage) => stage.id === 'pricing-basis-freeze')?.approvalGate?.approveLabelZh,
-    '确认基准，开始组价',
+    '确认范围，继续',
   )
 })
 
@@ -29,6 +29,30 @@ test('module validation rejects unknown review policies', () => {
   ;(stage as { reviewPolicy?: string }).reviewPolicy = 'random'
 
   assert.throws(() => validateModuleFile(file), /reviewPolicy 必须是 all \| risk-based/)
+})
+
+test('the legacy tender sequence is upgraded on read for snapshots and module copies', () => {
+  const workflow = structuredClone(WORKFLOWS.tender)
+  const [, analysis, bid, pricing] = workflow.stages
+  workflow.stages.splice(1, 2, bid, analysis)
+  bid.consumes = [{ kind: 'handoff', stageId: 'project-setup' }]
+  bid.approvalGate!.promptZh = '请确认是否接受本轮投标建议并进入招标分析。'
+  bid.labelZh = '项目投标评估'
+  analysis.consumes!.push({ kind: 'handoff', stageId: bid.id })
+  pricing.consumes = [{ kind: 'handoff', stageId: analysis.id }]
+  const before = structuredClone(workflow)
+  const snapshot = workflowFor({
+    schemaVersion: 1, module: 'tender', projectId: 'legacy', workflowId: 'tender-main', workflowSnapshot: workflow,
+    name: 'Legacy', rootPath: '.', inputPaths: [], createdAt: '', updatedAt: '',
+  })
+  const copy = validateModuleFile(workflowToModuleFile(workflow, 'old-copy'))
+  for (const result of [snapshot, copy]) {
+    assert.deepEqual(result.stages.map(row => row.id), WORKFLOWS.tender.stages.map(row => row.id))
+    assert.equal(result.stages[2].labelZh, '项目投标评估')
+    assert.match(result.stages[2].approvalGate!.promptZh, /报价范围与基准确认/)
+    for (const index of [1, 2, 3]) assert.deepEqual(result.stages[index].consumes, WORKFLOWS.tender.stages[index].consumes)
+  }
+  assert.deepEqual(workflow, before)
 })
 
 test('module validation requires complete approval gate labels', () => {

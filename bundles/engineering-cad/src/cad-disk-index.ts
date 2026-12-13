@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { createInterface } from 'node:readline'
-import { parseCadDxf } from '../../../packages/engineering-cad/index.ts'
+import { cadDataModelVersion, parseCadDxf } from '../../../packages/engineering-cad/index.ts'
 import type { CadIndex, CadLibrary, CadQuery, CadRecord } from '../../../packages/engineering-cad/index.ts'
 import { assertDxfDiskSourceUnchanged, buildDxfDiskSource, readDxfSourcePairs } from './dxf-disk-source.ts'
 import type { DxfDiskSource, DxfSourceRecord } from './dxf-disk-source.ts'
@@ -44,6 +44,7 @@ export async function openCadDiskIndex(path: string, directory: string, sourceHa
       if (statSync(receipt).size > 8 * 1024 * 1024) throw new Error('CAD 索引摘要超过读取预算。')
       const disk: CadDiskIndex = JSON.parse(readFileSync(receipt, 'utf8'))
       if (disk.schema !== 1 || disk.source.source.path !== path || disk.source.source.sha256 !== sourceHash || disk.index.sourceHash !== sourceHash
+        || disk.index.parser.version !== cadDataModelVersion
         || disk.source.recordsPath !== join(directory, 'records.jsonl') || disk.source.pairsPath !== join(directory, 'pairs.bin')
         || disk.source.projection.path !== join(directory, 'geometry.dxf') || disk.directory !== directory
         || disk.files.length !== files.length || disk.files.some((file, i) => file.name !== files[i])) throw new Error('CAD 索引来源或格式不一致。')

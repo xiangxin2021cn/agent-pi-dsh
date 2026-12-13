@@ -36,7 +36,7 @@ try {
 const wantedMain = readFileSync(mainSrc)
 const wantedDshWebUrl = readFileSync(dshWebUrlSrc)
 const wantedPreload = readFileSync(preloadSrc)
-const helpers = ['agent-team-preferences.mjs', 'startup-diagnostics.mjs']
+const helpers = ['agent-team-preferences.mjs', 'startup-diagnostics.mjs', 'update-download.mjs']
 const helperBytes = helpers.map(name => [name, readFileSync(join(root, 'apps/desktop', name))])
 const helpersOk = helperBytes.every(([name, bytes]) => {
   try { return asar.extractFile(archive, name).equals(bytes) } catch { return false }

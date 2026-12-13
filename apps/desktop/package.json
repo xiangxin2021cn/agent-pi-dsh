@@ -1,6 +1,6 @@
 {
   "name": "agent-pi-dsh-desktop",
-  "version": "3.9.3",
+  "version": "3.9.6",
   "private": true,
   "license": "GPL-3.0-only",
   "author": "Always π AI studio",
@@ -40,6 +40,7 @@
       "boot.html",
       "brand/**/*",
       "product-identity.mjs",
+      "update-download.mjs",
       "edition-data-import.mjs"
     ],
     "extraResources": [
@@ -118,6 +119,7 @@
     }
   },
   "agentPiProduct": {
+    "buildRevision": "hotfix.1",
     "edition": "mainline"
   }
 }

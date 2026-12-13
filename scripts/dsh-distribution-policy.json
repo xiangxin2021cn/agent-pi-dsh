@@ -1,7 +1,7 @@
 {
   "schema": "agent-pi-dsh/selected-production-policy/v1",
   "id": "mainline-local-oar-v1",
-  "sourceCommit": "bb64ccbbf1961926ea452b0f63447514b8cfa474",
+  "sourceCommit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
   "excludedWorkspaces": {
     "packages/subagent/subagent-codex": "@deepseek-ai/dsh-subagent-codex",
     "packages/subagent/subagent-claude-code": "@deepseek-ai/dsh-subagent-claude-code"

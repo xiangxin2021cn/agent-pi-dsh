@@ -5,7 +5,7 @@ description: Build and validate implementation planned, actual, and forecast cas
 
 # Project Delivery Cash Flow
 
-Use `delivery_capability` as the cash-flow system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -25,14 +25,14 @@ Use `delivery_capability` as the cash-flow system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace`, ready `programme_progress`, and ready `cost_commercial` status.
+1. Read the workspace audit, ready `programme_progress`, and ready `cost_commercial` status.
 2. Confirm currency, data date, reporting periods, payment assumptions, receipts, and funding records.
 3. Pause for user confirmation when payment timing, receipts, retention, tax, advance recovery,
    funding availability, or period boundaries are ambiguous.
-4. Call `delivery_capability` with `configure` for `cashflow`.
+4. Call `delivery_audit` with action=schema and capability `cashflow`.
 5. Register planned, actual, and forecast positions for each programme period with exact evidence.
 6. Register funding constraints with amount, owner, due date, evidence, and status.
-7. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+7. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 8. Resolve period arithmetic, rolling balances, programme coverage, evidence gaps, budget differences,
    EAC differences, and funding constraints before claiming readiness.
 

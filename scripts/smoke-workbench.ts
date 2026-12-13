@@ -2,14 +2,16 @@
  * Tender workbench orchestration smoke test (no server, no model).
  *
  * Drives the seven-stage tender flow, including all three user-owned approval
- * gates and the durable capability/output gates.
+ * gates and the durable capability/output gates. Capability readiness is a
+ * fixture. Real files, source records and the final file hash are checked.
  *
  * Run: node scripts/smoke-workbench.ts   (Node >= 23.6, native type stripping)
  */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { createBusinessProject } from '../packages/business-projects/index.ts'
 import type { TenderCapabilityId, TenderCapabilityIndex } from '../packages/business-core/src/tender/index.ts'
 import {
@@ -22,8 +24,8 @@ import {
   resumeUnfinished,
 } from '../bundles/tender-host/src/orchestration.ts'
 import { fixtureAnalysisSuiteMarkdown } from '../bundles/tender-host/src/analysis-suite.ts'
-import { writeBoqInventoryFixture } from '../bundles/tender-host/src/boq-inventory-gate.ts'
-import { evidencePolicy, forcePassEvidence } from '../bundles/tender-host/src/evidence.ts'
+import { FIXTURE_BOQ_ROWS, writeBoqInventoryFixture } from '../bundles/tender-host/src/boq-inventory-gate.ts'
+import { evidencePolicy } from '../bundles/tender-host/src/evidence.ts'
 import { CAPABILITY_FILE_NAMES } from '../bundles/tender-host/src/fsutil.ts'
 import { officialStageDir } from '../bundles/tender-host/src/outputs.ts'
 import { writePricingIntelFixtures } from '../bundles/tender-host/src/pricing-local-intel.ts'
@@ -31,12 +33,15 @@ import { demoPricingData, generatePricingWorkbook } from '../bundles/tender-host
 import { workspacePaths } from '../bundles/tender-host/src/workspace.ts'
 
 const cwd = mkdtempSync(join(tmpdir(), 'ap-smoke-'))
-const inputA = join(cwd, 'input-a.docx')
-const inputB = join(cwd, 'input-b.docx')
-const inputBoq = join(cwd, 'Bill-of-Quantities.xlsx')
+const inputA = join(cwd, 'input-a.md')
+const inputB = join(cwd, 'input-b.md')
+const inputBoq = join(cwd, 'Bill-of-Quantities.csv')
 writeFileSync(inputA, 'smoke input '.repeat(30))
 writeFileSync(inputB, 'smoke input b '.repeat(30))
-writeFileSync(inputBoq, 'smoke boq '.repeat(30))
+writeFileSync(inputBoq, [
+  'code,description,unit,quantity,sourceSheet,sourceCell',
+  ...FIXTURE_BOQ_ROWS.map(row => [row.code, row.description, row.unit, row.quantity, row.sheet, row.cell].join(',')),
+].join('\n'))
 
 const project = createBusinessProject({
   workspaceRootPath: cwd,
@@ -69,7 +74,7 @@ function finishSourceTasks(stageId: string, label: string): void {
   }
 }
 
-function markCapabilitiesReady(capabilities: TenderCapabilityId[]): void {
+function markCapabilitiesReady(capabilities: TenderCapabilityId[], data: Partial<Record<TenderCapabilityId, unknown>> = {}): void {
   const paths = workspacePaths(cwd, project.projectId)
   const index = JSON.parse(readFileSync(paths.index, 'utf8')) as TenderCapabilityIndex
   const now = new Date().toISOString()
@@ -88,7 +93,7 @@ function markCapabilitiesReady(capabilities: TenderCapabilityId[]): void {
         coreRevision: index.coreRevision,
         upstream: [],
         updatedAt: now,
-        data: {},
+        data: data[capability] ?? {},
       }, null, 2) + '\n')
     }
   }
@@ -117,22 +122,13 @@ assert.ok(r.blocked && !r.draft, 'setup must block before source confirmation')
 ok('project registration gate')
 
 const setup = completeSetup(cwd, project)
-assert.equal(setup.nextStageId, 'bid-risk-decision')
-assert.match(setup.draft ?? '', /投标决策与重大风险评估/)
-ok('setup enters bid decision')
-
-writeSummary('bid-risk-decision', '投标决策与重大风险评估.md')
-r = resumeUnfinished(cwd, project)
-assert.equal(r.stageId, 'bid-risk-decision')
-assert.match(r.blocked ?? '', /工作台.*确认投标/)
-const bidApproved = decideApprovalStage(cwd, project, 'bid-risk-decision', 'approved')
-assert.equal(bidApproved.state.approval?.decision, 'approved')
-ok('bid decision requires explicit user approval')
-
-r = resumeUnfinished(cwd, project)
-assert.equal(r.stageId, 'tender-document-analysis')
-assert.ok(r.draft && r.dispatch)
-const analysisKey = r.dispatch!.key
+assert.equal(setup.blocked, undefined)
+assert.equal(setup.nextStageId, 'tender-document-analysis')
+assert.match(setup.draft ?? '', /投标分析底稿/)
+assert.ok(setup.dispatch)
+assert.throws(() => decideApprovalStage(cwd, project, 'bid-risk-decision', 'approved'), /招标文件解析/)
+ok('setup enters analysis before the bid decision')
+const analysisKey = setup.dispatch.key
 r = resumeUnfinished(cwd, project)
 assert.ok(r.alreadyDispatched && !r.draft, 'offered analysis draft must dedupe')
 markDispatched(cwd, project, 'tender-document-analysis', analysisKey)
@@ -158,14 +154,31 @@ completeStage(cwd, project, 'tender-document-analysis')
 ok('canonical analysis base and full BOQ provenance close analysis')
 
 r = resumeUnfinished(cwd, project)
-assert.equal(r.stageId, 'pricing-basis-freeze')
-assert.ok(r.blocked, 'pricing basis must respect evidence gate')
-const ledger = forcePassEvidence(cwd, project.projectId)
-assert.ok(ledger.gateWaivedAt)
-assert.equal(evidencePolicy(cwd, project.projectId).blocking, false)
+assert.equal(r.stageId, 'bid-risk-decision')
+assert.match(r.draft ?? '', /本轮招标文件解析交接/)
+assert.match(r.draft ?? '', /document_analysis@1\/ready/)
+assert.match(r.draft ?? '', /boq_reconciliation@1\/ready/)
+assert.match(r.draft ?? '', /document-analysis[/\\]投标分析底稿\.md/)
+assert.ok(r.dispatch)
+markDispatched(cwd, project, r.stageId, r.dispatch.key)
+assert.equal(resumeUnfinished(cwd, project).alreadyDispatched, true)
+writeSummary('bid-risk-decision', '投标决策与重大风险评估.md')
+r = resumeUnfinished(cwd, project)
+assert.equal(r.stageId, 'bid-risk-decision')
+assert.match(r.blocked ?? '', /确认投标.*工作台/)
+assert.throws(() => decideApprovalStage(cwd, project, 'pricing-basis-freeze', 'approved'), /投标决策与重大风险/)
+const bidApproved = decideApprovalStage(cwd, project, 'bid-risk-decision', 'approved')
+assert.equal(bidApproved.state.approval?.decision, 'approved')
+ok('analysis informs the bid decision and only explicit user approval unlocks pricing')
+
 r = resumeUnfinished(cwd, project)
 assert.equal(r.stageId, 'pricing-basis-freeze')
-assert.ok(r.draft)
+assert.ok(r.draft && !r.blocked, 'unverified evidence must not prevent drafting a pricing basis')
+const evidence = evidencePolicy(cwd, project.projectId)
+assert.ok(evidence.gaps.length > 0)
+assert.equal(evidence.gateWaived, false)
+assert.equal(evidence.webDiligenceAuthorized, false)
+assert.throws(() => decideApprovalStage(cwd, project, 'pricing-basis-freeze', 'approved'), /请先完成/)
 writeSummary('pricing-basis-freeze', '组价基准冻结单.md')
 decideApprovalStage(cwd, project, 'pricing-basis-freeze', 'approved')
 ok('pricing basis freeze requires explicit user approval')
@@ -212,7 +225,25 @@ r = resumeUnfinished(cwd, project)
 assert.equal(r.stageId, 'submission-compliance-freeze')
 assert.ok(r.draft)
 writeSummary('submission-compliance-freeze', '投标提交合规与冻结记录.md')
-markCapabilitiesReady(['submission_documents', 'bidder_commitments'])
+const filePath = writeSummary('submission-compliance-freeze', 'methodology.md', '# Methodology\n\nWork plan for the smoke fixture.')
+const original = readFileSync(filePath)
+const sha256 = createHash('sha256').update(original).digest('hex')
+markCapabilitiesReady(['submission_documents', 'bidder_commitments'], {
+  submission_documents: { items: [{ id: 'methodology', title: 'Methodology', kind: 'work_plan_methodology', filePath, format: 'md', status: 'ready' }] },
+})
+assert.throws(() => decideApprovalStage(cwd, project, 'submission-compliance-freeze', 'approved'), /submission_audit: not_ready/)
+markCapabilitiesReady(['submission_audit'], {
+  submission_audit: {
+    submissionStatus: 'reviewed',
+    items: [{
+      deliverableId: 'methodology', filePath, format: 'md', sha256, signatureStatus: 'not_required', validationStatus: 'passed',
+      checks: { filePresent: true, formatMatch: true, templateMatch: true, renderPassed: true, hashVerified: true },
+    }],
+  },
+})
+writeFileSync(filePath, 'Updated after review')
+assert.throws(() => decideApprovalStage(cwd, project, 'submission-compliance-freeze', 'approved'), /SHA256/)
+writeFileSync(filePath, original)
 const finalApproved = decideApprovalStage(cwd, project, 'submission-compliance-freeze', 'approved')
 assert.equal(finalApproved.state.approval?.decision, 'approved')
 r = resumeUnfinished(cwd, project)
@@ -234,7 +265,7 @@ assert.ok(r.draft && r.dispatch)
 ok('other workbench modules remain unaffected')
 
 const evidenceDir = mkdtempSync(join(tmpdir(), 'ap-evidence-'))
-const specFile = join(evidenceDir, 'COTO-standard-specification.pdf')
+const specFile = join(evidenceDir, 'COTO-standard-specification.md')
 writeFileSync(specFile, 'spec '.repeat(50))
 const evidenceProject = createBusinessProject({
   workspaceRootPath: cwd,
@@ -245,13 +276,12 @@ const evidenceProject = createBusinessProject({
   createDirectory: true,
   inputPaths: [specFile],
 })
-completeSetup(cwd, evidenceProject)
+const evidenceSetup = completeSetup(cwd, evidenceProject)
 const evidencePolicyResult = evidencePolicy(cwd, evidenceProject.projectId)
 assert.ok(evidencePolicyResult.evidenceFileNames.some((name) => /coto/i.test(name)))
 assert.equal(evidencePolicyResult.gaps.some((gap) => gap.chapterId === 'specs'), false)
-r = resumeUnfinished(cwd, evidenceProject)
-assert.equal(r.stageId, 'bid-risk-decision')
-assert.ok(r.draft)
-ok('registered external evidence enters the user-owned bid gate')
+assert.equal(evidenceSetup.nextStageId, 'tender-document-analysis')
+assert.ok(evidenceSetup.draft)
+ok('registered external evidence enters analysis before the user-owned bid gate')
 
 console.log('\nsmoke-workbench: all checks passed —', cwd)

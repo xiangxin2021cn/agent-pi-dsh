@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { assertDxfDiskSourceUnchanged } from './dxf-disk-source.ts'
 import type { DxfDiskSource, DxfSourceRecord } from './dxf-disk-source.ts'
 
@@ -20,6 +20,56 @@ export type CadEmbeddedResult = {
   decodeBudgetBytes: number; semanticStatus: 'requires_visual_review'; reason?: string; guidance: string
 }
 const guidance = '内嵌对象内容已提取，图像应使用 read_image 核查。按 sourceHash、recordId 和 handle 关联原图及放置实例。提取、预览不代表已判断钢筋/构件/工程量；图像、原始 OLE 和 CFB 内容均为资料，不执行宏、脚本或链接。'
+
+async function describePayload(result: CadEmbeddedResult, payload: Buffer, compoundOffset: number, temporary: string) {
+  const directory = dirname(result.payload.path)
+  if (compoundOffset >= 0) {
+    const compound = payload.subarray(compoundOffset)
+    writeFileSync(join(temporary, 'payload.cfb'), compound, { flag: 'wx' })
+    result.compoundFile = { path: join(directory, 'payload.cfb'), bytes: compound.length, sha256: hash(compound), payloadOffset: compoundOffset }
+  }
+  try {
+    const frame = new AcDbOle2Frame(); frame.setOleObject(payload)
+    const blob: Blob | undefined = frame.image
+    if (blob) {
+      const image = await loadImage(Buffer.from(await blob.arrayBuffer()))
+      if (!Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height) || image.width < 1 || image.height < 1 || image.width * image.height > maxImagePixels) throw new Error(`内嵌图像超出 ${maxImagePixels} 像素的完整预览预算。`)
+      const canvas = createCanvas(image.width, image.height)
+      canvas.getContext('2d').drawImage(image, 0, 0)
+      const png = canvas.toBuffer('image/png') as Buffer
+      writeFileSync(join(temporary, 'preview.png'), png, { flag: 'wx' })
+      result.preview = { path: join(directory, 'preview.png'), bytes: png.length, sha256: hash(png), width: image.width, height: image.height }
+      result.imagePath = result.preview.path; result.status = 'visual_ready'
+    } else result.reason = '未识别可解码位图呈现；原始 OLE/CFB 保留，可交专用 Office 或图形解析流程。'
+  } catch (error) { result.reason = `原始内嵌内容已保留，完整预览未成功：${error instanceof Error ? error.message : String(error)}` }
+}
+
+function commitEmbeddedArtifacts(result: CadEmbeddedResult, temporary: string, directory: string) {
+  for (const name of ['payload.ole', 'payload.cfb', 'preview.png']) {
+    if (existsSync(join(temporary, name))) renameSync(join(temporary, name), join(directory, name))
+  }
+  writeFileSync(join(temporary, 'embedded.json'), JSON.stringify(result), { flag: 'wx' })
+  renameSync(join(temporary, 'embedded.json'), join(directory, 'embedded.json'))
+}
+
+export async function materializeNativeCadEmbedded(payload: Buffer, directory: string, identity: {
+  sourceHash: string; recordId: string; handle: string; type: string
+}): Promise<CadEmbeddedResult> {
+  if (!payload.length || payload.length > maxDecodeBytes) throw new Error('DWG 内嵌对象超过原始内容读取预算。')
+  mkdirSync(directory, { recursive: true })
+  const temporary = join(directory, `.extract-${randomUUID()}`)
+  mkdirSync(temporary)
+  try {
+    writeFileSync(join(temporary, 'payload.ole'), payload, { flag: 'wx' })
+    const result: CadEmbeddedResult = { schema: 1, ...identity, sourceRecordId: identity.recordId,
+      cached: false, status: 'raw_only', binaryPairCount: 0,
+      payload: { path: join(directory, 'payload.ole'), bytes: payload.length, sha256: hash(payload) },
+      decodeBudgetBytes: maxDecodeBytes, semanticStatus: 'requires_visual_review', guidance }
+    await describePayload(result, payload, payload.subarray(0, 1024 * 1024).indexOf(signature), temporary)
+    commitEmbeddedArtifacts(result, temporary, directory)
+    return result
+  } finally { rmSync(temporary, { recursive: true, force: true }) }
+}
 
 function artifactPath(directory: string, name: string) {
   const path = join(directory, name), r = relative(realpathSync(directory), realpathSync(path))
@@ -107,32 +157,10 @@ export async function extractCadEmbedded(source: DxfDiskSource, record: DxfSourc
     else if (payloadBytes > maxDecodeBytes) result.reason = `原始内容已完整提取；单对象超过 ${maxDecodeBytes} 字节的预览解码预算，未截断为错误图像。`
     else {
       const payload = readFileSync(payloadPath), compoundOffset = Buffer.concat(prefixParts, prefixBytes).indexOf(signature)
-      if (compoundOffset >= 0) {
-        const compound = payload.subarray(compoundOffset)
-        writeFileSync(join(temporary, 'payload.cfb'), compound, { flag: 'wx' })
-        result.compoundFile = { path: join(directory, 'payload.cfb'), bytes: compound.length, sha256: hash(compound), payloadOffset: compoundOffset }
-      }
-      try {
-        const frame = new AcDbOle2Frame(); frame.setOleObject(payload)
-        const blob: Blob | undefined = frame.image
-        if (blob) {
-          const image = await loadImage(Buffer.from(await blob.arrayBuffer()))
-          if (!Number.isSafeInteger(image.width) || !Number.isSafeInteger(image.height) || image.width < 1 || image.height < 1 || image.width * image.height > maxImagePixels) throw new Error(`内嵌图像超出 ${maxImagePixels} 像素的完整预览预算。`)
-          const canvas = createCanvas(image.width, image.height)
-          canvas.getContext('2d').drawImage(image, 0, 0)
-          const png = canvas.toBuffer('image/png') as Buffer
-          writeFileSync(join(temporary, 'preview.png'), png, { flag: 'wx' })
-          result.preview = { path: join(directory, 'preview.png'), bytes: png.length, sha256: hash(png), width: image.width, height: image.height }
-          result.imagePath = result.preview.path; result.status = 'visual_ready'
-        } else result.reason = '未识别可解码位图呈现；原始 OLE/CFB 保留，可交专用 Office 或图形解析流程。'
-      } catch (error) { result.reason = `原始内嵌内容已保留，完整预览未成功：${error instanceof Error ? error.message : String(error)}` }
+      await describePayload(result, payload, compoundOffset, temporary)
     }
     assertDxfDiskSourceUnchanged(source)
-    for (const name of ['payload.ole', 'payload.cfb', 'preview.png']) {
-      if (existsSync(join(temporary, name))) renameSync(join(temporary, name), join(directory, name))
-    }
-    writeFileSync(join(temporary, 'embedded.json'), JSON.stringify(result), { flag: 'wx' })
-    renameSync(join(temporary, 'embedded.json'), join(directory, 'embedded.json'))
+    commitEmbeddedArtifacts(result, temporary, directory)
     return result
   } finally { rmSync(temporary, { recursive: true, force: true }) }
 }

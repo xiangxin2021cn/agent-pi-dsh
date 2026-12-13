@@ -3,8 +3,10 @@ import { identity, insertMatrix, multiply, ocsMatrix } from './matrix.ts'
 import type { CadIndex, CadInstance, CadIssue, CadLibrary, CadPair, CadPoint, CadQuery, CadRecord } from './types.ts'
 export * from './types.ts'
 export { transformPoint } from './matrix.ts'
+export const cadDataModelVersion = '1.16.21'
 
-type Raw = { type: string; section: string; block?: string; pairs: CadPair[] }
+export type CadRawRecord = { type: string; section: string; block?: string; pairs: CadPair[]; decoded?: boolean; nativeGeometry?: Record<string, unknown> }
+type Raw = CadRawRecord
 // The existing native model uses a process-global working database during decoding.
 // Serialize that narrow operation so simultaneous conversations cannot cross-bind entities.
 const nativeReads = new WeakMap<CadLibrary, Promise<void>>()
@@ -89,9 +91,27 @@ export async function parseCadDxf(bytes: Uint8Array, library: CadLibrary, option
     const db = new library.AcDbDatabase()
     host.workingDatabase = db
     parsed = await new library.AcDbDxfDocumentReader(db).read(library.AcDbDxfFiler.fromBuffer(bytes, { database: db }))
-    for (const row of raw) { const handle = str(row, 5); if (handle && db.getObjectById(handle)) nativeHandles.add(handle) }
+    for (const row of raw) {
+      const handle = str(row, 5)
+      const entity = handle && db.getObjectById(handle)
+      // UnknownEntity preserves raw tags and has a handle, but no decoded geometry.
+      if (entity && entity.type !== 'UnknownEntity') nativeHandles.add(handle)
+    }
   } catch (error) { nativeComplete = false; issues.push({ code: 'native-decode-failed', message: `原始 DXF 记录保留；实体模型解码失败：${String(error)}` }) }
   finally { host.workingDatabase = previous; release() }
+  return buildCadIndex(raw, {
+    format: 'dxf',
+    sourceHash: createHash('sha256').update(bytes).digest('hex'),
+    parser: { name: '@mlightcad/data-model', version: cadDataModelVersion, unknownEntities: parsed.unknownEntityCount, unknownObjects: parsed.unknownObjectCount },
+    nativeHandles, nativeComplete, issues, maxInstances,
+  })
+}
+
+export function buildCadIndex(raw: Raw[], input: {
+  format: CadIndex['format']; sourceHash: string; parser: CadIndex['parser']; nativeComplete: boolean
+  issues: CadIssue[]; nativeHandles?: Set<string>; maxInstances: number
+}): CadIndex {
+  const { format, sourceHash, parser, nativeComplete, issues, nativeHandles, maxInstances } = input
   const header = raw.find(r => r.type === 'SECTION' && r.section === 'HEADER')?.pairs || []
   const variable = (name: string) => { const i = header.findIndex(p => p.code === 9 && p.value === name); return i < 0 ? undefined : Number(header[i + 1]?.value) }
   const insunits = variable('$INSUNITS') ?? 0
@@ -128,7 +148,7 @@ export async function parseCadDxf(bytes: Uint8Array, library: CadLibrary, option
       points.push({ code: p.code, coordinateSystem, value: { x: Number(p.value), y: Number(coordinates.get(p.code + 10)?.[occurrence] ?? 0), z: Number(coordinates.get(p.code + 20)?.[occurrence] ?? (row.type === 'LWPOLYLINE' ? num(row, 38) : 0)) } })
     }
     const text = ['TEXT', 'ATTRIB', 'ATTDEF', 'DIMENSION'].includes(row.type) ? str(row, 1) : row.type === 'MTEXT' ? row.pairs.filter(p => p.code === 3 || p.code === 1).map(p => String(p.value)).join('') : undefined
-    const record: CadRecord = { id: `entity:${records.length}`, type: row.type, handle, owner: owner || undefined, section: row.section, block, space, layout, layer: str(row, 8, '0'), auxiliary: auxiliary.has(row.type), pairs: row.pairs, nativeDecoded: !!(handle && nativeHandles.has(handle)), text, points, geometry: geometry(row) }
+    const record: CadRecord = { id: `entity:${records.length}`, type: row.type, handle, owner: owner || undefined, section: row.section, block, space, layout, layer: str(row, 8, '0'), auxiliary: auxiliary.has(row.type), pairs: row.pairs, nativeDecoded: row.decoded ?? !!(handle && nativeHandles?.has(handle)), text, points, geometry: { ...geometry(row), ...row.nativeGeometry } }
     if (row.type === 'DIMENSION') record.dimension = { type: num(row, 70), override: str(row, 1) || undefined, storedMeasurement: value(row, 42) === undefined ? undefined : num(row, 42), style: str(row, 3) || undefined }
     records.push(record)
   }
@@ -142,7 +162,9 @@ export async function parseCadDxf(bytes: Uint8Array, library: CadLibrary, option
   const xrefs = blocks.filter(b => !!(b.flags & 12) || !!b.xrefPath)
   for (const block of xrefs) issues.push({ code: 'xref-unresolved', message: `外部参照 ${block.name}：${block.xrefPath || '路径缺失'}；未加载核对，已有缓存不能证明当前完整性。` })
   const unknown = records.filter(r => !r.nativeDecoded && !r.auxiliary)
-  if (unknown.length) issues.push({ code: 'undecoded-entities', message: `${unknown.length} 条实体未由 CAD 实体模型解码，仍可按 recordId 查询全部原始组码。` })
+  if (unknown.length) issues.push({ code: 'undecoded-entities', message: format === 'dwg'
+    ? `${unknown.length} 条 DWG 实体保留了类型和来源标识，尚未进入当前几何分析。`
+    : `${unknown.length} 条实体未由 CAD 实体模型解码，仍可按 recordId 查询全部原始组码。` })
   const complex = records.filter(r => ['ACAD_PROXY_ENTITY', '3DSOLID', 'BODY', 'REGION', 'SURFACE', 'OLE2FRAME', 'IMAGE', 'PDFUNDERLAY'].includes(r.type))
   if (complex.length) issues.push({ code: 'complex-geometry', message: `${complex.length} 条代理、三维或外部内容记录需要原软件/专业工具复核，不作为已识别构件。` })
   if (records.some(r => r.dimension)) issues.push({ code: 'dimension-review', message: '尺寸显示替代文字、存储测量值与几何坐标分别保留；尚未验证 DIMLFAC、比例和单位，不自动把标注当作实际长度。' })
@@ -175,7 +197,7 @@ export async function parseCadDxf(bytes: Uint8Array, library: CadLibrary, option
   for (const row of records.filter(r => r.space !== 'block')) walk([row], identity(), [], [], row.space as 'model' | 'paper', row.layout)
   if (!expansionComplete) issues.push({ code: 'incomplete-expansion', message: `实例展开未完整（安全上限 ${maxInstances} 条或块缺口），实例数量不能作为完整工程量；原始实体清点保留。` })
   return {
-    format: 'dxf', sourceHash: createHash('sha256').update(bytes).digest('hex'), parser: { name: '@mlightcad/data-model', version: '1.14.3', unknownEntities: parsed.unknownEntityCount, unknownObjects: parsed.unknownObjectCount },
+    format, sourceHash, parser,
     units, layers, layouts, blocks, records, instances, issues,
     inventory: { records: records.length, auxiliaryRecords: records.filter(r => r.auxiliary).length, definitions: records.filter(r => r.space === 'block').length, modelRecords: records.filter(r => r.space === 'model').length, paperRecords: records.filter(r => r.space === 'paper').length, byType: counts(records, 'type'), byLayer: counts(records, 'layer'), byLayout: counts(records.filter(r => r.space !== 'block'), 'layout'), placedInstances: instances.length, modelInstances: instances.filter(i => i.space === 'model').length, paperInstances: instances.filter(i => i.space === 'paper').length, expansionComplete, unknownRecords: unknown.length, unresolvedXrefs: xrefs.length, structuralReadComplete: nativeComplete, professionalCoverage: 'not_assessed' },
   }

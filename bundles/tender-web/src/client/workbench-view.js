@@ -8,11 +8,12 @@ export function createWorkbenchView(dependencies) {
   const FilePickPanel = dependencies.FilePickPanel
 
   return function WorkbenchView(props) {
+    const projectKey = props.projectKey || (project => project.projectId)
     const specialModule = props.module === 'kb' || props.module === 'modules' || props.module === 'archive'
     let body = props.specialContent
     if (!specialModule) {
       body = props.projects.length === 0 && !props.error
-        ? h('div', { className: 'ap-landing' },
+        ? props.drawingModel || h('div', { className: 'ap-landing' },
           h('div', { className: 'ap-landing-inner' },
             moduleIconNode(props.current, 32),
             h('h1', null, props.current ? moduleLabel(props.current) : tAp('workbench.title')),
@@ -33,16 +34,16 @@ export function createWorkbenchView(dependencies) {
           h('aside', { className: 'ap-col' },
             h('div', { className: 'ap-col-hd' }, tAp('wb.projects')),
             props.projects.map((item) => h('button', {
-              key: item.project.projectId,
+              key: projectKey(item.project),
               type: 'button',
-              className: 'ap-proj' + (item.project.projectId === props.selectedId ? ' on' : ''),
-              onClick: () => props.onSelectProject(item.project.projectId),
+              className: 'ap-proj' + (projectKey(item.project) === props.selectedId ? ' on' : ''),
+              onClick: () => props.onSelectProject(projectKey(item.project)),
             },
               h('strong', null, item.project.name),
               h('em', null, item.project.projectId),
             )),
           ),
-          props.overview || h('div', { className: 'ap-landing' }, h('p', { className: 'ap-sub' }, tAp('wb.pickProject'))),
+          props.overview || props.drawingModel || h('div', { className: 'ap-landing' }, h('p', { className: 'ap-sub' }, tAp('wb.pickProject'))),
         )
     }
 

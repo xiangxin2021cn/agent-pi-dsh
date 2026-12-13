@@ -5,7 +5,7 @@ description: Build and validate implementation labour, plant, material, subcontr
 
 # Project Delivery Resource and Procurement
 
-Use `delivery_capability` as the resource and procurement system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -25,18 +25,18 @@ Use `delivery_capability` as the resource and procurement system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace`, ready `contract_scope`, and ready `programme_progress` status.
+1. Read the workspace audit, ready `contract_scope`, and ready `programme_progress` status.
 2. Confirm the data date, approved organization, resource register, procurement register, and
    activity demand records.
 3. Pause for user confirmation when availability, productivity, demand, supplier, delivery date,
    commitment, or constraint ownership is ambiguous.
-4. Call `delivery_capability` with `configure` for `resource_procurement`.
+4. Call `delivery_audit` with action=schema and capability `resource_procurement`.
 5. Register resources with category, unit, availability, capacity, evidence, and confirmation state.
 6. Register activity allocations with dates, quantities, demand, evidence, and review state.
 7. Register material and subcontract procurement packages with required-on-site date, forecast or
    actual delivery, lead time, supplier, evidence, and confidence.
 8. Record resource and procurement constraints with owner, due date, and status.
-9. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+9. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 10. Resolve missing activity coverage, unsupported records, capacity overloads, missing procurement
     packages, late delivery, and overdue or blocked constraints before claiming readiness.
 

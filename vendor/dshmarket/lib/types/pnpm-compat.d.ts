@@ -99,4 +99,16 @@ export declare function isFetchTimeoutFailure(output: string): boolean;
 export interface PnpmFailureContext {
     profileDirectory?: string;
 }
+/**
+ * Read only the publication timestamp immediately following "was published at".
+ * The cutoff later in a pnpm refusal is a different timestamp; an invalid
+ * calendar date is not evidence of a publication time either.
+ */
+export declare function parseReleaseAgePublicationTime(suffix: string): number | null;
+/**
+ * Diagnostic evidence only: every named refusal must carry a usable publication
+ * time. A timestamp for the cutoff (or a different entry) does not establish
+ * the publication time of the refused release.
+ */
+export declare function releaseAgePublicationTimesKnown(output: string): boolean;
 export declare function classifyPnpmFailure(output: string, exitCode?: number | null, context?: PnpmFailureContext): PnpmFailure | null;

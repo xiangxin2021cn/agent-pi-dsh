@@ -46,10 +46,13 @@ export function registerBusinessActivation(ctx: {
     if (!agent?.ctx?.tools) return
     // The product's native root lists inherited declarations even when this agent
     // already denies them or its PTC root exposes only run_code.
+    const project = businessProjectForAgent(agent)
     const tools = ctx.tools.getAll().map((tool) => tool.name)
-      .filter((name) => name.startsWith('tender_') && name !== 'tender_project')
+      .filter((name) => (!project && name.startsWith('tender_') && name !== 'tender_project')
+        || (name === 'delivery_audit' && project?.module !== 'delivery')
+        || (name === 'investment_audit' && project?.module !== 'investment'))
     const signature = tools.join('\n')
-    if (businessProjectForAgent(agent) || !tools.length) {
+    if (!tools.length) {
       restrictions.get(agent)?.dispose()
       restrictions.delete(agent)
     } else if (restrictions.get(agent)?.signature !== signature) {

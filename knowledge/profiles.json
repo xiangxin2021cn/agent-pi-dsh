@@ -91,23 +91,23 @@
         },
         "planning": {
           "methodologyDepthTemplate": {
-            "path": "knowledge/tender-sa-sanral/N2-18施工策划报告_R05修订版.md",
+            "path": "knowledge/tender-generic/methodology_depth_guide.md",
             "role": "depth_and_toc_standard"
           },
           "workPlanDocxTemplate": {
-            "path": "knowledge/tender-sa-sanral/N2-18-Work_Plan_and_Proposed_Methodology.docx",
+            "path": "knowledge/tender-generic/work_plan_template_notes.md",
             "role": "formal_submission_template"
           },
           "cashflowHtmlTemplate": {
-            "path": "knowledge/tender-sa-sanral/S-Curve_Cash_Flow_Chart.html",
+            "path": "knowledge/tender-generic/cashflow_chart_notes.md",
             "role": "cashflow_chart_template"
           },
           "plantHistogramStyleRef": {
-            "path": "knowledge/tender-sa-sanral/Attachment2_Plant_Histogram_R00.pdf",
+            "path": "knowledge/tender-generic/histogram_style_notes.md",
             "role": "style_reference"
           },
           "labourHistogramStyleRef": {
-            "path": "knowledge/tender-sa-sanral/Attachment3_Labour_Histogram_R00.pdf",
+            "path": "knowledge/tender-generic/histogram_style_notes.md",
             "role": "style_reference"
           }
         }

@@ -66,6 +66,19 @@ export function auditInvestmentCapability(
     issues.push(error('reviewed_valuation_scenario_missing', 'scenario', undefined, 'Financial valuation requires at least one reviewed scenario.'));
   }
 
+  const assumptionIds = new Set(data.assumptions.map((item) => item.id));
+  const metricIds = new Set(data.metrics.map((item) => item.id));
+  for (const scenario of data.scenarios) {
+    if (capability === 'financial_valuation' && scenario.status === 'reviewed' && (!scenario.assumptionIds.length || !scenario.metricIds.length)) {
+      issues.push(error('scenario_inputs_missing', 'scenario', scenario.id, 'A reviewed valuation needs both assumptions and output metrics.'));
+    }
+    for (const id of scenario.assumptionIds) {
+      if (!assumptionIds.has(id)) issues.push(error('scenario_assumption_missing', 'scenario', scenario.id, 'Missing scenario assumption ' + id + '.'));
+    }
+    for (const id of scenario.metricIds) {
+      if (!metricIds.has(id)) issues.push(error('scenario_metric_missing', 'scenario', scenario.id, 'Missing scenario metric ' + id + '.'));
+    }
+  }
   for (const approval of data.approvals) {
     inspectEvidence(approval.evidenceRefs, 'approval', approval.id, workspace, issues);
     if (approval.decision === 'approved' && !hasActiveDirectEvidence(approval.evidenceRefs, sourceById)) {

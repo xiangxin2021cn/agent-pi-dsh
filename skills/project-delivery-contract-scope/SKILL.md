@@ -5,7 +5,7 @@ description: Build and validate the implementation-stage contract obligations, a
 
 # Project Delivery Contract and Scope
 
-Use `delivery_capability` as the contract-scope system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -24,15 +24,15 @@ Use `delivery_capability` as the contract-scope system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace` status and confirm direct contract and scope sources are active.
+1. Read the workspace audit and confirm direct contract and scope sources are active.
 2. Pause for user confirmation when contract revision, approved scope, exclusions, WBS boundary,
    acceptance criteria, accountability, or interface ownership is ambiguous.
-3. Call `delivery_capability` with `configure` for `contract_scope`.
+3. Call `delivery_audit` with action=schema and capability `contract_scope`.
 4. Register obligations with exact direct evidence and an accountable owner.
 5. Register scope items with stable WBS codes, inclusion state, direct evidence, acceptance criteria,
    owner, and review status.
 6. Register reviewed RACI assignments and project interfaces.
-7. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+7. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 8. Resolve missing direct evidence, unapproved baselines, duplicate WBS codes, uncovered scope,
    missing acceptance criteria, and duplicate accountability before claiming readiness.
 

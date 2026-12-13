@@ -226,6 +226,7 @@ export function startLongTask(cwd: string, project: BusinessProjectRecord, input
     }
     if (previous.key === input.key && previous.inputFingerprint === longTaskInputFingerprint(cwd, project, input.stageId, input.context) && previous.status !== 'settled' && previous.status !== 'stale') return longTaskStatus(cwd, project, input.sessionId)
     if (unsettled(previous)) throw new Error('上一尝试尚未核对结算，不得重复执行可能已有副作用的动作。')
+    if (previous.inputFingerprint !== longTaskInputFingerprint(cwd, project, input.stageId, input.context) || previous.realityDigest !== realityDigest(cwd, project, input.stageId)) run.noProgress = 0
   } else if (run) {
     if (unsettled(current(run))) throw new Error('上一阶段执行结果尚未核对，不能开始另一长期尝试。')
     run.stageId = input.stageId; run.noProgress = 0
@@ -449,6 +450,9 @@ export function reconcileLongTask(cwd: string, project: BusinessProjectRecord, i
   if (attempt.status === 'prepared') return { ...result(run, 'ready', '尚未写入主会话的持久尝试可以派发一次。'), draft: attempt.draft }
   const stage = workflowFor(project).stages.find(row => row.id === run.stageId)!
   const draft = buildRecoveryDraft(project, stage, slice, `${availability.reason || ''}\n宿主只授权本阶段的剩余工作。实际成果齐备后调用 tender_stage complete_stage 核对；不得越过人工决定或自行启动后序阶段。`)
+  if (run.noProgress > 0 && attempt.draft === draft && attempt.realityDigest === realityDigest(cwd, project, run.stageId)) {
+    return result(run, 'needs_review', '这次补做没有新增成果，同样的任务已停止重复派发。请决定继续补做、调整要求或验收已有成果。')
+  }
   const next = makeAttempt(cwd, project, run, dispatchFingerprint(slice, `host-attempt:${run.attempts.length}`), draft, input.context)
   run.attempts.push(next); run.currentAttemptId = next.id; save(cwd, project, ledger)
   return { ...result(run, 'ready', '已核对当前阶段，只续派最小未完成项。'), draft: next.draft }

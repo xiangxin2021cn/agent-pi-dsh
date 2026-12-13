@@ -37,6 +37,12 @@ export function auditDeliveryProgrammeProgress(
     if (activity.baselineStart > activity.baselineFinish) issues.push(issue('activity_baseline_dates_invalid', 'activity', activity.id, `Activity ${activity.id} baseline start is after baseline finish.`));
     if (activity.forecastStart > activity.forecastFinish) issues.push(issue('activity_forecast_dates_invalid', 'activity', activity.id, `Activity ${activity.id} forecast start is after forecast finish.`));
 
+    if ((activity.actualStart && activity.actualStart > data.dataDate) || (activity.actualFinish && activity.actualFinish > data.dataDate)) {
+      issues.push(issue('actual_after_data_date', 'activity', activity.id, 'Actual dates cannot be later than the data date ' + data.dataDate + '.'));
+    }
+    if (activity.actualFinish && (!activity.actualStart || activity.actualStart > activity.actualFinish)) {
+      issues.push(issue('activity_actual_dates_invalid', 'activity', activity.id, 'Actual finish requires an actual start on or before that date.'));
+    }
     const hasDirectProgressEvidence = activity.progressEvidenceRefs.some((reference) =>
       reference.kind === 'source' && sourceById.get(reference.sourceId)?.status === 'active',
     );

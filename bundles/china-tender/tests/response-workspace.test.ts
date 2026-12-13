@@ -12,27 +12,28 @@ import { initTenderWorkspace, loadWorkspace, upsertWorkspaceSection } from '../.
 import { getTenderResponseCoverage, verifyTenderResponse } from '../../tender-host/src/tender-responses.ts'
 import { chinaTenderWorkflow } from '../src/workflow.ts'
 
-test('China source analysis populates the shared response workspace without invented scores or review', t => {
+for (const module of ['tender', 'china-tender'] as const) test(module + ' China source analysis populates the shared response workspace without invented scores or review', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'cn-response-link-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
-  createBusinessProject({ workspaceRootPath: cwd, rootPath: cwd, createDirectory: false, module: 'china-tender', projectId: 'road', name: '道路技术标', workflowId: chinaTenderWorkflow.id, workflowSnapshot: chinaTenderWorkflow })
+  createBusinessProject({ workspaceRootPath: cwd, rootPath: cwd, createDirectory: false, module, projectId: 'road', name: '道路技术标', workflowId: module === 'tender' ? 'tender-main' : chinaTenderWorkflow.id })
   const text = '施工方案应说明交通组织与资源安排。'
   writeFileSync(join(cwd, '招标要求.txt'), text)
   const sha256 = createHash('sha256').update(text).digest('hex')
-  const project = { ...createEngineeringProject({ id: 'china-tender:road', title: '道路技术标' }), sources: [{ id: 'source', title: '招标要求', path: '招标要求.txt', sha256, status: 'active' as const }] }
+  const project = { ...createEngineeringProject({ id: module + ':road', title: '道路技术标' }), sources: [{ id: 'source', title: '招标要求', path: '招标要求.txt', sha256, status: 'active' as const }] }
   const requirements = [{ id: 'technical-method', title: '施工方案', category: 'scored' as const, source: { documentId: 'source', status: 'active' as const, sha256, page: 1, excerpt: text } }]
   const result = chinaTenderProvider.execute!({ action: 'analyze', syncWorkspace: true, data: { profile: { context: 'unknown', subject: 'construction', method: 'tender' }, requirements } }, project, { cwd, previousRuns: [] }) as any
   assert.equal(result.details.responseWorkspace.projectId, 'road')
-  const workspace = loadWorkspace(cwd, 'road', 'china-tender')
+  assert.equal(result.details.responseWorkspace.module, module)
+  const workspace = loadWorkspace(cwd, 'road', module)
   assert.equal(workspace.requirements[0].id, 'technical-method')
   assert.equal(workspace.criteria.length, 0, 'scored classification cannot invent grading rules')
   assert.equal(workspace.responses.length, 0, 'analysis cannot invent a completed response')
-  assert.equal(getTenderResponseCoverage(cwd, 'road', 'china-tender').rows[0].id, 'technical-method')
+  assert.equal(getTenderResponseCoverage(cwd, 'road', module).rows[0].id, 'technical-method')
   const repeat = syncChinaResponseWorkspace(cwd, project, requirements)
   assert.equal(repeat.changed, false)
   assert.equal(repeat.revision, workspace.revision)
   assert.throws(() => syncChinaResponseWorkspace(cwd, project, [{ ...requirements[0], source: { ...requirements[0].source, sha256: 'f'.repeat(64) } }]), /版本不同/)
-  assert.equal(loadWorkspace(cwd, 'road', 'china-tender').revision, workspace.revision, 'failed source binding must not modify workspace')
+  assert.equal(loadWorkspace(cwd, 'road', module).revision, workspace.revision, 'failed source binding must not modify workspace')
   assert.throws(() => syncChinaResponseWorkspace(cwd, { ...project, id: 'session:ordinary' }, requirements), /绑定项目/)
 })
 

@@ -2,12 +2,11 @@ import { normalizeAgentTeamsPreference, createAgentTeamsPreferenceUpdate } from 
 import { cadViewerConsoleDiagnostic, rendererGoneDiagnostic, sanitizeStartupLog, startupFailureDetail } from './startup-diagnostics.mjs'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from 'electron'
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
+import { once } from 'node:events'
 import { delimiter, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
@@ -17,6 +16,7 @@ import {
 } from './compaction-preferences.mjs'
 import { desktopProductIdentity, editionUserDataPath, matchingProductRelease } from './product-identity.mjs'
 import { createDshWebUrlTracker, isAuthenticatedDshWebUrl } from './dsh-web-url.mjs'
+import { DOWNLOAD_PAGE, RELEASE_FEED, downloadInstaller, officialInstaller, verifyInstaller } from './update-download.mjs'
 
 const desktopManifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const product = desktopProductIdentity(desktopManifest)
@@ -691,19 +691,17 @@ async function askCloseAction(win) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// In-app update: GitHub releases/latest -> download the Windows installer to
-// temp -> launch it and quit. No code signing, so electron-updater's verified
-// channel does not apply; the NSIS installer itself guides the user through.
+// Mainline updates use the official website. The tender edition keeps its
+// existing release channel.
 const UPDATE_REPO = 'xiangxin2021cn/agent-pi-dsh'
-const RELEASES_PAGE = `https://github.com/${UPDATE_REPO}/releases`
-const updateState = {
-  phase: 'idle', // idle | checking | available | downloading | ready | none | error
-  info: null, // { version, assetUrl, assetName, size, notes }
-  progress: 0,
-  file: null,
-  dismissed: false,
-}
+const mainlineUpdate = product.edition === 'mainline'
+const backgroundUpdate = mainlineUpdate && process.platform === 'win32'
+const RELEASES_PAGE = mainlineUpdate ? DOWNLOAD_PAGE : 'https://github.com/' + UPDATE_REPO + '/releases'
+const updateState = { phase: 'idle', info: null, progress: 0, file: null, dismissed: false }
+let checkingUpdate = null
+let downloadingUpdate = null
+let updateAbort = null
+let waitingForUpdateToQuit = false
 
 function parseVersion(text) {
   const m = String(text || '').match(/(\d+)\.(\d+)\.(\d+)/)
@@ -721,149 +719,208 @@ function isNewerVersion(remote, local) {
 }
 
 async function fetchLatestRelease() {
-  const res = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=100`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'agent-pi-dsh-updater' },
+  const url = mainlineUpdate ? RELEASE_FEED : 'https://api.github.com/repos/' + UPDATE_REPO + '/releases?per_page=100'
+  const res = await fetch(url, {
+    headers: { accept: 'application/json', 'user-agent': 'agent-pi-dsh-updater' },
+    redirect: mainlineUpdate ? 'error' : 'follow',
+    signal: AbortSignal.timeout(15000),
   })
-  if (!res.ok) throw new Error(`GitHub API ${res.status}`)
+  if (!res.ok) throw new Error('更新清单暂不可用（HTTP ' + res.status + '）。')
   return matchingProductRelease(product, await res.json())
 }
 
-async function checkForUpdate() {
-  updateState.phase = 'checking'
-  try {
-    const release = await fetchLatestRelease()
-    const remote = String(release?.tag_name || '').slice(product.releaseTagPrefix.length)
-    if (!isNewerVersion(remote, app.getVersion())) {
-      updateState.phase = 'none'
-      updateState.info = null
-      return null
-    }
-    const wanted = `${product.artifactStem}-${remote}-x64.exe`
-    const asset = (release.assets || []).find((a) => a.name === wanted)
-    updateState.info = {
-      version: remote,
-      assetName: asset?.name ?? null,
-      assetUrl: asset?.browser_download_url ?? null,
-      size: asset?.size ?? 0,
-      notes: String(release.body || '').slice(0, 600),
-    }
-    updateState.phase = 'available'
-    return updateState.info
-  } catch (error) {
-    updateState.phase = 'error'
-    updateState.info = null
-    throw error
+function checkForUpdate() {
+  if (checkingUpdate) return checkingUpdate
+  if (downloadingUpdate || updateState.phase === 'ready' || updateState.phase === 'installing') {
+    return Promise.resolve(updateState.info)
   }
+  updateState.phase = 'checking'
+  checkingUpdate = (async () => {
+    try {
+      const release = await fetchLatestRelease()
+      const remote = String(release?.tag_name || '').slice(product.releaseTagPrefix.length)
+      if (!isNewerVersion(remote, app.getVersion())) {
+        updateState.phase = 'none'
+        updateState.info = null
+        return null
+      }
+      const wanted = product.artifactStem + '-' + remote + '-x64.exe'
+      const asset = (release.assets || []).find((item) => item.name === wanted)
+      const installInfo = mainlineUpdate ? officialInstaller(asset, wanted) : {
+        assetName: asset?.name ?? null,
+        assetUrl: asset?.browser_download_url ?? null,
+        size: asset?.size ?? 0,
+      }
+      updateState.info = {
+        version: remote,
+        ...installInfo,
+        notes: String(release.body || '').slice(0, 600),
+      }
+      updateState.phase = 'available'
+      return updateState.info
+    } catch (error) {
+      updateState.phase = 'error'
+      updateState.info = null
+      throw error
+    } finally {
+      checkingUpdate = null
+    }
+  })()
+  return checkingUpdate
 }
 
-function sendUpdateProgress() {
-  const payload = {
+function updateProgress() {
+  return {
+    background: backgroundUpdate,
     phase: updateState.phase,
     progress: updateState.progress,
     version: updateState.info?.version ?? null,
   }
-  try { mainWindow?.webContents.send('update-progress', payload) } catch {}
 }
 
-async function downloadUpdate() {
+function sendUpdateProgress() {
+  try { mainWindow?.webContents.send('update-progress', updateProgress()) } catch {}
+}
+
+function isUpdateSender(event) {
+  return event.sender === mainWindow?.webContents
+    && Boolean(event.senderFrame)
+    && event.senderFrame === event.sender.mainFrame
+    && new URL(event.senderFrame.url || 'about:blank').origin === new URL(appUrl).origin
+}
+
+function downloadUpdate() {
+  if (downloadingUpdate) return downloadingUpdate
+  if (updateState.phase === 'ready') return Promise.resolve(updateState.file)
   const info = updateState.info
-  if (!info?.assetUrl) throw new Error('no downloadable asset for this platform')
-  const dir = join(app.getPath('temp'), product.userDataName + '-update')
-  mkdirSync(dir, { recursive: true })
-  const file = join(dir, info.assetName)
-  if (existsSync(file) && info.size > 0 && statSync(file).size === info.size) {
-    updateState.file = file
-    updateState.phase = 'ready'
-    sendUpdateProgress()
-    return file
+  if (!info?.assetUrl || process.platform !== 'win32' || app.isQuitting) {
+    return Promise.reject(new Error('当前没有可下载的安装包。'))
   }
+  const dir = join(app.getPath('temp'), product.userDataName + '-update')
+  updateAbort = new AbortController()
   updateState.phase = 'downloading'
   updateState.progress = 0
-  const res = await fetch(info.assetUrl, { headers: { 'user-agent': 'agent-pi-dsh-updater' } })
-  if (!res.ok || !res.body) throw new Error(`download failed: ${res.status}`)
-  const total = Number(res.headers.get('content-length')) || info.size || 0
-  let received = 0
-  let lastTick = 0
-  const partial = `${file}.part`
-  const counter = new TransformStream({
-    transform(chunk, controller) {
-      received += chunk.byteLength
-      if (total > 0) {
-        updateState.progress = received / total
-        const now = Date.now()
-        if (now - lastTick > 250) {
-          lastTick = now
-          try { mainWindow?.setProgressBar(updateState.progress) } catch {}
-          sendUpdateProgress()
-        }
-      }
-      controller.enqueue(chunk)
-    },
-  })
-  try {
-    await pipeline(Readable.fromWeb(res.body.pipeThrough(counter)), createWriteStream(partial))
-    if (total > 0 && statSync(partial).size !== total) {
-      throw new Error(`download incomplete: ${statSync(partial).size}/${total}`)
-    }
-    if (existsSync(file)) unlinkSync(file)
-    renameSync(partial, file)
-  } catch (error) {
-    try { unlinkSync(partial) } catch {}
-    updateState.phase = 'error'
-    throw error
-  } finally {
-    try { mainWindow?.setProgressBar(-1) } catch {}
-  }
-  updateState.file = file
-  updateState.phase = 'ready'
-  updateState.progress = 1
   sendUpdateProgress()
-  return file
+  downloadingUpdate = downloadInstaller(info, dir, {
+    signal: updateAbort.signal,
+    onProgress(progress) {
+      updateState.progress = progress
+      if (!backgroundUpdate) {
+        try { mainWindow?.setProgressBar(progress) } catch {}
+      }
+      sendUpdateProgress()
+    },
+  }).then(file => {
+    updateState.file = file
+    updateState.phase = 'ready'
+    updateState.progress = 1
+    sendUpdateProgress()
+    return file
+  }).catch(error => {
+    updateState.phase = 'error'
+    sendUpdateProgress()
+    throw error
+  }).finally(() => {
+    downloadingUpdate = null
+    updateAbort = null
+    if (!backgroundUpdate) {
+      try { mainWindow?.setProgressBar(-1) } catch {}
+    }
+  })
+  return downloadingUpdate
 }
 
-function installUpdate() {
-  if (!updateState.file || !existsSync(updateState.file)) throw new Error('installer not downloaded')
-  const installer = spawn(updateState.file, [], { detached: true, stdio: 'ignore' })
-  installer.unref()
-  app.isQuitting = true
-  app.quit()
+async function installUpdate() {
+  if (updateState.phase !== 'ready' || app.isQuitting) return false
+  const { file, info } = updateState
+  updateState.phase = 'installing'
+  sendUpdateProgress()
+  try {
+    if (!file || !existsSync(file) || (info.sha256 && !await verifyInstaller(file, info))) {
+      updateState.file = null
+      throw new Error('安装包已缺失或校验失败，请重新检查更新。')
+    }
+    if (app.isQuitting) return false
+    const installer = spawn(file, [], { detached: true, stdio: 'ignore' })
+    await once(installer, 'spawn')
+    installer.unref()
+    quitApp()
+    return true
+  } catch (error) {
+    updateState.phase = updateState.file ? 'ready' : 'error'
+    sendUpdateProgress()
+    throw error
+  }
+}
+
+async function showUpdateError(win, message, error) {
+  if (win?.isDestroyed() || app.isQuitting) return
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: '更新',
+    message,
+    detail: String(error?.message ?? error),
+    buttons: ['打开发布页', '关闭'],
+    cancelId: 1,
+  })
+  if (response === 0) void oshellOpen(RELEASES_PAGE)
+}
+
+async function installUpdateInteractive(win, confirm = true) {
+  if (updateState.phase !== 'ready' || win?.isDestroyed()) return false
+  if (confirm) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: '更新就绪',
+      message: '新版本 ' + updateState.info.version + ' 已下载完成',
+      detail: '应用将退出，由安装程序引导完成升级。',
+      buttons: ['立即安装', '稍后'],
+      cancelId: 1,
+    })
+    if (response !== 0) return false
+  }
+  try {
+    return await installUpdate()
+  } catch (error) {
+    await showUpdateError(win, '无法启动安装程序', error)
+    return false
+  }
 }
 
 async function checkUpdateInteractive(win) {
-  let info = null
+  if (backgroundUpdate && updateState.phase === 'ready') {
+    await installUpdateInteractive(win)
+    return
+  }
+  let info
   try {
     info = await checkForUpdate()
   } catch (error) {
-    await dialog.showMessageBox(win, {
-      type: 'warning',
-      title: '检查更新',
-      message: '检查更新失败',
-      detail: `${error?.message ?? error}\n可直接访问发布页下载。`,
-      buttons: ['打开发布页', '关闭'],
-      cancelId: 1,
-    }).then(({ response }) => {
-      if (response === 0) void oshellOpen(RELEASES_PAGE)
-    })
+    await showUpdateError(win, '检查更新失败', error)
     return
   }
   if (!info) {
     await dialog.showMessageBox(win, {
       type: 'info',
       title: '检查更新',
-      message: `当前已是最新版本（${app.getVersion()}）`,
+      message: '当前已是最新版本（' + app.getVersion() + '）',
       buttons: ['好的'],
     })
+    return
+  }
+  if (backgroundUpdate && info.assetUrl) {
+    try { await downloadUpdate() } catch (error) { await showUpdateError(win, '下载失败', error) }
     return
   }
   await promptDownload(win, info, false)
 }
 
 async function promptDownload(win, info, silent) {
-  const canAuto = Boolean(info.assetUrl) && process.platform === 'win32'
+  const canAuto = !mainlineUpdate && Boolean(info.assetUrl) && process.platform === 'win32'
   const { response } = await dialog.showMessageBox(win, {
     type: 'info',
     title: '发现新版本',
-    message: `发现新版本 ${info.version}（当前 ${app.getVersion()}）`,
+    message: '发现新版本 ' + info.version + '（当前 ' + app.getVersion() + '）',
     detail: info.notes ? info.notes.split('\n').slice(0, 8).join('\n') : '',
     buttons: canAuto ? ['下载并安装', '查看发布页', silent ? '本次忽略' : '取消'] : ['查看发布页', silent ? '本次忽略' : '取消'],
     cancelId: canAuto ? 2 : 1,
@@ -873,28 +930,10 @@ async function promptDownload(win, info, silent) {
     try {
       await downloadUpdate()
     } catch (error) {
-      await dialog.showMessageBox(win, {
-        type: 'error',
-        title: '下载更新',
-        message: '下载失败',
-        detail: `${error?.message ?? error}\n可直接访问发布页下载。`,
-        buttons: ['打开发布页', '关闭'],
-        cancelId: 1,
-      }).then(({ response: r }) => {
-        if (r === 0) void oshellOpen(RELEASES_PAGE)
-      })
+      await showUpdateError(win, '下载失败', error)
       return
     }
-    const { response: r } = await dialog.showMessageBox(win, {
-      type: 'info',
-      title: '更新就绪',
-      message: `新版本 ${info.version} 已下载完成`,
-      detail: '安装程序将引导完成升级，应用会先退出。',
-      buttons: ['立即安装', '稍后'],
-      cancelId: 1,
-      defaultId: 0,
-    })
-    if (r === 0) installUpdate()
+    await installUpdateInteractive(win)
   } else if ((canAuto && response === 1) || (!canAuto && response === 0)) {
     void oshellOpen(RELEASES_PAGE)
   } else if (silent) {
@@ -903,13 +942,16 @@ async function promptDownload(win, info, silent) {
 }
 
 function scheduleStartupUpdateCheck(win) {
+  if (mainlineUpdate && !backgroundUpdate) return
   setTimeout(async () => {
-    if (updateState.dismissed) return
+    if (updateState.dismissed || win.isDestroyed() || app.isQuitting) return
     try {
       const info = await checkForUpdate()
-      if (info && !win.isDestroyed()) await promptDownload(win, info, true)
+      if (win.isDestroyed() || app.isQuitting) return
+      if (backgroundUpdate && info?.assetUrl) await downloadUpdate()
+      else if (!mainlineUpdate && info) await promptDownload(win, info, true)
     } catch {
-      // silent check: network failures surface only through the menu action
+      // Startup updates stay in the background. The menu can retry.
     }
   }, 12000)
 }
@@ -1003,17 +1045,27 @@ ipcMain.handle('set-compaction-fallback', (_event, enabled) => {
   writePrefs(update)
   return { enabled: update.compactionFallbackEnabled, restartRequired: true }
 })
-ipcMain.handle('update-check', async () => {
+ipcMain.handle('update-check', async (event) => {
+  if (!isUpdateSender(event)) return null
   const info = await checkForUpdate().catch((error) => ({ error: String(error?.message ?? error) }))
   return info
 })
-ipcMain.handle('update-download', async () => {
+ipcMain.handle('update-download', async (event) => {
+  if (!isUpdateSender(event)) return null
   await downloadUpdate()
   return { file: updateState.file }
 })
-ipcMain.handle('update-install', () => {
-  installUpdate()
-  return true
+ipcMain.handle('update-install', (event) => {
+  if (!isUpdateSender(event)) return false
+  return mainlineUpdate ? installUpdateInteractive(mainWindow) : installUpdate()
+})
+ipcMain.handle('update-status', (event) => {
+  if (!isUpdateSender(event)) return null
+  return updateProgress()
+})
+ipcMain.handle('update-install-from-indicator', (event) => {
+  if (!backgroundUpdate || !isUpdateSender(event)) return false
+  return installUpdateInteractive(mainWindow, false)
 })
 
 let lastDialogPath = ''
@@ -1364,8 +1416,17 @@ if (!gotLock) {
   })
 }
 
-app.on('before-quit', () => {
+app.on('before-quit', (event) => {
   app.isQuitting = true
+  if (downloadingUpdate) {
+    event.preventDefault()
+    if (!waitingForUpdateToQuit) {
+      waitingForUpdateToQuit = true
+      updateAbort?.abort()
+      void downloadingUpdate.catch(() => {}).then(() => app.quit())
+    }
+    return
+  }
   stopDshTree()
   try { tray?.destroy() } catch {
     // tray may already be gone during shutdown

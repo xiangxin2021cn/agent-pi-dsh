@@ -19,6 +19,11 @@ test('complete census includes definitions, unknown entities, layers and paper s
   assert.equal(drawing.layers[0].off, true)
   assert.equal(drawing.layers[0].frozen, true)
   assert.ok(drawing.layouts.some(l => l.name === 'Sheet 1' && l.space === 'paper'))
+  assert.equal(drawing.parser.unknownEntities, 1)
+  assert.equal(drawing.inventory.unknownRecords, 1)
+  const unknown = drawing.records.find(row => row.handle === 'E5')!
+  assert.equal(unknown.nativeDecoded, false)
+  assert.ok(unknown.pairs.some(pair => pair.code === 1 && pair.value === 'raw payload preserved'))
   assert.ok(drawing.issues.some(i => i.code === 'undecoded-entities'))
   assert.ok(drawing.issues.some(i => i.code === 'xref-unresolved'))
   assert.equal(drawing.inventory.professionalCoverage, 'not_assessed')

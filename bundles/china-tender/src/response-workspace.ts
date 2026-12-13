@@ -12,11 +12,11 @@ const persistedShape = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
 /** Explicit bridge: the China rule assessment and chapter planning keep identical requirement IDs. */
 export function syncChinaResponseWorkspace(cwd: string, engineering: EngineeringProject, requirements: ChinaTenderRequirement[]) {
-  const prefix = 'china-tender:'
-  if (!engineering.id.startsWith(prefix)) throw new Error('响应同步需要当前中国投标工作台项目，请先绑定项目。')
-  const projectId = engineering.id.slice(prefix.length)
-  const project = getBusinessProject(cwd, 'china-tender', projectId)
-  if (!project) throw new Error('未找到当前中国投标工作台项目。')
+  const module = engineering.id.split(':')[0]
+  if ((module !== 'tender' && module !== 'china-tender') || !engineering.id.startsWith(module + ':')) throw new Error('响应同步需要当前投标工作台项目，请先绑定项目。')
+  const projectId = engineering.id.slice(module.length + 1)
+  const project = getBusinessProject(cwd, module, projectId)
+  if (!project) throw new Error('未找到当前投标工作台项目。')
   const mapped = requirements.map(row => {
     const source = engineering.sources.find(source => source.id === row.source.documentId)
     if (!source?.path) throw new Error(`要求 ${row.id} 缺已登记的原始文件路径。`)
@@ -30,8 +30,8 @@ export function syncChinaResponseWorkspace(cwd: string, engineering: Engineering
       requirement: { id: row.id, title: row.title, text: row.source.excerpt || row.title, type, criticality: ['qualification', 'mandatory'].includes(type) ? 'critical' as const : 'normal' as const, source: { documentId: source.id, page: row.source.page, clause: row.source.clause, excerpt: row.source.excerpt }, evidenceNeeded: [], status: 'open' as const },
     }
   })
-  if (!existsSync(workspacePaths(cwd, projectId, 'china-tender').model)) initTenderWorkspace(cwd, projectId, { id: projectId, title: project.name, jurisdiction: 'CN' }, 'china-tender')
-  const current = loadWorkspace(cwd, projectId, 'china-tender')
+  if (!existsSync(workspacePaths(cwd, projectId, module).model)) initTenderWorkspace(cwd, projectId, { id: projectId, title: project.name, jurisdiction: 'CN' }, module)
+  const current = loadWorkspace(cwd, projectId, module)
   const documents = new Map(current.documents.map(row => [row.id, row]))
   const records = new Map(current.requirements.map(row => [row.id, row]))
   // Explicit source changes also propagate when no new requirement is imported.
@@ -50,6 +50,6 @@ export function syncChinaResponseWorkspace(cwd: string, engineering: Engineering
   // Repeated analysis of unchanged sources does not churn revision or invalidate capability packs.
   const patch = persistedShape({ documents: [...documents.values()], requirements: [...records.values()] })
   const changed = !isDeepStrictEqual(current.documents, patch.documents) || !isDeepStrictEqual(current.requirements, patch.requirements)
-  const workspace = changed ? upsertWorkspaceSection(cwd, projectId, patch, { module: 'china-tender' }).workspace : current
-  return { module: 'china-tender', projectId, revision: workspace.revision, requirementIds: requirements.map(row => row.id), changed, note: '已同步原文要求与已登记来源状态；评分分值、细则与章节须依据评标办法登记，资料支持不等于成稿复核。' }
+  const workspace = changed ? upsertWorkspaceSection(cwd, projectId, patch, { module }).workspace : current
+  return { module, projectId, revision: workspace.revision, requirementIds: requirements.map(row => row.id), changed, note: '已同步原文要求与已登记来源状态；评分分值、细则与章节须依据评标办法登记，资料支持不等于成稿复核。' }
 }

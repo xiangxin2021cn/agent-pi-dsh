@@ -53,8 +53,18 @@ r=ifcopenshell.api.geometry.add_wall_representation(f,context=b,length=2,height=
 ifcopenshell.api.geometry.assign_representation(f,product=e,representation=r)
 s=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),e)
 assert len(s.geometry.verts)>0
+if sys.argv[1]=='opencascade':
+    occt=ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),e,geometry_library='opencascade')
+    assert len(occt.geometry.verts)==len(s.geometry.verts)
+    for library in ('cgal','cgal-simple'):
+        try:
+            ifcopenshell.geom.create_shape(ifcopenshell.geom.settings(),e,geometry_library=library)
+        except RuntimeError as error:
+            assert 'cgal' in str(error).lower(), str(error)
+        else:
+            raise AssertionError(f'CGAL backend remains available: {library}')
 print(json.dumps({'python':sys.executable,'version':sys.version.split()[0],'ifcopenshell':ifcopenshell.__version__,'core':ifcopenshell.version_core,'vertices':len(s.geometry.verts)//3}))`
-  const result = spawnSync(join(root, 'python/python.exe'), ['-I', '-B', '-c', code], { env: coldEnvironment(), encoding: 'utf8', windowsHide: true, timeout: 60000 })
+  const result = spawnSync(join(root, 'python/python.exe'), ['-I', '-B', '-c', code, receipt.geometryKernel || ''], { env: coldEnvironment(), encoding: 'utf8', windowsHide: true, timeout: 60000 })
   assert.equal(result.status, 0, result.error?.message || result.stderr)
   const actual = JSON.parse(result.stdout)
   assert.equal(actual.version, receipt.pythonVersion, 'BIM Python differs from its receipt')

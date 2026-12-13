@@ -5,6 +5,7 @@ import { basename, extname, isAbsolute, join, relative, resolve } from 'node:pat
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { assertInside } from './files.ts'
+import { nativeCadAvailable, runNativeCad, scopedCadPath } from './cad-native.ts'
 
 const execFileAsync = promisify(execFile)
 type ConversionDetails = { warnings: number[]; engine?: string; engineVersion?: string; bundledModelQuality?: any }
@@ -12,6 +13,17 @@ async function fileHash(path: string) {
   const digest = createHash('sha256')
   for await (const bytes of createReadStream(path)) digest.update(bytes)
   return digest.digest('hex')
+}
+
+export async function prepareCadSource(cwd: string, sourcePath: string) {
+  if (!nativeCadAvailable()) return convertDwgToDxf(cwd, sourcePath)
+  const path = scopedCadPath(cwd, sourcePath)
+  const sourceHash = await fileHash(path)
+  const { stderr } = await runNativeCad('--records', path)
+  if (await fileHash(path) !== sourceHash) throw new Error('读取期间 DWG 来源版本发生变化。')
+  const diagnostics = JSON.parse(stderr.toString('utf8').trim() || '{}') as Record<string, number>
+  return { path, relativePath: relative(cwd, path), sourceHash, engine: 'ACadSharp', engineVersion: '3.8.67',
+    format: 'dwg', reader: 'cad_read', parserWarnings: diagnostics.Warning || 0 }
 }
 
 function validAsciiDxf(path: string): boolean {

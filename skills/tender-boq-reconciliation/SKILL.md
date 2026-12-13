@@ -20,7 +20,7 @@ Build the item-level scope chain used by later tender planning packs. Use `tende
 - Do not perform cost pricing in this skill.
 - Do not invent missing BOQ items, drawing dimensions, measurement rules, or quantities.
 - **Register one record per real BOQ payment row.** The pricing stage batches by BOQ page (one COTO chapter each) and prices every registered row — so reconciliation must extract actual line items from every BOQ sheet. Schedule summary/total rows (Form C2.3 style, currency-valued) may be kept as cross-check records but are excluded from pricing batches. Never register synthetic "composite" groupings that merge several chapters or rows into one pseudo-item; they are rejected as not pricable and leave the stage with no items.
-- **Document analysis cannot close without this pack.** `tender_stage complete_stage` on `tender-document-analysis` refuses an empty, placeholder, or uncited inventory. Feature-gate / `force_pass` cannot waive it. If the tender has no BOQ file, stop and tell the user — do not fabricate rows.
+- **Verify the inventory against actual sources.** Empty, placeholder or uncited rows cannot establish coverage. If the bid has no BOQ or the source is incomplete, explain the scope and offer `核对缺口并继续` in the workbench. Reuse valid work and never fabricate rows.
 - A stale capability pack is not ready.
 - Do not spawn nested agents or expand beyond the selected BOQ scope.
 - **Writing:** Follow tender-intelligence-core `references/writing-contract.md`. Any human-readable reconciliation note must use this BOQ's codes and measurement language, with AI filler stripped.

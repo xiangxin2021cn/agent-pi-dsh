@@ -2,11 +2,12 @@
  * Market queue, groups and backup: queued runs, installed groups, update-all, and the backup / WebDAV / Gist actions.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { drop, enqueue, type OperationRecord, patch as patchRecord } from './operations.ts'
 import {
   api,
   type GistExportResult,
+  localizeBilingual,
   profileBlockedText,
   profileBlockStillHolds,
   type RegistryPlugin,
@@ -23,7 +24,7 @@ type MarketGroupsBackupIn = { props: MarketSectionProps }
   & Pick<MarketStateCtx,
     'activations' | 'addPanel' | 'addSelected' | 'autoBackup' | 'bootId' | 'busyUrl' | 'data' |
     'drainingRef' | 'exportIncludeConfig' | 'exportSelection' | 'gistId' | 'gistMode' | 'gistToken' |
-    'groups' | 'ignoredUpdateNames' | 'installed' | 'installedBundles' | 'loadedDisabled' |
+    'groups' | 'ignoredUpdateNames' | 'installed' | 'installedBundles' | 'lang' | 'loadedDisabled' |
     'newGroupName' | 'nextRecordId' | 'pendingBackup' | 'profileBlockRef' | 'records' |
     'refreshInstalled' | 'rememberPassword' | 'removingName' | 'renamingValue' | 'restartHoldRef' |
     'setActivations' | 'setAddPanel' | 'setAddQuery' | 'setAddSelected' | 'setAgentsConfirm' |
@@ -50,7 +51,7 @@ export function useMarketGroupsBackup(c: MarketGroupsBackupIn) {
     activations, addPanel, addSelected, applyDrainStatus, autoBackup, bootId, busyUrl,
     clearPendingRefresh, data, doInstall, doUninstall, doUpdate, drainingRef, effectiveDisabledSet,
     exportIncludeConfig, exportSelection, gistId, gistMode, gistToken, groups, ignoredUpdateNames,
-    installed, installedBlocked, installedBundles, loadedDisabled, newGroupName, nextRecordId,
+    installed, installedBlocked, installedBundles, lang, loadedDisabled, newGroupName, nextRecordId,
     pendingBackup, profileBlockRef, readMarketStatus, records, refreshInstalled, rememberPassword,
     removingName, renamingValue, restartHoldRef, restoreDrainMarkers, setActivations, setAddPanel,
     setAddQuery, setAddSelected, setAgentsConfirm, setAssignFor, setBackupBusy, setBackupMessage,
@@ -479,17 +480,21 @@ export function useMarketGroupsBackup(c: MarketGroupsBackupIn) {
   // → Plugin configuration), not as a row here — listing it in both places
   // read as two different controls for the same thing.
   /**
-   * Installed packages that are not plugins at all: a plain library some
-   * other plugin pulled in — zustand, bufferutil, a peer of ws (#634's
-   * `dependencyOf`, #857). They were rendered as plugin cards with a
-   * working uninstall, which is a real remove path for something a plugin
-   * needs. Out of the list; the count stays visible in one quiet line, so the
-   * list is not silently shorter than package.json.
+   * Installed packages that are not plugins the user installed: a plain
+   * library some other plugin pulled in — zustand, bufferutil, a peer of ws
+   * (#634's `dependencyOf`, #857) — or a package a bundle layer mounts under
+   * its own row id (`hostProvided`, #1367): pnpm's auto-install-peers puts the
+   * host's `@deepseek-ai/dsh-client-*` packages into the profile as
+   * dependencies, and the host's own bundles load them. Both were rendered as
+   * plugin cards with working 停用/卸载 controls, which is a real remove path
+   * for something the profile does not decide whether to load. Out of the
+   * list; the count stays visible in one quiet line, so the list is not
+   * silently shorter than package.json.
    */
   const dependencyOnlyNames = useMemo(
     () => new Set(Object.keys(installed).filter(name => {
       const act = activations[name]
-      return act?.state === 'inert' && act.dependencyOf !== undefined
+      return act?.hostProvided !== undefined || (act?.state === 'inert' && act.dependencyOf !== undefined)
     })),
     [installed, activations],
   )
@@ -770,6 +775,117 @@ export function useMarketGroupsBackup(c: MarketGroupsBackupIn) {
   const runWebdavRef = useRef(runWebdav)
   useEffect(() => { runWebdavRef.current = runWebdav }, [runWebdav])
 
+  const [localBackupDir, setLocalBackupDirRaw] = useState('')
+  const [localBackupHasFile, setLocalBackupHasFile] = useState(false)
+  const [localBackupLastAt, setLocalBackupLastAt] = useState<string | null>(null)
+  const [localPickerOpen, setLocalPickerOpen] = useState(false)
+  const localBackupInFlight = useRef(false)
+  const localDirDirtyRef = useRef(false)
+  const savedLocalDirRef = useRef<string | null>(null)
+
+  const setLocalBackupDir = useCallback((next: string) => {
+    localDirDirtyRef.current = true
+    setLocalBackupDirRaw(next)
+    if (savedLocalDirRef.current === null || next.trim() !== savedLocalDirRef.current) {
+      setLocalBackupHasFile(false)
+      setLocalBackupLastAt(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch(api('/dsh-market/local-backup'))
+      .then(response => (response.ok ? response.json().catch(() => null) : null))
+      .then((body: { dir?: string | null; hasFile?: boolean; lastBackupAt?: string | null } | null) => {
+        if (cancelled || localDirDirtyRef.current || body === null || typeof body !== 'object') return
+        if (typeof body.dir === 'string' && body.dir.trim() !== '') {
+          savedLocalDirRef.current = body.dir.trim()
+          setLocalBackupDirRaw(body.dir)
+        }
+        setLocalBackupHasFile(body.hasFile === true)
+        setLocalBackupLastAt(typeof body.lastBackupAt === 'string' ? body.lastBackupAt : null)
+      })
+      .catch(() => { /* optional endpoint or non-loopback host */ })
+    return () => { cancelled = true }
+  }, [])
+
+  const saveLocalBackupDir = useCallback((dir: string) => {
+    const trimmed = dir.trim()
+    localDirDirtyRef.current = true
+    setLocalBackupDirRaw(trimmed)
+    if (trimmed === '') {
+      setLocalBackupHasFile(false)
+      setLocalBackupLastAt(null)
+      return
+    }
+    fetch(api('/dsh-market/local-backup'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'save-dir', dir: trimmed }),
+    }).then(async response => {
+      const body = await response.json().catch(() => null) as {
+        dir?: string
+        hasFile?: boolean
+        lastBackupAt?: string | null
+        error?: string
+      } | null
+      if (!response.ok || body === null) {
+        throw new Error(typeof body?.error === 'string' && body.error.trim() !== '' ? body.error : t('localFolderFailed'))
+      }
+      if (typeof body.dir === 'string') {
+        savedLocalDirRef.current = body.dir.trim()
+        setLocalBackupDirRaw(body.dir)
+      }
+      setLocalBackupHasFile(body.hasFile === true)
+      setLocalBackupLastAt(typeof body.lastBackupAt === 'string' ? body.lastBackupAt : null)
+      setBackupMessage(null)
+    }).catch(error => {
+      const message = error instanceof Error && error.message !== '' ? error.message : t('localFolderFailed')
+      setBackupMessage(localizeBilingual(message, lang))
+    })
+  }, [lang, setBackupMessage, t])
+
+  const runLocalBackup = useCallback((action: 'backup' | 'restore', overrideDir?: string) => {
+    const dir = (overrideDir ?? localBackupDir).trim()
+    if (dir === '' || localBackupInFlight.current) return
+    localBackupInFlight.current = true
+    setBackupBusy(true)
+    setBackupMessage(null)
+    setRestoreErrors([])
+    fetch(api('/dsh-market/local-backup'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, dir }),
+    }).then(async response => {
+      const body = await response.json().catch(() => null) as {
+        dir?: string
+        lastBackupAt?: string | null
+        backup?: unknown
+        error?: string
+      } | null
+      if (!response.ok || body === null) {
+        throw new Error(typeof body?.error === 'string' && body.error.trim() !== '' ? body.error : t('localFolderFailed'))
+      }
+      if (typeof body.dir === 'string') {
+        savedLocalDirRef.current = body.dir.trim()
+        setLocalBackupDirRaw(body.dir)
+      }
+      if (action === 'backup') {
+        setLocalBackupHasFile(true)
+        if (typeof body.lastBackupAt === 'string') setLocalBackupLastAt(body.lastBackupAt)
+        setBackupMessage(t('localBackupSaved'))
+      } else {
+        previewBackup(body.backup)
+      }
+    }).catch(error => {
+      const message = error instanceof Error && error.message !== '' ? error.message : t('localFolderFailed')
+      setBackupMessage(localizeBilingual(message, lang))
+    }).finally(() => {
+      localBackupInFlight.current = false
+      setBackupBusy(false)
+    })
+  }, [lang, localBackupDir, previewBackup, setBackupBusy, setBackupMessage, setRestoreErrors, t])
+
   useEffect(() => {
     // Persist only the non-secret WebDAV settings; the password stays
     // server-side/in-memory (see savedWebdav). Storage itself may be
@@ -809,9 +925,11 @@ export function useMarketGroupsBackup(c: MarketGroupsBackupIn) {
     approveAndRetry, cancelCreateGroup, dependencyOnlyNames, doAddSelectedMembers, doAssign,
     doCreateGroup, doDeleteGroup, doGroupAction, doGroupToggle, doRemoveMember, doRenameGroup,
     doRestore, doToggle, doUpdateAll, exportAllSelected, exportOptions, ignoreUpdateNotices,
-    ignoredUpdateSet, installedOtherCount, openAddPanel, openExportPicker, previewBackup,
+    ignoredUpdateSet, installedOtherCount, localBackupDir, localBackupHasFile, localBackupLastAt,
+    localPickerOpen, openAddPanel, openExportPicker, previewBackup,
     quietUpdateSet, recordsRef, reminderBatchUpdatableNames, reminderUpdatableNames,
-    runGist, runQueuedNow, runWebdav, selfName, specKind, toggleCollapsedGroup,
+    runGist, runLocalBackup, runQueuedNow, runWebdav, saveLocalBackupDir, selfName,
+    setLocalBackupDir, setLocalPickerOpen, specKind, toggleCollapsedGroup,
     unignoreUpdateNotice,
   } as const
 }

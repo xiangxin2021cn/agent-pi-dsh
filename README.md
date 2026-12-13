@@ -8,17 +8,17 @@
 
 <h1 align="center">Agent Pi DSH</h1>
 
-当前公开稳定主线版为 3.8.9，采用官方 DSH dsh-v0.2.2-rc.1（66491b05）。如果 3.9.0 或 3.9.1 无法打开或创建项目，请完全退出应用，备份应用数据和项目文件夹，再手动安装 3.8.9。应用内更新不会自动降级。投标专版独立发布。[下载稳定版 3.8.9](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.8.9)。
+Windows x64 主线版为 [3.9.6 hotfix.1](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.9.6)，基于官方 DSH 0.3.0-rc.1（bb6cdc38）。Univer Office 由用户在官方插件管理页按需安装。Apple Silicon 和 Linux 继续使用 3.9.3，Intel Mac 继续使用 3.8.9。[各平台下载](https://www.agent-pi.app/#download)
 
 历史主线版 3.8.7 升级到经审核的官方 DSH master 快照 `ce7073d51254c26cd63b22a60835b8f948deb447`（上游包版本仍为 `0.2.2-alpha.2`）、完整 Univer Office 0.3.9、Electron 45.2.0 与 Node.js 24.22.2。修复跨项目 DWG 预览的来源目录和会话关联，以及新版 DSH 历史消息渲染适配；保留工作区边界、模板 DNA、知识库、技能与后台执行，新增定时任务 v1 升级前备份。下载见 [GitHub v3.8.7 Release](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.8.7)，改动及边界见 [3.8.7 说明](release/github-notes-3.8.7.md)与[组件记录](release/3.8.7-core-components.json)。该次公开发行仅包含主线版，投标专版保持独立。
 
-自 3.8.5 起，主线与投标专版拆为独立产品分支，共享升级后的官方 DSH 内核。主线保留专业工作台、知识库、技能和完整 Univer；投标专版提供项目、章节、正文及评分证据操作界面。安装标识、用户数据目录及更新通道相互独立，分支与迁移方式见 [3.8.5 双版本说明](release/3.8.5-product-editions.md)。公开下载以实际已发布 Release 为准。
+自 3.8.5 起，主线与投标专版拆为独立产品分支，共享升级后的官方 DSH 内核。主线保留专业工作台、知识库、技能和按需安装的 Univer Office；投标专版提供项目、章节、正文及评分证据操作界面。安装标识、用户数据目录及更新通道相互独立，分支与迁移方式见 [3.8.5 双版本说明](release/3.8.5-product-editions.md)。公开下载以实际已发布 Release 为准。
 
 历史 3.8.6 主线版升级官方 DSH 0.2.2-alpha.2 和完整 Univer Office 0.3.8，继续使用原生 DSH 主界面，保留专业工作台、知识库、技能与原项目会话。新增知识库“用户模板 DNA”：本地提取或主动选择配置模型蒸馏语言、结构、内容范围、证据、深度和格式约束，绑定当前会话任务，并核验实际导出 DOCX。下载与改动见 [GitHub v3.8.6 Release](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.8.6)、[3.8.6 主线说明](release/github-notes-3.8.6.md)、[模板设计](docs/3.8.6-template-dna-design.md)及[验收记录](docs/3.8.6-template-dna-validation.md)。该次公开发行仅包含主线，投标专版独立保留。
 
 历史版本 3.8.2 整合官方 DSH 0.2.1-alpha.2、大 DWG 磁盘读取、块名修复、内嵌图像及工程缺口与任务联动，并更新核心插件。安装包和分发材料见 [GitHub v3.8.2 Release](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.8.2)，具体改动及用法见 [3.8.2 升级说明](release/github-notes-3.8.2.md)和[使用指南](docs/3.8.2-user-guide.md)。
 
-保留 3.8.0 的九个工程插件，覆盖 CAD/PDF 图纸、钢筋与平法、道路市政及土建算量、IFC/BIM、中国招投标与计算书。Windows x64 内置官方 CPython 3.13.7 与经核验的 conda-forge IfcOpenShell 0.8.5，保留 CGAL/OCCT；macOS、Linux 仍需外接兼容 IFC 引擎。历史 3.8.7 使用官方 DSH master 快照（上游包版本 `0.2.2-alpha.2`，固定 `ce7073d51254c26cd63b22a60835b8f948deb447`）、AnySearch 0.1.8 与完整 Univer Office 0.3.9，来源见[核心组件记录](release/3.8.7-core-components.json)。能力范围与分发材料详见[3.8.0 说明](release/github-notes-3.8.0.md)。OfficeCLI 与 Univer Office 载体的评估见[专项评估](docs/office-carrier-evaluation-3.7.7.md)。
+保留 3.8.0 的九个工程插件，覆盖 CAD/PDF 图纸、钢筋与平法、道路市政及土建算量、IFC/BIM、中国招投标与计算书。Windows 3.9.6 hotfix.1 提供轻量 IFC4 导出，完整几何计算需要另配兼容的 IFC 引擎。历史 Windows 3.8.0 内置官方 CPython 3.13.7 与经核验的 conda-forge IfcOpenShell 0.8.5，保留 CGAL/OCCT；macOS、Linux 仍需外接兼容 IFC 引擎。历史 3.8.7 使用官方 DSH master 快照（上游包版本 `0.2.2-alpha.2`，固定 `ce7073d51254c26cd63b22a60835b8f948deb447`）、AnySearch 0.1.8 与完整 Univer Office 0.3.9，来源见[核心组件记录](release/3.8.7-core-components.json)。能力范围与分发材料详见[3.8.0 说明](release/github-notes-3.8.0.md)。OfficeCLI 与 Univer Office 载体的评估见[专项评估](docs/office-carrier-evaluation-3.7.7.md)。
 
 新增功能怎么用：参见 [3.8.0 使用指南](docs/3.8.0-user-guide.md)，包含 BIM 对话示例、九插件入口、专业工作台联动、能力边界和问题排查。
 
@@ -43,15 +43,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-x64.exe"><b>Windows x64</b></a>
+  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe"><b>Windows x64</b></a>
   ·
-  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-arm64.dmg"><b>macOS Apple Silicon</b></a>
+  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-mac-arm64.dmg"><b>macOS Apple Silicon</b></a>
   ·
   <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-x64.dmg"><b>macOS Intel</b></a>
   ·
-  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-linux-x86_64.AppImage"><b>Linux AppImage</b></a>
+  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-linux-x86_64.AppImage"><b>Linux AppImage</b></a>
   ·
-  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-linux-amd64.deb"><b>Linux DEB</b></a>
+  <a href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-linux-amd64.deb"><b>Linux DEB</b></a>
   ·
   <a href="https://www.agent-pi.app">官网</a>
   ·
@@ -165,7 +165,7 @@ flowchart LR
 | 投标 / 实施 / 投资工作台 | 对话页页签 + 建项目 |
 | 阶段准备、证据门禁、成果树 | 工作台插件 |
 | 并行拆活 | 内核原生 `subagent` / `workflow` |
-| 桌面壳 | Electron 45.2.0 |
+| 桌面壳 | Windows 3.9.6 使用 Electron 45.4.1 |
 
 ---
 
@@ -173,15 +173,15 @@ flowchart LR
 
 | 平台 | 文件 |
 | --- | --- |
-| Windows x64 | [Agent-Pi-DSH-3.8.9-x64.exe](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-x64.exe) |
-| macOS Apple Silicon | [Agent-Pi-DSH-3.8.9-mac-arm64.dmg](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-arm64.dmg) · [zip](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-arm64.zip) |
+| Windows x64 | [Agent-Pi-DSH-3.9.6-x64.exe (hotfix.1)](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe) |
+| macOS Apple Silicon | [Agent-Pi-DSH-3.9.3-mac-arm64.dmg](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-mac-arm64.dmg) |
 | macOS Intel | [Agent-Pi-DSH-3.8.9-mac-x64.dmg](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-x64.dmg) · [zip](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-mac-x64.zip) |
-| Linux x64 | [AppImage](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-linux-x86_64.AppImage) · [deb](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-linux-amd64.deb) |
+| Linux x64 | [AppImage](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-linux-x86_64.AppImage) · [deb](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3-linux-amd64.deb) |
 | 2.6.5 经典版 | [可与 3.x 并存](https://github.com/xiangxin2021cn/agent-pi/releases/tag/v2.6.5) |
 
-国内加速（Windows）：[gh-proxy.org](https://gh-proxy.org/https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-x64.exe)。由第三方提供；不可用时请使用 GitHub 原站。
+国内加速（Windows）：[gh-proxy.org](https://gh-proxy.org/https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe)。由第三方提供；不可用时请使用 GitHub 原站。
 
-Windows 3.8.9 x64 安装包为 688939405 字节。SHA-256 为 5A2196F60F782CCE7B2C3A3B59B050BFBEDD01B5E26591808854C8AF8699C895。[校验文件](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/Agent-Pi-DSH-3.8.9-x64.exe.sha256)。
+Windows 3.9.6 hotfix.1 使用兼容旧客户端的安装包文件名。[SHA-256 校验文件](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe.sha256) · [构建回执](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe.build.json)
 
 1. 下载对应平台安装包
 2. 核对对应安装包的 SHA256。Windows 安装包未签名，SmartScreen 可能提示风险。
@@ -198,7 +198,7 @@ Windows 3.8.9 x64 安装包为 688939405 字节。SHA-256 为 5A2196F60F782CCE7B
 
 | 版本 | 一句话 |
 | --- | --- |
-| [原 3.9.0 构建记录](./release/github-notes-3.9.0.md) | 历史构建记录。公开下载请使用稳定版 3.8.9。 |
+| [原 3.9.0 构建记录](./release/github-notes-3.9.0.md) | 历史构建记录。请按平台选择上方下载链接。 |
 | [3.8.9](./release/github-notes-3.8.9.md) | DSH rc.1、核心组件升级，macOS DMG 改为 APFS 并加入签名、公证及挂载门禁 |
 | [3.8.8](./release/github-notes-3.8.8.md) | 官方 OAR 外派、精简运行时、完整 Office 0.4.0；侧栏恢复、市场独立自检、历史结果标识与受控插件布局迁移 |
 | [3.8.7](./release/github-notes-3.8.7.md) | 官方 DSH 0.2.2-alpha.2 master 快照、完整 Univer Office 0.3.9；跨项目 DWG 来源修复与历史消息兼容，保留模板 DNA、知识库、技能与后台执行 |

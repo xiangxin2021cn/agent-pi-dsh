@@ -1,0 +1,23 @@
+{
+  "ifcopenshellVersion": "0.9.0.post1",
+  "coreVersion": "0.9.0post1+b5e509b",
+  "coreCommit": "b5e509b223e1ab2c7eb4641211ea05209a2dfa3e",
+  "wheels": {
+    "ifcopenshell": {
+      "release": "https://github.com/IfcOpenShell/IfcOpenShell/releases/tag/ifcopenshell-python-0.9.0post1",
+      "commit": "2744f8426bdef98a486406628a121298a5479690",
+      "url": "https://files.pythonhosted.org/packages/0e/d9/b384f5fae21f8dab587dfd555c89f25a7a90fc93827e799897c901de3ede/ifcopenshell-0.9.0.post1-py313-none-win_amd64.whl",
+      "sha256": "04ba0f0eaf956cc9accf5e3f9ade3427ec9c6728350b5bbc2cab417273cf7b78"
+    },
+    "ifc4x1": {
+      "release": "https://github.com/IfcOpenShell/IfcOpenShell/releases/tag/ifcopenshell-python-0.9.0",
+      "commit": "7ba701972f7182322e0a00db8f0e1f3de5f69840",
+      "url": "https://files.pythonhosted.org/packages/01/2c/36b46e3f1e454067d0276243029e48f3d3fbe10d64f47f3aeffa5d3049c8/ifcopenshell-0.9.0-py313-none-win_amd64.whl",
+      "sha256": "37f0a806b8cdfff77c85d4de4751e6d732759311371ca0ec97324857cca42a46"
+    },
+    "pyparsing": {
+      "url": "https://files.pythonhosted.org/packages/38/bb/d215ee7c73b61497b28a5503f9f53523f294fcc936762b7caf90e0c1c2b5/pyparsing-3.3.3-py3-none-any.whl",
+      "sha256": "ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4"
+    }
+  }
+}

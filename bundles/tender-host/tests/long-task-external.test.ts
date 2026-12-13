@@ -1,35 +1,38 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
-import { Session, SESSION_FORMAT_VERSION } from '../../../vendor/deepseek-harness/packages/core/session/src/index.ts'
+import { createSession, restoreSession } from './dsh-session-fixture.ts'
+import { establishExternalCatalogChild } from '../../../vendor/deepseek-harness/packages/subagent/subagent/src/catalog.ts'
 import { createSettlementMessage } from '../../../vendor/deepseek-harness/packages/subagent/subagent/src/continuation-messages.ts'
-import { createActivationObserver } from '../../../vendor/deepseek-harness/packages/subagent/subagent/src/lifecycle.ts'
+import { createLifecycleEmitter } from '../../../vendor/deepseek-harness/packages/subagent/subagent/src/lifecycle.ts'
 import { foldLongTaskExternal, recoverLongTaskExternal, longTaskExternalFence } from '../src/long-task-external.ts'
 import type { LongTaskExternalChildren } from '../src/long-task-external.ts'
 
 function fixture() {
   const id = 'original-parent', childId = 'official-codex-child'
-  const session = Session.create(id as any, undefined, { version: SESSION_FORMAT_VERSION, id: id as any, createdAt: Date.now(), cwd: resolve('隔离测试/中文工作区'), isSeeded: false })
+  const session = createSession(id as any, resolve('隔离测试/中文工作区'))
   const snapshot = () => ({ session: session.header, inheritedEventCount: session.inheritedEventCount, events: Array.from({ length: session.seq }, (_, seq) => session.eventAt(seq as any)!) })
-  const catalog = () => session.append('subagent/catalog' as any, { version: 2, mode: 'external', childId, childCreatedAt: Date.now(), label: '隔离官方编写任务' } as any)
-  const notice = () => createSettlementMessage(childId as any, { output: [{ type: 'text', text: 'Only a neutral test result.' }], stopReason: 'completed' }, false)
+  const catalog = () => establishExternalCatalogChild(session, childId as any, '隔离官方编写任务', 'reviewer')
+  const notice = () => createSettlementMessage(childId as any, 'reviewer', { output: [{ type: 'text', text: 'Only a neutral test result.' }], stopReason: 'completed' }, false)
   return { id, childId, session, snapshot, catalog, notice }
 }
 
 test('real native lifecycle payload pairs runId and child id under the exact host-scoped parent', () => {
   const parent = { id: 'original-parent' }, childId = 'official-codex-child'
   let children: LongTaskExternalChildren = {}, now = 100
-  const observer = createActivationObserver(((type: any, info: any, scopedParent: any) => {
-    assert.equal(scopedParent, parent)
-    assert.equal('parentSessionId' in info, false, 'native payload does not contain a parent address')
-    children = foldLongTaskExternal(children, scopedParent.id, { type, info, observedAt: now })
-  }) as any, 'codex-official', childId as any, parent as any)
-  observer.start()
+  const emit = createLifecycleEmitter({
+    events: { dispatch(_mode: string, [carrier, type]: any[]) {
+      assert.equal(carrier, parent)
+      return [(info: any) => { children = foldLongTaskExternal(children, carrier.id, { type, info, observedAt: now }) }]
+    } },
+  } as any, agent => agent)
+  const info = { runId: 'run-1', id: childId, parentSessionId: parent.id, local: false, provider: 'codex-official' }
+  emit('subagent/start', info as any, parent as any)
   assert.equal(children[childId].provider, 'codex-official')
   assert.ok(children[childId].runId)
   assert.deepEqual(longTaskExternalFence(children, 150), { pending: [childId], unreportedTokens: true, elapsed: [{ id: childId, elapsedMs: 50 }] })
   now = 180
-  observer.settle({ output: [], stopReason: 'error' })
+  emit('subagent/end', { ...info, stopReason: 'error' } as any, parent as any)
   assert.equal(children[childId].stopReason, 'error', 'settlement is not artifact acceptance')
   assert.equal(children[childId].settlement, 'lifecycle')
   assert.deepEqual(longTaskExternalFence(children, 900), { pending: [], unreportedTokens: true, elapsed: [{ id: childId, elapsedMs: 80 }] })
@@ -59,7 +62,7 @@ test('restored original parent catalog without a terminal receipt fences an exte
   f.session.append('turn/start', { turn: 1 })
   f.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
   const raw = JSON.parse(JSON.stringify(f.snapshot()))
-  const restored = Session.fromRestore(f.id as any, raw.events, raw.session, raw.inheritedEventCount, 'detached')
+  const restored = restoreSession(raw)
   const snapshot = { session: restored.header, inheritedEventCount: restored.inheritedEventCount, events: Array.from({ length: restored.seq }, (_, seq) => restored.eventAt(seq as any)!) }
   const children = recoverLongTaskExternal(undefined, f.id, snapshot)
   assert.equal(children[f.childId].provider, undefined, 'catalog does not claim a provider or activation identity it never stored')

@@ -391,14 +391,29 @@ export function useMarketOperations(c: MarketOperationsIn) {
           const unverified = body.versionUnverified !== null && typeof body.versionUnverified === 'object'
             ? body.versionUnverified as { installed?: unknown }
             : null
-          setRecords(list => patchRecord(list, updateRecordId, unverified === null
+          // A successful run can still drop a plugin that was never its target
+          // (#1384). The route names those rows (#720), but until now nothing
+          // on this side read the field, so the answer looked like a plain
+          // success and the first sign of trouble was a plugin missing after
+          // the next start. Said on the row, not as a failure banner: the
+          // update did land, and every plugin still works this session.
+          const lostRows = Array.isArray(body.droppedBundles) ? body.droppedBundles.map((row: unknown) => String(row)).filter((row: string) => row !== '') : []
+          const successNotes = [
+            lostRows.length > 0 ? t('bundleRowsLostNote').replace('{0}', lostRows.join(', ')) : null,
+            unverified === null
+              ? null
+              : typeof unverified.installed === 'string' && unverified.installed !== ''
+                ? t('versionUnverifiedNote').replace('{0}', unverified.installed)
+                : t('versionUnverifiedNoteUnknown'),
+          ].filter(note => note !== null)
+          setRecords(list => patchRecord(list, updateRecordId, successNotes.length === 0
             ? { state: 'done' }
-            : {
-                state: 'warned',
-                reason: typeof unverified.installed === 'string' && unverified.installed !== ''
-                  ? t('versionUnverifiedNote').replace('{0}', unverified.installed)
-                  : t('versionUnverifiedNoteUnknown'),
-              }))
+            : { state: 'warned', reason: successNotes.join('\n') }))
+          // The row this note lands on is inside the Tasks panel, which is
+          // closed by default: a note nobody opens is the silence this fixes.
+          // Only an actually lost row opens it — the update's own success
+          // stays quiet, as it should.
+          if (lostRows.length > 0) setOperationsOpen(true)
           setUpdatedNames(names => names.concat(name))
           // #558: the restart banner counts plugins the host parked behind a
           // restart, not every completed change. A client-only plugin comes
@@ -982,6 +997,23 @@ export function useMarketOperations(c: MarketOperationsIn) {
     setRefreshNames(names => names.filter(entry => entry !== name))
   }, [])
 
+  const doRemoveDeclaration = useCallback((name: string) => {
+    setRemovingName(name)
+    setInstallError(null)
+    return fetch(api('/dsh-market/remove-declaration'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+      .then(async res => {
+        const body = await res.json() as { ok?: unknown; error?: unknown } | null
+        if (res.ok && body?.ok === true) refreshInstalled()
+        else setInstallError(typeof body?.error === 'string' ? body.error : t('removeDeclarationFailed'))
+      })
+      .catch(() => setInstallError(t('removeDeclarationFailed')))
+      .finally(() => setRemovingName(null))
+  }, [refreshInstalled, setInstallError, setRemovingName, t])
+
   const doUninstall = useCallback((name: string, confirmAgentsRunning = false, preferReject = false) => {
     setRemoveConfirm(null)
     setInstallError(null)
@@ -1050,8 +1082,19 @@ export function useMarketOperations(c: MarketOperationsIn) {
           setOperationsOpen(true)
           return
         }
-        setRecords(list => drop(list, uninstallRecordId))
+        const lostRows = Array.isArray(body.droppedBundles)
+          ? body.droppedBundles.map((row: unknown) => String(row)).filter((row: string) => row !== '')
+          : []
         if (status === 200 && body.ok) {
+          if (lostRows.length > 0) {
+            setRecords(list => patchRecord(list, uninstallRecordId, {
+              state: 'warned',
+              reason: t('uninstallBundleRowsLostNote').replace('{0}', lostRows.join(', ')),
+            }))
+            setOperationsOpen(true)
+          } else {
+            setRecords(list => drop(list, uninstallRecordId))
+          }
           if (!body.hot) setRemovedCount(n => n + 1)
           // A client-part plugin stays injected until a page reload — the same
           // pending-refresh banner as enable/disable tells the user to reload,
@@ -1070,6 +1113,15 @@ export function useMarketOperations(c: MarketOperationsIn) {
           } else clearPendingRefresh(name)
           refreshInstalled()
         } else {
+          if (lostRows.length > 0 && body.reconciled === true) {
+            setRecords(list => patchRecord(list, uninstallRecordId, {
+              state: 'warned',
+              reason: t('uninstallBundleRowsLostNote').replace('{0}', lostRows.join(', ')),
+            }))
+            setOperationsOpen(true)
+          } else {
+            setRecords(list => drop(list, uninstallRecordId))
+          }
           if (body.cancelled === true) {
             refreshInstalled()
             if (body.partial === true) setInstallError(t('partialNote'))
@@ -1097,7 +1149,7 @@ export function useMarketOperations(c: MarketOperationsIn) {
   }, [refreshInstalled, hotNames, refreshNames, nextRecordId, rememberDrainMarker, t])
   return {
     applyRecoveryChoice, askRestore, askSourceMigration, clearPendingRefresh, clearStaleFavorites,
-    closeNotes, dismissBrokenPlugin, doCancel, doRestart, doSourceMigration, doUninstall, doUpdate,
+    closeNotes, dismissBrokenPlugin, doCancel, doRemoveDeclaration, doRestart, doSourceMigration, doUninstall, doUpdate,
     doUseSkin, openNotes, resolveConflict, saveNote, toggleBlock, toggleFavorite, toggleUpdateExempt,
   } as const
 }

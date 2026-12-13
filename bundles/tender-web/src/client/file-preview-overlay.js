@@ -881,7 +881,7 @@ export function createFilePreviewOverlay(dependencies) {
       } else if (kind === 'image') {
         body = h('img', { className: 'ap-doc-img', src: rawFileUrl(cwd, file.path), alt: file.name })
       } else if (kind === 'pdf') {
-        body = h('iframe', { className: 'ap-doc-frame', title: file.name, src: rawFileUrl(cwd, file.path) })
+        body = h('iframe', { className: 'ap-doc-frame', title: file.name, src: rawFileUrl(cwd, file.path) + (file.page ? '#page=' + file.page : '') })
       } else if (kind === 'html') {
         body = h('iframe', {
           className: 'ap-doc-frame',

@@ -47,6 +47,14 @@ test('short or chapter-thin memos fail', () => {
   assert.equal(thin.ok, false)
 })
 
+test('concise source-indexed analysis is not rejected for language or length alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ap-suite-concise-'))
+  writeFileSync(join(dir, '投标分析底稿.md'), 'Source: RFP §1. Scope: services. Eligibility: §2. Contract: §3. Technical: §4. Pricing: lump sum. Submission: §5. Risk: insurance limit pending.')
+  const status = assessAnalysisSuite(dir)
+  assert.equal(status.ok, true)
+  assert.equal(status.shortGaps, '')
+})
+
 test('one source-indexed fixture clears the structural bar', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ap-suite-ok-'))
   for (const spec of ANALYSIS_SUITE) {

@@ -106,27 +106,27 @@ test('v3.6.0 and later packaging rejects stale-runtime reuse switches', (t) => {
   }
 })
 
-test('official Univer is included by default, freshly materialized, and verified as required', () => {
-  assert.match(packSource, /\[switch\]\$IncludeLicensedUniver\s*=\s*\$true/)
+test('official Univer requires opt-in and is verified when included', () => {
+  assert.match(packSource, /\[switch\]\$IncludeLicensedUniver,\r?\n/)
   assert.match(packSource, /IncludeLicensedUniver[\s\S]*materialize-dsh-univer-office\.mjs/)
   assert.match(packSource, /IncludeLicensedUniver[\s\S]*install-univer-runtime-deps\.mjs/)
   assert.match(packSource, /prepare-win-runtime\.ps1[^\r\n]*-IncludeLicensedUniver/)
   assert.match(packSource, /DINCLUDE_LICENSED_UNIVER=1/)
   assert.match(packSource, /installer-univer-lifecycle\.mjs"\) verify-product[^\r\n]*--required/)
-  assert.match(prepareRuntimeSource, /\[switch\]\$IncludeLicensedUniver\s*=\s*\$true/)
+  assert.match(prepareRuntimeSource, /\[switch\]\$IncludeLicensedUniver,\r?\n/)
   assert.match(prepareRuntimeSource, /vendor\\dsh-univer-office/)
   assert.match(prepareRuntimeSource, /univer-public-release\.mjs"\) assert-tree \$Product/)
+  assert.match(prepareRuntimeSource, /verify-unbundled-office\.mjs"\) \$Product/)
   assert.doesNotMatch(prepareRuntimeSource, /univer-public-release\.mjs[^\r\n]*sanitize/)
   assert.doesNotMatch(runtimePayloadSource, /removeBundledUniverFromProduct/)
-  assert.match(runtimePayloadSource, /vendor\/dsh-univer-office/)
+  assert.match(runtimePayloadSource, /officeOnDemand \? \[\] : \['vendor\/dsh-univer-office'\]/)
   assert.match(runtimePayloadSource, /runtime:\s*false/)
 })
 
-test('Windows packaging rejects an explicit attempt to omit official Office before building', (t) => {
-  const result = makeToolchainFixture(t, 0, { version: '3.6.2', extraArgs: ['-IncludeLicensedUniver:$false'] })
-  assert.notEqual(result.status, 0)
-  assert.match(`${result.stdout}\n${result.stderr}`, /require the complete official Univer Office plugin/)
-  assert.deepEqual(result.log, [])
+test('Windows public packaging can prepare the toolchain with Office on demand', (t) => {
+  const result = makeToolchainFixture(t, 0, { version: '3.9.3', extraArgs: ['-IncludeLicensedUniver:$false'] })
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+  assert.ok(result.log.includes('electron-builder:--win --dir'))
 })
 
 test('NSIS stages the signed x64 CRT beside both Node executables', () => {
@@ -175,6 +175,64 @@ test('Windows packaging preserves and validates the explicit clean CAD runtime',
   }
   assert.match(packSource, /E2BC8A2E7F37474B774FFF8DB758681ECE40BB6947A90D571BCE9DD60671A8E4/)
   assert.match(packSource, /resources\\runtime\\product\\bundles\\tender-web\\lib\\cad-viewer/)
+})
+
+test('the real unpacked-app gate selects native CAD only explicitly and keeps both Office gates strict', { skip: process.platform !== 'win32' }, t => {
+  const gate = packSource.match(/^function Test-UnpackedApp\(\[string\]\$dir\) \{[\s\S]*?^\}/m)?.[0]
+  assert.ok(gate, 'the production unpacked-app check is required')
+  const area = mkdtempSync(join(tmpdir(), 'agent-pi-unpacked-gate-'))
+  t.after(() => rmSync(area, { recursive: true, force: true, maxRetries: 3 }))
+  const app = join(area, 'app'), product = join(app, 'resources/runtime/product'), log = join(area, 'calls.txt')
+  for (const path of ['agent-pi-DSH.exe', 'resources/runtime/node/node.exe', 'resources/runtime/deepseek-harness/package.json',
+    'resources/runtime/deepseek-harness/DSH-BUILD-RECEIPT.json', 'resources/runtime/deepseek-harness/apps/web/dist/index.html',
+    'resources/runtime/product/scripts/repair-dsh-links.mjs', 'resources/runtime/product/LICENSE',
+    'resources/runtime/product/bundles/agent-pi-compaction/lib/index.js',
+    'resources/runtime/product/bundles/tender-host/node_modules/pdf-lib/package.json',
+    'resources/runtime/product/packages/business-core/node_modules/zod/package.json']) {
+    mkdirSync(dirname(join(app, path)), { recursive: true })
+    writeFileSync(join(app, path), 'Unpacked fixture')
+  }
+  const script = join(area, 'check.ps1')
+  writeFileSync(script, `
+$ErrorActionPreference = 'Stop'
+$Root = $env:PACK_GATE_ROOT
+$ExecutableName = 'agent-pi-DSH'
+$DshReceiptName = 'DSH-BUILD-RECEIPT.json'
+$CadNativeCandidateSource = if ($env:PACK_GATE_NATIVE -eq '1') { 'explicit-candidate' } else { '' }
+$IncludeLicensedUniver = $env:PACK_GATE_LICENSED -eq '1'
+function Test-CadViewerAssets([string]$dir) { return $env:PACK_GATE_LEGACY -eq '1' }
+function node {
+  [IO.File]::AppendAllText($env:PACK_GATE_LOG, ($args -join '|') + [Environment]::NewLine)
+  $global:LASTEXITCODE = if ($args[0] -like '*cad-native-candidate.mjs') { [int]$env:PACK_GATE_CAD_EXIT }
+    elseif ($args[0] -like '*office*.mjs' -or $args[0] -like '*installer-univer-lifecycle.mjs') { [int]$env:PACK_GATE_OFFICE_EXIT }
+    else { 0 }
+}
+${gate}
+Write-Output ('RESULT:' + (Test-UnpackedApp $env:PACK_GATE_APP))
+exit 0
+`)
+  for (const value of [
+    { native: true, legacy: false, expected: true },
+    { native: true, legacy: false, cadExit: 17, expected: false },
+    { native: false, legacy: false, expected: false },
+    { native: false, legacy: true, expected: true },
+    { native: true, licensed: true, expected: true },
+    { native: true, officeExit: 19, expected: false },
+  ]) {
+    writeFileSync(log, '')
+    const result = spawnSync('pwsh', ['-NoProfile', '-File', script], { encoding: 'utf8', windowsHide: true, timeout: 30000,
+      env: { ...process.env, PACK_GATE_ROOT: area, PACK_GATE_APP: app, PACK_GATE_LOG: log,
+        PACK_GATE_NATIVE: value.native ? '1' : '0', PACK_GATE_LEGACY: value.legacy ? '1' : '0',
+        PACK_GATE_LICENSED: value.licensed ? '1' : '0', PACK_GATE_CAD_EXIT: String(value.cadExit || 0), PACK_GATE_OFFICE_EXIT: String(value.officeExit || 0) } })
+    assert.equal(result.status, 0, result.stderr)
+    assert.ok(result.stdout.includes(`RESULT:${value.expected ? 'True' : 'False'}`), result.stdout)
+    const calls = readFileSync(log, 'utf8')
+    if (value.native) assert.ok(calls.includes(`cad-native-candidate.mjs|verify|--root|${area}|--product|${product}`), calls)
+    else assert.ok(!calls.includes('cad-native-candidate.mjs'), calls)
+    if (value.cadExit || (!value.native && !value.legacy)) assert.ok(!calls.includes('office'), calls)
+    else if (value.licensed) assert.ok(calls.includes(`installer-univer-lifecycle.mjs|verify-product|${product}|--required`), calls)
+    else assert.ok(calls.includes(`verify-unbundled-office.mjs|${product}`), calls)
+  }
 })
 
 test('portable runtime payload preserves and verifies the same clean CAD runtime', () => {
@@ -268,10 +326,11 @@ test('Windows packaging writes the checksum required by the immutable upload flo
   assert.match(packSource, /Get-FileHash -Algorithm SHA256 -LiteralPath \$published/)
   assert.match(packSource, /Join-Path \$releaseDir "\$InstallerName\.sha256"/)
   assert.match(packSource, /\$installerHash  \$InstallerName`n/)
-  assert.match(packSource, /windows-build-receipt\.mjs"\) create/)
+  assert.match(packSource, /\$windowsReceiptScript = Join-Path \$Root "scripts\\windows-build-receipt\.mjs"/)
+  assert.match(packSource, /& node \$windowsReceiptScript create/)
+  assert.match(packSource, /& node \$windowsReceiptScript verify/)
   assert.match(packSource, /--payload \$payload/)
-  assert.match(packSource, /--cad-runtime \$unpackedCadViewer/)
-  assert.match(packSource, /--cad-source \$CadSourceArchive/)
+  assert.match(packSource, /\$cadReceiptArgs = @\("--cad-runtime", \$unpackedCadViewer, "--cad-source", \$CadSourceArchive\)/)
   assert.match(packSource, /--dsh-receipt \(Join-Path \$unpackedDsh \$DshReceiptName\)/)
 })
 

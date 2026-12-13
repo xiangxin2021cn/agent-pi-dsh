@@ -64,7 +64,7 @@ After the per-source memos exist, write one authoritative, traceable `投标分�
 
 Keep conclusions linked to page/clause/sheet/cell or other usable source locators. The base must be substantive enough to support pricing, planning, and submission work, but there is no fixed quota of five long reports. `招标文件总结.md`, `工程量清单分析.md`, `工程范围与技术规范总结.md`, `合同特殊条款与规范修订总结.md`, `技术标文件要求汇总.md`, and similar topic reports are **views derived on demand** when the user or tender requires them; they are not stage-completion gates by default.
 
-**BOQ inventory hard gate (not waivable):** `complete_stage` also fails unless `packs/boq-reconciliation.json` has at least three real payment rows (code + unit + quantity + sheet/cell) sourced from a registered BOQ / Bill of Quantities / Pricing Schedule file, and the BOQ section of `投标分析底稿.md` names representative actual item codes. A project with no bill of quantities cannot leave document analysis. Feature-gate waive and `force_pass` do not clear this. Do not invent demo rows or lift a bill from another tender.
+**BOQ coverage.** Reconcile every identifiable actual row against the registered BOQ or pricing schedule. Preserve the source code, unit, supplied quantity if present, and sheet/cell. Use actual item codes in `投标分析底稿.md`. A genuine short schedule is valid. If no BOQ is applicable or coverage is incomplete, retain the limitations, offer `核对缺口并继续` in the workbench and proceed only with supported scope. Never invent rows or reuse another tender’s bill.
 
 **Do not** copy numbers, chainages, penalties, or place names from another bid or from a user template. Templates may donate headings only. If the current tender is silent, write a gap.
 

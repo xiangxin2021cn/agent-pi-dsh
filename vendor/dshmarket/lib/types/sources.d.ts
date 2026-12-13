@@ -52,6 +52,19 @@ export declare function repoOf(url: string): string | null;
  */
 export declare function codeloadTarball(repo: string, sha: string, proxy: string | null): string;
 /**
+ * The GitHub source behind an install target, in whatever spelling that
+ * target uses — `owner/repo` in its ORIGINAL case, plus any `#path:`
+ * subpath.
+ *
+ * Current installs use `github:` shortcuts. Older regional installs can
+ * still carry a prefix-proxied codeload tarball, so both spellings resolve
+ * here during update, duplicate detection, and recovery.
+ */
+export declare function githubShortcut(spec: string): {
+    repo: string;
+    subpath: string | null;
+} | null;
+/**
  * Extract a GitHub repo URL from a URL that may be a Release asset tarball
  * (the format used by the catalog: releases/latest/download/ or
  * releases/download/vX.Y.Z/).

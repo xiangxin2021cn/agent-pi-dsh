@@ -1,0 +1,21 @@
+diff --git a/src/ifcwrap/IfcGeomWrapper.i b/src/ifcwrap/IfcGeomWrapper.i
+--- a/src/ifcwrap/IfcGeomWrapper.i
++++ b/src/ifcwrap/IfcGeomWrapper.i
+@@ -257,6 +257,17 @@
+ %shared_ptr(ifcopenshell::geometry::taxonomy::sweep_along_curve);
+ %shared_ptr(ifcopenshell::geometry::taxonomy::node);
+ 
++// Unwrap SWIG's value before overload resolution can select the variadic constructor.
++%define BIM_OPAQUE_COORDINATE_RESULT(Dimension)
++%typemap(out) IfcGeom::OpaqueCoordinate<Dimension> {
++    const auto& coordinate = static_cast<const IfcGeom::OpaqueCoordinate<Dimension>&>($1);
++    $result = SWIG_NewPointerObj(new IfcGeom::OpaqueCoordinate<Dimension>(coordinate),
++        $descriptor(IfcGeom::OpaqueCoordinate<Dimension>*), SWIG_POINTER_OWN);
++}
++%enddef
++BIM_OPAQUE_COORDINATE_RESULT(3)
++BIM_OPAQUE_COORDINATE_RESULT(4)
++
+ %include "../ifcgeom/ifc_geom_api.h"
+ %include "../ifcgeom/Converter.h"
+ %include "../ifcgeom/ConversionResult.h"

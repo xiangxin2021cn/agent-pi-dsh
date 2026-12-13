@@ -25,6 +25,7 @@ import {
   updateProjectExecution,
   type OrchestrationBoard,
 } from '../src/orchestration.ts'
+import { commitStageHandoff } from '../src/stage-memory.ts'
 import { workflowFor } from '../src/modules.ts'
 import { listUserRequirements } from '../src/user-requirements.ts'
 import { CAPABILITY_FILE_NAMES } from '../src/fsutil.ts'
@@ -60,6 +61,15 @@ function boardWithDoneStages(cwd: string, projectRecord: BusinessProjectRecord, 
     currentStageId: doneStageIds.at(-1),
     stages,
     updatedAt: '2026-08-27T00:00:00.000Z',
+  }
+  const analysis = board.stages['tender-document-analysis']
+  if (analysis) analysis.gapAcceptance = { acceptedAt: analysis.updatedAt, gaps: ['仅验收本测试范围'], fingerprint: 'fixture' }
+  if (doneStageIds.includes('bid-risk-decision')) {
+    const bid = board.stages['bid-risk-decision']!
+    bid.approval = { decision: 'approved', decidedAt: bid.updatedAt }
+    for (const id of ['project-setup', 'tender-document-analysis', 'bid-risk-decision']) {
+      commitStageHandoff(cwd, projectRecord, id, board.stages[id])
+    }
   }
   saveBoard(cwd, board)
   return board
@@ -99,10 +109,10 @@ test('prepare and complete reject a stage whose predecessor is unfinished', () =
   boardWithDoneStages(cwd, record, ['project-setup'])
 
   const prepared = prepareStage(cwd, record, 'planning-and-submission')
-  assert.match(prepared.blocked ?? '', /前序阶段.*投标决策与重大风险/)
+  assert.match(prepared.blocked ?? '', /前序阶段.*招标文件解析/)
   assert.throws(
     () => completeStage(cwd, record, 'planning-and-submission'),
-    /前序阶段.*投标决策与重大风险/,
+    /前序阶段.*招标文件解析/,
   )
 })
 
@@ -301,7 +311,7 @@ test('an accepted baseline never substitutes for a separate human approval gate'
   const cwd = mkdtempSync(join(tmpdir(), 'ap-user-approval-'))
   const record = project(cwd)
   initializeTender(cwd)
-  boardWithDoneStages(cwd, record, ['project-setup'])
+  boardWithDoneStages(cwd, record, ['project-setup', 'tender-document-analysis'])
   const added = recordProjectUserRequirement(cwd, record, {
     sessionId: 'session-approval',
     stageId: 'bid-risk-decision',
@@ -323,8 +333,8 @@ test('an accepted baseline cannot bypass a missing structured capability pack', 
   initializeTender(cwd)
   boardWithDoneStages(cwd, record, [
     'project-setup',
-    'bid-risk-decision',
     'tender-document-analysis',
+    'bid-risk-decision',
     'pricing-basis-freeze',
     'boq-five-step-pricing',
   ])
@@ -407,14 +417,15 @@ test('analysis summary must contain substantive content', () => {
   const cwd = mkdtempSync(join(tmpdir(), 'ap-stage-summary-'))
   const record = project(cwd)
   initializeTender(cwd)
-  boardWithDoneStages(cwd, record, ['project-setup', 'bid-risk-decision'])
+  boardWithDoneStages(cwd, record, ['project-setup'])
   const dir = officialStageDir(cwd, record.projectId, 'tender-document-analysis')
   mkdirSync(dir, { recursive: true })
+  writeReadyCapabilities(cwd, ['document_analysis', 'boq_reconciliation'])
   writeFileSync(join(dir, '投标分析底稿.md'), '# 投标分析底稿\n太短。')
 
   assert.throws(
     () => completeStage(cwd, record, 'tender-document-analysis'),
-    /投标分析底稿.*内容过短/,
+    /投标分析底稿.*缺章节/,
   )
 })
 
@@ -422,7 +433,7 @@ test('planning completion requires ready capability packs before output checks',
   const cwd = mkdtempSync(join(tmpdir(), 'ap-stage-capabilities-'))
   const record = project(cwd)
   initializeTender(cwd)
-  boardWithDoneStages(cwd, record, ['project-setup', 'bid-risk-decision', 'tender-document-analysis', 'pricing-basis-freeze', 'boq-five-step-pricing'])
+  boardWithDoneStages(cwd, record, ['project-setup', 'tender-document-analysis', 'bid-risk-decision', 'pricing-basis-freeze', 'boq-five-step-pricing'])
   const dir = officialStageDir(cwd, record.projectId, 'planning-and-submission')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, '施工与技术方案总控.md'), '# 施工与技术方案总控\n' + '施工、进度、资源、成本、现金流和技术响应。'.repeat(20))
@@ -540,7 +551,7 @@ test('planning completion does not mechanically require optional format exports'
   const cwd = mkdtempSync(join(tmpdir(), 'ap-stage-outputs-'))
   const record = project(cwd)
   initializeTender(cwd)
-  boardWithDoneStages(cwd, record, ['project-setup', 'bid-risk-decision', 'tender-document-analysis', 'pricing-basis-freeze', 'boq-five-step-pricing'])
+  boardWithDoneStages(cwd, record, ['project-setup', 'tender-document-analysis', 'bid-risk-decision', 'pricing-basis-freeze', 'boq-five-step-pricing'])
   writeReadyCapabilities(cwd, ['execution_plan', 'schedule_resources', 'construction_resource_schedule', 'cost_cashflow'])
   const dir = officialStageDir(cwd, record.projectId, 'planning-and-submission')
   mkdirSync(dir, { recursive: true })
@@ -569,7 +580,7 @@ test('planning completion gates exports explicitly required by the tender or ter
       status: 'open',
     }],
   })
-  boardWithDoneStages(cwd, record, ['project-setup', 'bid-risk-decision', 'tender-document-analysis', 'pricing-basis-freeze', 'boq-five-step-pricing'])
+  boardWithDoneStages(cwd, record, ['project-setup', 'tender-document-analysis', 'bid-risk-decision', 'pricing-basis-freeze', 'boq-five-step-pricing'])
   writeReadyCapabilities(cwd, ['execution_plan', 'schedule_resources', 'construction_resource_schedule', 'cost_cashflow'])
   const dir = officialStageDir(cwd, record.projectId, 'planning-and-submission')
   mkdirSync(dir, { recursive: true })
@@ -598,7 +609,7 @@ test('selected knowledge slugs are written into source worker briefs', () => {
   const record = project(cwd, 'tender', [sourcePath])
   initializeTender(cwd)
   registerProjectSources(cwd, record.projectId, { title: record.name, inputPaths: record.inputPaths })
-  boardWithDoneStages(cwd, record, ['project-setup', 'bid-risk-decision'])
+  boardWithDoneStages(cwd, record, ['project-setup'])
 
   const prepared = prepareStage(cwd, record, 'tender-document-analysis', ['project-spec', 'pricing-rules'])
   const briefPath = prepared.state.tasks[0]?.briefPath

@@ -57,7 +57,7 @@ function unquote(value) {
 }
 /**
  * Parse one `.npmrc`. Lines are `key=value`; `;` and `#` start a comment line.
- * `${NAME}` is expanded from `env`, as npm does; a line that needs a variable
+ * `${NAME}` is expanded from `env` in keys and values, as npm does; a line that needs a variable
  * that is not set is dropped (and the name reported) rather than becoming an
  * empty, wrong credential.
  */
@@ -73,10 +73,8 @@ export function parseNpmrc(text, env = process.env) {
         const at = trimmed.indexOf('=');
         if (at <= 0)
             continue;
-        const key = trimmed.slice(0, at).trim();
-        let value = unquote(trimmed.slice(at + 1));
         let dropped = false;
-        value = value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/gu, (_match, name) => {
+        const expand = (text) => text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/gu, (_match, name) => {
             const found = env[name];
             if (found === undefined || found === '') {
                 dropped = true;
@@ -86,6 +84,9 @@ export function parseNpmrc(text, env = process.env) {
             }
             return found;
         });
+        // npm expands variables in the key as well (`//${HOST}/:_authToken=…`).
+        const key = expand(trimmed.slice(0, at).trim());
+        const value = expand(unquote(trimmed.slice(at + 1)));
         if (dropped)
             continue;
         raw.set(key, value);
@@ -195,8 +196,9 @@ export function authorizationIn(config, url) {
             routed.add(key);
     }
     let best = null;
+    const routedTo = [...routed].some(route => target.startsWith(route));
     for (const key of config.credentials.keys()) {
-        if (!routed.has(key) || !target.startsWith(key))
+        if (!routedTo || !target.startsWith(key))
             continue;
         if (best === null || key.length > best.length)
             best = key;

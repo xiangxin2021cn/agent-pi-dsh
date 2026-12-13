@@ -28,7 +28,7 @@ export const PRICING_INTEL_MEMOS: PricingIntelFileSpec[] = [
   {
     fileName: PRICING_DILIGENCE_FILE,
     minChars: PRICING_DILIGENCE_MIN_CHARS,
-    mustHave: ['项目地址|地点|location', 'AnySearch|anysearch|web_search|web_fetch|网络|来源', '供应商', '邮箱|email', '电话|联系', '材料', '设备', '检索|来源'],
+    mustHave: ['项目地址|地点|location', 'AnySearch|anysearch|web_search|web_fetch|网络|来源|source', '供应商|supplier', '邮箱|email|电话|联系|contact|phone', '材料|设备|物资|服务|material|equipment|service', '检索|来源|source'],
     outlineZh: [
       '本标地址（省 / 都会 / 走廊，摘自项目特征）',
       '实际可用工具的检索或来源记录（按项目国别选地区、语言；受限时记录缺口）',
@@ -40,7 +40,7 @@ export const PRICING_INTEL_MEMOS: PricingIntelFileSpec[] = [
   {
     fileName: PRICING_PRODUCTIVITY_FILE,
     minChars: PRICING_PRODUCTIVITY_MIN_CHARS,
-    mustHave: ['项目地址|地点|location', 'AnySearch|anysearch|web_search|web_fetch|网络|来源', '工效|产量|productivity', '当地|local', '国际|international', '依据|定额|手册|basis'],
+    mustHave: ['项目地址|地点|location', 'AnySearch|anysearch|web_search|web_fetch|网络|来源|source', '工效|产量|productivity', '当地|local', '依据|定额|手册|basis'],
     outlineZh: [
       '本标地址、工时、雨季、运距（摘自项目特征）',
       '企业登记工效文件最高优先；文件已有的日产禁止用网页覆盖',
@@ -53,15 +53,15 @@ export const PRICING_INTEL_MEMOS: PricingIntelFileSpec[] = [
   {
     fileName: PRICING_RFQ_INDEX_FILE,
     minChars: PRICING_RFQ_INDEX_MIN_CHARS,
-    mustHave: ['询价', '材料|设备', '中文', 'English|英文'],
+    mustHave: ['询价|RFQ|quotation', '材料|设备|物资|服务|material|equipment|service'],
     outlineZh: [
       '待发询价总表（资源、规格、数量、指向的 RFQ 文件）',
-      '每个询价对象对应 询价单/ 下一份中英双语询价单',
+      '每个询价对象对应 询价单/ 下一份项目询价单',
     ],
   },
 ]
 
-const RFQ_MUST_HAVE = ['中文', 'English|英文', '规格|Specification', '数量|Quantity']
+const RFQ_MUST_HAVE = ['规格|Specification', '数量|Quantity']
 
 const WAIVER_SPEC: PricingIntelFileSpec = {
   fileName: PRICING_WAIVER_FILE,
@@ -110,7 +110,7 @@ function fileText(path: string): string {
 }
 
 function termHits(text: string, term: string): boolean {
-  return term.split('|').some((part) => part && text.includes(part))
+  return term.split('|').some((part) => part && text.toLowerCase().includes(part.toLowerCase()))
 }
 
 function assessNamedFile(dir: string, spec: PricingIntelFileSpec): PricingIntelFileStatus {
@@ -126,7 +126,7 @@ function assessNamedFile(dir: string, spec: PricingIntelFileSpec): PricingIntelF
     chars,
     longEnough,
     missingTerms,
-    ok: exists && longEnough && missingTerms.length === 0,
+    ok: exists && missingTerms.length === 0,
   }
 }
 
@@ -140,7 +140,7 @@ function assessRfqFile(dir: string, fileName: string): PricingIntelFileStatus {
     chars,
     longEnough: chars >= PRICING_RFQ_MIN_CHARS,
     missingTerms,
-    ok: chars >= PRICING_RFQ_MIN_CHARS && missingTerms.length === 0,
+    ok: missingTerms.length === 0,
   }
 }
 
@@ -161,13 +161,11 @@ function describeGaps(status: PricingLocalIntelStatus): string {
   const bits: string[] = []
   for (const file of status.files) {
     if (!file.exists) bits.push(`缺《${file.fileName}》`)
-    else if (!file.longEnough) bits.push(`《${file.fileName}》过短（${file.chars} 字）`)
     else if (file.missingTerms.length > 0) bits.push(`《${file.fileName}》缺章节：${file.missingTerms.join('、')}`)
   }
-  if (status.rfqs.length === 0) bits.push(`缺 ${PRICING_RFQ_DIR}/ 下的中英双语询价单`)
+  if (status.rfqs.length === 0) bits.push(`缺 ${PRICING_RFQ_DIR}/ 下的项目询价单`)
   for (const file of status.rfqs) {
-    if (!file.longEnough) bits.push(`《${file.fileName}》过短（${file.chars} 字）`)
-    else if (file.missingTerms.length > 0) bits.push(`《${file.fileName}》缺中英双语块：${file.missingTerms.join('、')}`)
+    if (file.missingTerms.length > 0) bits.push(`《${file.fileName}》缺询价内容：${file.missingTerms.join('、')}`)
   }
   return bits.join('；')
 }
@@ -226,7 +224,7 @@ export function evaluatePricingIntelGate(dir: string, waived: boolean): PricingI
 }
 
 export function pricingLocalIntelRejectReason(status: PricingLocalIntelStatus): string {
-  return `组价当地供应商尽调 / 工效尽调 / 询价单未达标：${status.shortGaps}。读 local-site-intel.md、local-productivity.md、supplier-rfq.md。条件不具备时可 tender_evidence waive_pricing（或对本阶段 tender_stage force_pass），再写《${PRICING_WAIVER_FILE}》后进入策划。禁止用 C5.1 范文供应商或不适用的中国定额填空。`
+  return `组价当地供应商尽调 / 工效尽调 / 询价单未达标：${status.shortGaps}。读 local-site-intel.md、local-productivity.md、supplier-rfq.md。条件不具备时请用户在工作台「核对缺口并继续」，按实际依据写《${PRICING_WAIVER_FILE}》后进入策划。禁止用 C5.1 范文供应商或不适用的中国定额填空。`
 }
 
 export function pricingIntelGateRejectReason(gate: PricingIntelGate): string {
@@ -238,12 +236,11 @@ export function renderPricingIntelBlock(status: PricingLocalIntelStatus, folder 
   const rows = [
     ...status.files.map((file) => {
       if (!file.exists) return `- 《${file.fileName}》：缺`
-      if (!file.longEnough) return `- 《${file.fileName}》：过短（${file.chars} 字）`
       if (file.missingTerms.length > 0) return `- 《${file.fileName}》：缺章节 ${file.missingTerms.join('、')}`
       return `- 《${file.fileName}》：已就位`
     }),
     status.rfqs.length === 0
-      ? `- ${PRICING_RFQ_DIR}/：还没有中英双语询价单`
+      ? `- ${PRICING_RFQ_DIR}/：还没有项目询价单`
       : `- ${PRICING_RFQ_DIR}/：${status.rfqs.filter((file) => file.ok).length}/${status.rfqs.length} 份达标`,
   ]
   return [
@@ -251,7 +248,7 @@ export function renderPricingIntelBlock(status: PricingLocalIntelStatus, folder 
     ...rows,
     status.ok
       ? '- 尽调、工效与询价单已齐。'
-      : `- 未齐：${status.shortGaps}。条件不具备时 tender_evidence waive_pricing，再写《${PRICING_WAIVER_FILE}》。`,
+      : `- 未齐：${status.shortGaps}。条件不具备时请用户在工作台「核对缺口并继续」，按实际依据写《${PRICING_WAIVER_FILE}》。`,
   ].join('\n')
 }
 
@@ -269,13 +266,13 @@ export function buildPricingIntelDraft(
 项目: ${projectId}
 ${renderPricingIntelBlock(status)}
 
-必须补的文件：
+按项目适用范围核对以下文件，跳过已验收项目：
 ${outlines}
-- ${PRICING_RFQ_DIR}/ 下至少一份中英双语询价单（规格、数量、交货地）
+- ${PRICING_RFQ_DIR}/ 按项目语言拟询价单（规格、数量、交货地），不自动外发
 
 先遵守本次任务联网策略；允许时用实际可用工具搜本标地址的机械/材料商与工效。AnySearch 可用时先 capabilities 再 batch（中国项目用适用国内地区/语言，南非等用 zone=intl, language=en），否则 web_search/web_fetch。电话和邮箱核验官方页后才写入；跨国供应商需证明供货适用性，中国定额需核实依据和版本，不得抄 C5.1 范文。已完成的章节组价不要重做。
 
-询价回不齐或当地工效网页核不到时：tender_evidence waive_pricing（或 tender_stage force_pass，stageId=boq-five-step-pricing），再写《${PRICING_WAIVER_FILE}》，注明策划依据是网络询价 + 工效推导。`
+询价回不齐或当地工效网页核不到时请用户在工作台「核对缺口并继续」，按实际依据写《${PRICING_WAIVER_FILE}》，注明策划依据是网络询价 + 工效推导。`
 }
 
 export function buildPricingWaiverDraft(projectId: string, gate: PricingIntelGate): string {
@@ -366,7 +363,7 @@ ${'网络询价与工效推导仅作策划输入，待正式回价替换。'.rep
 }
 
 export const PRICING_LOCAL_INTEL_DRAFT_ZH =
-  '本标地址绑定：工效优先级为企业登记文件 > 本标人工复核 > 当地网页 > 国际手册×当地特征。禁止抄 C5.1 范文日产、兰特价或未经适用性核实的中国定额。创建项目时若已附企业工效表，直接采用文件数字，只对文件未覆盖且适用性未解决的资源补证。遵守本次任务联网策略；允许时使用实际工具，AnySearch 可用才先 capabilities → search / batch，中国项目选择适用国内地区和语言，南非等可用 zone=intl、language=en，否则原生 web_search/web_fetch。web_fetch 官方页后写入 rateBasis.webEvidence 与《当地工效尽调.md》。用户在章节稿改过的工效/关键资源价是本标人工复核准确数，保存确认后全局重算数量。收阶段交付《当地供应商尽调.md》《当地工效尽调.md》《询价单总表.md》和 询价单/ 中英询价单。询价回不齐时 tender_evidence waive_pricing（或对本阶段 tender_stage force_pass），再写《组价依据说明.md》，注明策划依据是网络询价+推导。读 local-site-intel.md、local-productivity.md、supplier-rfq.md。'
+  '本标地址绑定：工效优先级为企业登记文件 > 本标人工复核 > 当地网页 > 国际手册×当地特征。禁止抄 C5.1 范文日产、兰特价或未经适用性核实的中国定额。创建项目时若已附企业工效表，直接采用文件数字，只对文件未覆盖且适用性未解决的资源补证。遵守本次任务联网策略；允许时使用实际工具，AnySearch 可用才先 capabilities → search / batch，中国项目选择适用国内地区和语言，南非等可用 zone=intl、language=en，否则原生 web_search/web_fetch。web_fetch 官方页后写入 rateBasis.webEvidence 与《当地工效尽调.md》。用户在章节稿改过的工效/关键资源价是本标人工复核准确数，保存确认后全局重算数量。需要询价时按项目语言拟询价单，列明《当地供应商尽调.md》《当地工效尽调.md》和《询价单总表.md》的实际覆盖范围。回价不齐时编制《组价依据说明.md》，区分正式回价与推导，请用户在工作台「核对缺口并继续」，未经授权不外发。读 local-site-intel.md、local-productivity.md、supplier-rfq.md。'
 
 export const PRICING_LOCAL_INTEL_CHECK = {
   required: true,
@@ -385,7 +382,7 @@ export const PRICING_LOCAL_INTEL_CHECK = {
     `${PRICING_RFQ_DIR}/*.md`,
     PRICING_WAIVER_FILE,
   ],
-  note: 'Discover AnySearch tags with anysearch_capabilities before anysearch_search. Bind productivity to this tender site; do not apply Chinese norms. Write supplier emails and phones only after web_fetch. Deliver diligence, the productivity memo, and bilingual RFQs before complete_stage. If those cannot be completed, waive_pricing plus 组价依据说明.md lets planning use web quotes and derived outputs.',
+  note: 'Check the current web policy and site jurisdiction before research. Verify contacts and record actual sources. Prepare RFQ drafts only when applicable. Report gaps in 组价依据说明.md and let the user decide whether to continue. Never send or authorize RFQs yourself.',
 }
 
 export function writePricingIntelFixtures(dir: string): void {

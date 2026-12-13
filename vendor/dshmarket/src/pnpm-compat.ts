@@ -18,6 +18,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CHINA_NPM_REGISTRY } from './regions.ts'
 import { classifyPeer } from './compatibility.ts'
+import { strictPublishTime } from './release-candidates.ts'
 
 /**
  * Decide the argv for a `dsh plugin <add|remove> …` call in the given profile.
@@ -524,6 +525,26 @@ function hostVersionInRejection(output: string): string | null {
 }
 
 /**
+ * Read only the publication timestamp immediately following "was published at".
+ * The cutoff later in a pnpm refusal is a different timestamp; an invalid
+ * calendar date is not evidence of a publication time either.
+ */
+export function parseReleaseAgePublicationTime(suffix: string): number | null {
+  const time = /^[ \t]*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)(?=\s|,|$)/.exec(suffix)?.[1]
+  return strictPublishTime(time)
+}
+
+/**
+ * Diagnostic evidence only: every named refusal must carry a usable publication
+ * time. A timestamp for the cutoff (or a different entry) does not establish
+ * the publication time of the refused release.
+ */
+export function releaseAgePublicationTimesKnown(output: string): boolean {
+  const entries = [...output.matchAll(/^[ \t]*(?:@[^/\s@]+\/)?[^@\s/]+@\d[^\s]*[ \t]+was published at\b([^\r\n]*)/gim)]
+  return entries.length > 0 && entries.every(entry => parseReleaseAgePublicationTime(entry[1] ?? '') !== null)
+}
+
+/**
  * Which side of its declared range the host actually sits on (#1210).
  *
  * The host's line carries both facts this needs: the version it rejected
@@ -876,7 +897,9 @@ export function classifyPnpmFailure(output: string, exitCode?: number | null, co
     return {
       code: 'release-age-violation',
       recoverable: false,
-      message: '这个 profile 里有一个刚发布不久的插件版本，pnpm 的安全等待期检查因此拒绝了本次改动（即使改的是别的插件）。市场已自动放行重试一次；若仍看到本条，请导出日志反馈 / a recently-published plugin version in this profile trips pnpm\'s fresh-release safety check, blocking any change (even to other plugins); the market retries once with a one-shot bypass — if you still see this, export the log and report it',
+      message: releaseAgePublicationTimesKnown(output)
+        ? 'pnpm 报告有版本还在新版本等待期内，本次改动被拒绝。等安全等待期结束后再试；若仍失败，请导出日志反馈 / pnpm reports a release is still inside the fresh-release wait and refused this change. Try again after the safety wait; if it still fails, export the log for troubleshooting'
+        : 'pnpm 的安全等待期校验未通过，本次改动被拒绝。发布时间信息可能缺失，仅等待不一定能解决。请导出日志反馈 / pnpm could not verify the safety wait and refused this change. Publication time may be missing; waiting alone may not help. Export the log for troubleshooting',
     }
   }
   // DSH 0.2.1 enforces the compatibility gate ITSELF, at install time, in the
@@ -1185,7 +1208,7 @@ export function classifyPnpmFailure(output: string, exitCode?: number | null, co
     return {
       code: 'lockfile-broken',
       recoverable: false,
-      message: `profile 的 pnpm-lock.yaml 自相矛盾：有个依赖在 importers 里记着，packages 里却没有它的条目${zh}，pnpm 因此在真正写 node_modules 的那一步拒绝整个命令。先备份一份 pnpm-lock.yaml；在 importers 下删掉这个依赖的那条记录（它的名字、specifier、version 三行），再在 profile 目录里执行 pnpm install --no-frozen-lockfile --lockfile-only，然后重试。不要用 pnpm 提示的 --fix-lockfile：在 12.x 上它修不好这种状态（11.x 上能修，所以那条提示只在 12.x 的 help 里出现，照它走会把 12.x 用户送到一条一定失败的命令上）。不要删掉整个 pnpm-lock.yaml，那会把其余插件的版本一起重新解析（#808） / this profile\'s pnpm-lock.yaml contradicts itself: a dependency is recorded in importers but has no entry under packages${en}, so pnpm refuses the whole command at the step that actually writes node_modules. Back up pnpm-lock.yaml first; remove that dependency\'s record from importers (its name, specifier and version lines); then run pnpm install --no-frozen-lockfile --lockfile-only in the profile directory and retry. Do not use the --fix-lockfile that pnpm itself suggests: on 12.x it does not repair this state (it does on 11.x, which is why that suggestion only appears in 12.x\'s help, and following it sends a 12.x user to a command that always fails). Do not delete the whole pnpm-lock.yaml either: that re-resolves every other plugin\'s version too (#808)`,
+      message: `profile 的 pnpm-lock.yaml 自相矛盾：有个依赖在 importers 里记着，packages 里却没有它的条目${zh}，pnpm 因此在真正写 node_modules 的那一步拒绝整个命令。先备份一份 pnpm-lock.yaml；可以在 profile 目录先尝试 pnpm install --fix-lockfile，或在 importers 下删掉这个依赖的那条记录（它的名字、specifier、version 三行）再执行 pnpm install --no-frozen-lockfile --lockfile-only。修完后请再跑一次 pnpm install --frozen-lockfile 确认锁文件已恢复一致（--lockfile-only 退出 0 本身不算修好），然后重试。不要删掉整个 pnpm-lock.yaml，那会把其余插件的版本一起重新解析（#808） / this profile's pnpm-lock.yaml contradicts itself: a dependency is recorded in importers but has no entry under packages${en}, so pnpm refuses the whole command at the step that actually writes node_modules. Back up pnpm-lock.yaml first; try pnpm install --fix-lockfile in the profile directory, or remove that dependency's record from importers (its name, specifier and version lines) and run pnpm install --no-frozen-lockfile --lockfile-only. Verify the repair with pnpm install --frozen-lockfile afterward (a 0 exit from --lockfile-only alone does not prove the lockfile is consistent), then retry. Do not delete the whole pnpm-lock.yaml either: that re-resolves every other plugin's version too (#808)`,
     }
   }
   // #786 follow-up: pnpm could not replace one of the profile's own files —

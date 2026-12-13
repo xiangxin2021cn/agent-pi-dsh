@@ -111,6 +111,9 @@ export function formatAdvancedSearchOutput(result, includeContent, maxRenderedCo
 }
 /** Register full AnySearch search on the Harness tool registry. */
 export function registerAdvancedSearchTool(ctx, client, maxRenderedContentChars) {
+    const readBudget = typeof maxRenderedContentChars === 'function'
+        ? maxRenderedContentChars
+        : () => maxRenderedContentChars;
     ctx.tools.register(defineTool({
         name: ANYSEARCH_SEARCH_TOOL_NAME,
         timeoutMs: ANYSEARCH_TOOL_TIMEOUT_MS,
@@ -136,7 +139,7 @@ export function registerAdvancedSearchTool(ctx, client, maxRenderedContentChars)
             schema: searchOutputSchema,
             render: (args, value) => [{
                     type: 'text',
-                    text: formatAdvancedSearchOutput(value, args.includeContent ?? false, maxRenderedContentChars),
+                    text: formatAdvancedSearchOutput(value, args.includeContent ?? false, readBudget()),
                 }],
             presentationMeta: (_args, value) => searchMeta(value),
         },
@@ -150,7 +153,7 @@ export function registerAdvancedSearchTool(ctx, client, maxRenderedContentChars)
                 results,
                 metadata: result.metadata,
                 renderedContentTruncated: renderableContentCharacters(results, parsed.includeContent)
-                    > maxRenderedContentChars,
+                    > readBudget(),
             };
         },
         presentCall: presentSearchCall,

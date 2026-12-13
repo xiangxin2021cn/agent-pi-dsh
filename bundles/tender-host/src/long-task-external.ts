@@ -12,7 +12,7 @@ export interface LongTaskExternalChild {
   tokens: 'unreported'
 }
 export type LongTaskExternalChildren = Record<string, LongTaskExternalChild>
-interface RunInfo { id: string; runId: string; provider: string; local: boolean }
+interface RunInfo { parentSessionId?: string; id: string; runId: string; provider: string; local: boolean }
 type LifecycleEvent =
   | { type: 'subagent/start'; info: RunInfo; observedAt: number }
   | { type: 'subagent/end'; info: RunInfo & { stopReason: string }; observedAt: number }
@@ -33,9 +33,10 @@ function owned(children: LongTaskExternalChildren, id: string, parentSessionId: 
   return child
 }
 
-/** The caller supplies the exact scoped parent; native lifecycle info has no parent field. */
+/** Legacy events use the scoped parent. Current events must agree with the direct creator. */
 export function foldLongTaskExternal(children: LongTaskExternalChildren | undefined, parentSessionId: string, event: LifecycleEvent): LongTaskExternalChildren {
   const previous = children || {}, info = event.info
+  if (info.parentSessionId !== undefined && info.parentSessionId !== parentSessionId) throw new Error('外部子任务的直接父会话不符。')
   if (!text(parentSessionId) || !text(info.id) || info.id === parentSessionId || !text(info.runId) || !text(info.provider) || !time(event.observedAt) || typeof info.local !== 'boolean' || event.type === 'subagent/end' && !text(event.info.stopReason)) throw new Error('外部子任务生命周期收据无效。')
   if (info.local) return previous
   const old = owned(previous, info.id, parentSessionId)
@@ -58,7 +59,7 @@ export function recoverLongTaskExternal(children: LongTaskExternalChildren | und
   let next = children || {}
   for (const event of snapshot.events) {
     if (event.seq < Math.max(fromSeq, snapshot.inheritedEventCount || 0) || !record(event.data)) continue
-    if (event.type === 'subagent/catalog' && event.data.version === 2 && event.data.mode === 'external') {
+    if (event.type === 'subagent/catalog' && (event.data.version === 2 || event.data.version === 3 && text(event.data.name)) && event.data.mode === 'external') {
       const id = event.data.childId, createdAt = event.data.childCreatedAt
       if (!text(id) || id === parentSessionId || !time(createdAt)) throw new Error('原父会话的外部子任务目录收据无效。')
       const old = owned(next, id, parentSessionId)

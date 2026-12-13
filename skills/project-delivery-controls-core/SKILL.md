@@ -5,7 +5,7 @@ description: Establish and audit an independent Delivery Workspace from explicit
 
 # Project Delivery Controls Core
 
-Use `delivery_workspace` as the system of record. Initialize from user-selected, user-owned project inputs. A Tender Workspace is not required.
+Keep a versioned workspace workpaper in the project outputs. `delivery_audit` checks supplied JSON only. It cannot save data, inspect files, or grant approvals.
 
 ## Guardrails
 
@@ -18,7 +18,7 @@ Use `delivery_workspace` as the system of record. Initialize from user-selected,
   budget, organization, or progress baseline by itself.
 - Do not read or write Tender Workspace or Investment Workspace private files.
 - Do not silently refresh a snapshot after its producer changes.
-- Publish approved delivery artifacts for cross-plugin use only through `business_knowledge_publish`.
+- Do not share project workpapers across plugins without explicit user approval.
 - Keep conflicting and stale knowledge evidence visible until resolved.
 - Do not spawn nested agents.
 
@@ -27,16 +27,15 @@ Use `delivery_workspace` as the system of record. Initialize from user-selected,
 1. Confirm the delivery project ID, data date, currency, and selected direct source files.
 2. Pause for user confirmation when the approved contract, scope, programme, budget, organization,
    progress cut-off, or governing revision is ambiguous.
-3. Call `delivery_workspace` with `init`.
-4. Register user-owned inputs with `upsert_sources`; retain hashes and source revisions.
+3. Read `delivery_audit` with action=schema and prepare the workspace object. Never invent source hashes or approval states.
+4. Record user-owned inputs; retain hashes and source revisions.
 5. If requested, import a user-approved tender or knowledge artifact as a frozen snapshot. Never
    make another plugin's live directory a delivery dependency.
-6. Register local baselines with exact source or verified snapshot references.
+6. Link each local baseline to an active direct source. Verified snapshots may supplement it.
 7. Record knowledge uses as corroborating, contradicting, derived, or superseding local evidence.
-8. Call `validate`. Correct broken evidence and unresolved conflicts before any approved-baseline
+8. Call `delivery_audit` with action=validate and json containing {"workspace":...} as a JSON string. Correct broken evidence and unresolved conflicts before any approved-baseline
    or period-close claim.
-9. When explicitly approved for reuse, publish the exact controlled artifact to the enterprise
-   knowledge base; other plugins must import the returned immutable snapshot and corroborate it.
+9. Preserve the audit result and outstanding exceptions with the project workpaper. Do not publish automatically.
 
 Core readiness means the delivery project has active direct inputs and internally valid evidence.
 It does not approve later programme, cost, cash-flow, change, or reporting capability packs.

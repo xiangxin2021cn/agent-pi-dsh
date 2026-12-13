@@ -158,7 +158,7 @@ export function codeloadTarball(repo, sha, proxy) {
  * still carry a prefix-proxied codeload tarball, so both spellings resolve
  * here during update, duplicate detection, and recovery.
  */
-function githubShortcut(spec) {
+export function githubShortcut(spec) {
     const shortcut = /^github:([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?(?:#(.*))?$/.exec(spec);
     if (shortcut === null)
         return null;

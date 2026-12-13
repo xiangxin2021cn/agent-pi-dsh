@@ -1,6 +1,6 @@
 {
   "name": "dsh-agent-pi-compaction",
-  "version": "3.9.3",
+  "version": "3.9.6",
   "private": true,
   "type": "module",
   "main": "lib/index.js",

@@ -11,8 +11,8 @@ import {
   type TenderCapabilityId,
 } from '../../../packages/business-core/src/tender/index.ts'
 import { assessEvidence, evidencePolicy, forcePassEvidence, forcePassPricingIntel } from './evidence.ts'
-import { CAPABILITY_FILE_NAMES, tenderDir, writeJson, readJson, ensureDir } from './fsutil.ts'
-import type { WorkflowStage } from './workflows.ts'
+import { CAPABILITY_FILE_NAMES, projectDir, tenderDir, writeJson, readJson, ensureDir } from './fsutil.ts'
+import { WORKFLOWS, type WorkflowStage } from './workflows.ts'
 import { listWorkbenchModules, usesTenderControlProfile, workflowFor } from './modules.ts'
 import { capabilityStatus, loadWorkspace, registerProjectSources, workspacePaths } from './workspace.ts'
 import { listOfficialOutputs, officialDestForHarvest, officialProjectDir, officialStageDir, officialStageFolder, syncProjectOutputs, syncWorkbenchOutputs } from './outputs.ts'
@@ -126,6 +126,9 @@ export interface StageSlice {
   blockedReason?: string
   dispatch?: StageDispatch
   approval?: StageApproval
+  /** A decision file that already existed before this analysis was accepted. */
+  priorBidMemoSha256?: string
+  gapAcceptance?: { acceptedAt: string; gaps: string[]; fingerprint: string }
 }
 
 /** Legacy single-stage file shape, still returned by loadStageState for tools. */
@@ -144,12 +147,12 @@ export interface OrchestrationBoard {
   updatedAt: string
 }
 
-export function orchestrationDir(cwd: string, projectId: string): string {
-  return join(tenderDir(cwd, projectId), 'orchestration')
+export function orchestrationDir(cwd: string, projectId: string, module = 'tender'): string {
+  return join(module === 'china-tender' ? projectDir(cwd, module, projectId) : tenderDir(cwd, projectId), 'orchestration')
 }
 
-export function stageStatePath(cwd: string, projectId: string): string {
-  return join(orchestrationDir(cwd, projectId), 'stage-state.json')
+export function stageStatePath(cwd: string, projectId: string, module = 'tender'): string {
+  return join(orchestrationDir(cwd, projectId, module), 'stage-state.json')
 }
 
 function emptyBoard(projectId: string, module: string): OrchestrationBoard {
@@ -173,6 +176,8 @@ function asSlice(value: Partial<StageSlice> & { stageId: string }): StageSlice {
     blockedReason: value.blockedReason,
     dispatch: value.dispatch,
     approval: value.approval,
+    priorBidMemoSha256: value.priorBidMemoSha256,
+    gapAcceptance: value.gapAcceptance,
   }
 }
 
@@ -192,9 +197,12 @@ export function dispatchFingerprint(slice: StageSlice, extra = ''): string {
 const DISPATCH_OFFER_TTL_MS = 90_000
 
 export function loadBoard(cwd: string, projectId: string, module = 'tender'): OrchestrationBoard {
-  const path = stageStatePath(cwd, projectId)
+  let path = stageStatePath(cwd, projectId, module)
+  // Old regional boards shared the tender directory. Read in place until the next save.
+  if (module === 'china-tender' && !existsSync(path)) path = stageStatePath(cwd, projectId)
   if (!existsSync(path)) return emptyBoard(projectId, module)
   const raw = readJson<Record<string, unknown>>(path, {})
+  if ((module === 'china-tender') !== (raw.module === 'china-tender')) return emptyBoard(projectId, module)
   if (raw && raw.schemaVersion === 2 && raw.stages && typeof raw.stages === 'object') {
     const stages: Record<string, StageSlice> = {}
     for (const [id, slice] of Object.entries(raw.stages as Record<string, StageSlice>)) {
@@ -230,11 +238,17 @@ export function loadBoard(cwd: string, projectId: string, module = 'tender'): Or
 }
 
 export function saveBoard(cwd: string, board: OrchestrationBoard): void {
-  writeJson(stageStatePath(cwd, board.projectId), board)
+  const path = stageStatePath(cwd, board.projectId, board.module)
+  if (board.module === 'tender' && existsSync(path)) {
+    const old = readJson<OrchestrationBoard>(path, board)
+    const legacyPath = stageStatePath(cwd, board.projectId, 'china-tender')
+    if (old.module === 'china-tender' && !existsSync(legacyPath)) writeJson(legacyPath, old)
+  }
+  writeJson(path, board)
 }
 
-export function loadStageState(cwd: string, projectId: string): StageState | null {
-  const board = loadBoard(cwd, projectId)
+export function loadStageState(cwd: string, projectId: string, module = 'tender'): StageState | null {
+  const board = loadBoard(cwd, projectId, module)
   const stageId = board.currentStageId
   if (!stageId) return null
   const slice = board.stages[stageId]
@@ -375,6 +389,7 @@ export function setProjectUserRequirementStatus(
       try { invalidateStageMemory(cwd, project, requirement.stageId, '用户要求继续修改已冻结阶段。') } catch { /* inspection surfaces corrupt memory */ }
       slice.status = 'running'
       delete slice.completedAt
+      delete slice.gapAcceptance
       delete slice.blockedReason
     }
     board.currentStageId = requirement.stageId
@@ -384,8 +399,6 @@ export function setProjectUserRequirementStatus(
   }
   return { requirement, board }
 }
-
-const DELIVERABLE_MIN_BYTES = 80
 
 const TENDER_STAGE_REQUIRED_CAPABILITIES: Partial<Record<string, TenderCapabilityId[]>> = {
   'tender-document-analysis': ['document_analysis', 'boq_reconciliation'],
@@ -414,7 +427,9 @@ function fileExists(path?: string): boolean {
 function deliverableReady(path?: string): boolean {
   if (!fileExists(path)) return false
   try {
-    return statSync(path!).size > DELIVERABLE_MIN_BYTES
+    const stats = statSync(path!)
+    if (!stats.isFile() || !stats.size) return false
+    return !/\.(?:md|txt|json|xml|html|csv)$/i.test(path!) || /\S/.test(readFileSync(path!, 'utf8'))
   } catch {
     return false
   }
@@ -478,6 +493,20 @@ function declaredFormatMatches(path: string, format?: string): boolean {
 
 function fileSha256(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+function summaryReadyForReview(cwd: string, project: BusinessProjectRecord, stage: WorkflowStage, board: OrchestrationBoard): boolean {
+  if (!stage.summaryDeliverable) return true
+  const path = join(officialStageDir(cwd, project.projectId, stage.id), stage.summaryDeliverable.fileName)
+  if (!deliverableReady(path)) return false
+  const previous = board.stages[ANALYSIS_SUITE_STAGE_ID]?.priorBidMemoSha256
+  return stage.id !== 'bid-risk-decision' || !previous || fileSha256(path) !== previous
+}
+
+function rememberPriorBidMemo(cwd: string, project: BusinessProjectRecord, analysis: StageSlice, decision: WorkflowStage): void {
+  if (!decision.summaryDeliverable) return
+  const path = join(officialStageDir(cwd, project.projectId, decision.id), decision.summaryDeliverable.fileName)
+  if (deliverableReady(path)) analysis.priorBidMemoSha256 = fileSha256(path)
 }
 
 /** Final freeze verifies real disk files instead of trusting model-authored booleans. */
@@ -565,7 +594,7 @@ function planningDeliverableGaps(cwd: string, project: BusinessProjectRecord, st
 function inspectTask(task: StageTask): StageTask {
   if (task.status === 'done') {
     if (task.markdownPath && !deliverableReady(task.markdownPath)) {
-      return { ...task, status: 'error', error: '客户成果缺失或内容过短' }
+      return { ...task, status: 'error', error: '客户成果缺失或内容为空' }
     }
     return task
   }
@@ -582,7 +611,7 @@ function inspectTask(task: StageTask): StageTask {
       if (report.status === 'error' || report.status === 'failed') {
         return { ...task, status: 'error', error: task.error }
       }
-      if (task.markdownPath) return { ...task, status: 'error', error: '报告已登记，但客户成果缺失或内容过短' }
+      if (task.markdownPath) return { ...task, status: 'error', error: '报告已登记，但客户成果缺失或内容为空' }
       if (!['done', 'completed', 'success'].includes(report.status || '') || !deliverableReady(task.reportPath)) return task
       return { ...task, status: 'done', error: undefined }
     } catch {
@@ -608,7 +637,7 @@ function sliceStatusFromTasks(slice: StageSlice, gatesReady = true): StageSlice[
 function inspectSlice(slice: StageSlice, gatesReady = true, sourceAlignment = false): StageSlice {
   const tasks = sourceAlignment ? slice.tasks : slice.tasks.map(inspectTask)
   const next: StageSlice = { ...slice, tasks, updatedAt: new Date().toISOString() }
-  const status = sliceStatusFromTasks(next, gatesReady)
+  const status = slice.status === 'done' && slice.gapAcceptance ? 'done' : sliceStatusFromTasks(next, gatesReady)
   next.status = status
   if (status !== 'done') next.completedAt = undefined
   if (status !== 'blocked') next.blockedReason = undefined
@@ -674,10 +703,11 @@ export function slimStageStatus(board: OrchestrationBoard) {
     return {
       stageId: slice.stageId,
       status: slice.status,
+      gapAcceptance: slice.gapAcceptance,
       done: slice.tasks.length - pending.length,
       total: slice.tasks.length,
       doneIds: slice.tasks.filter((task) => task.status === 'done').map((task) => task.id).slice(0, 40),
-      pending: pending.map((task) => ({
+      pending: slice.gapAcceptance ? [] : pending.map((task) => ({
         id: task.id,
         title: task.title,
         status: task.status,
@@ -697,6 +727,7 @@ export function slimStageStatus(board: OrchestrationBoard) {
     stages: Object.fromEntries(Object.entries(board.stages).map(([id, slice]) => [id, {
       stageId: slice.stageId,
       status: slice.status,
+      gapAcceptance: slice.gapAcceptance,
       done: slice.tasks.filter((task) => task.status === 'done').length,
       total: slice.tasks.length,
     }])),
@@ -794,6 +825,20 @@ function backfillCompletedStageMemories(
   for (const stage of workflow.stages) {
     const slice = board.stages[stage.id]
     if (!slice || slice.status !== 'done' || snapshot.stages[stage.id]) continue
+    if (workflow.controlProfile === 'tender' && stage.id === 'bid-risk-decision') {
+      // Never turn a pre-analysis board flag into a new human approval.
+      const analysis = board.stages[ANALYSIS_SUITE_STAGE_ID]
+      if (analysis?.status === 'done') rememberPriorBidMemo(cwd, project, analysis, stage)
+      slice.status = 'blocked'
+      slice.blockedReason = '原投标决定缺少解析交接记录，请根据当前底稿重新评估。'
+      delete slice.approval
+      delete slice.gapAcceptance
+      delete slice.completedAt
+      delete slice.dispatch
+      board.currentStageId = workflow.stages.find(item => board.stages[item.id]?.status !== 'done')?.id
+      invalidateStageMemory(cwd, project, stage.id, slice.blockedReason)
+      return
+    }
     try {
       commitStageHandoff(cwd, project, stage.id, slice)
       snapshot = loadStageMemorySnapshot(cwd, project)
@@ -812,23 +857,30 @@ function reconcileBoardWithStageMemory(
   snapshot: ReturnType<typeof refreshStageMemorySnapshot>,
 ): void {
   const workflow = workflowFor(project)
-  let firstInvalidIndex = Number.POSITIVE_INFINITY
-  for (const [index, stage] of workflow.stages.entries()) {
+  let invalidated = false
+  for (const stage of workflow.stages) {
     const memory = snapshot.stages[stage.id]
     const slice = board.stages[stage.id]
     if (!slice || !memory || memory.status !== 'stale') continue
-    firstInvalidIndex = Math.min(firstInvalidIndex, index)
+    invalidated = true
+    if (slice.approval?.decision === 'rejected') continue
+    if (stage.id === 'bid-risk-decision' && workflow.controlProfile === 'tender'
+      && !memory.handoff.inputs.some(input => input.kind === 'handoff' && input.ref === ANALYSIS_SUITE_STAGE_ID)) {
+      const analysis = board.stages[ANALYSIS_SUITE_STAGE_ID]
+      if (analysis?.status === 'done') analysis.priorBidMemoSha256 ??= memory.handoff.outputs.find(file => file.role === 'summary')?.sha256
+    }
     board.stages[stage.id] = {
       ...slice,
       status: 'blocked',
       updatedAt: new Date().toISOString(),
       completedAt: undefined,
       approval: undefined,
-      dispatch: undefined,
+      gapAcceptance: undefined,
+      dispatch: slice.status === 'done' ? undefined : slice.dispatch,
       blockedReason: memory.staleReason || '阶段记忆已失效，需要按当前基线重新收阶段。',
     }
   }
-  if (Number.isFinite(firstInvalidIndex)) board.currentStageId = workflow.stages[firstInvalidIndex]?.id
+  if (invalidated) board.currentStageId = workflow.stages.find(stage => board.stages[stage.id]?.status !== 'done')?.id
 }
 
 export function inspectBoard(cwd: string, project: BusinessProjectRecord): OrchestrationBoard {
@@ -844,9 +896,19 @@ export function inspectBoard(cwd: string, project: BusinessProjectRecord): Orche
       project,
       slice,
     )
-    next.stages[id] = inspectSlice(next.stages[id], stageHardGatesReady(cwd, project, id), id === workflowFor(project).setupStageId)
+    const gatesReady = !!slice.gapAcceptance || stageHardGatesReady(cwd, project, id)
+    next.stages[id] = inspectSlice(next.stages[id], gatesReady, id === workflowFor(project).setupStageId)
+    if (id === ANALYSIS_SUITE_STAGE_ID && !gatesReady && next.stages[id].status === 'done') {
+      next.stages[id].status = 'blocked'
+      delete next.stages[id].completedAt
+      next.stages[id].blockedReason = '招标文件解析成果尚未核实，请补齐或核对缺口并继续。'
+    }
   }
   if (usesTenderControlProfile(project)) {
+    if (next.currentStageId === 'bid-risk-decision' && next.stages[ANALYSIS_SUITE_STAGE_ID]?.status !== 'done'
+      && next.stages['bid-risk-decision']?.approval?.decision !== 'rejected') {
+      next.currentStageId = workflowFor(project).stages.find(stage => next.stages[stage.id]?.status !== 'done')?.id
+    }
     try { assessEvidence(cwd, project.projectId) } catch { /* ignore */ }
   }
   syncProjectOutputs(cwd, project.projectId, project.module, next.currentStageId)
@@ -867,7 +929,9 @@ export function inspectBoard(cwd: string, project: BusinessProjectRecord): Orche
 
 export function workbenchSnapshot(cwd: string, module?: string) {
   syncWorkbenchOutputs(cwd)
-  const projects = listBusinessProjects(cwd, module)
+  const projects = module === 'tender'
+    ? [...listBusinessProjects(cwd, 'tender'), ...listBusinessProjects(cwd, 'china-tender')]
+    : listBusinessProjects(cwd, module)
   const inspected = projects.map((project) => {
     try { inspectBoard(cwd, project) } catch { /* keep listing even if one project is stale */ }
     return projectSnapshot(cwd, project)
@@ -875,7 +939,8 @@ export function workbenchSnapshot(cwd: string, module?: string) {
   const catalog = listWorkbenchModules()
   const historical = new Map<string, ReturnType<typeof workflowFor>>()
   for (const project of projects) {
-    if (!catalog.modules.some((item) => item.id === project.module)) historical.set(project.module, workflowFor(project))
+    const id = project.module === 'china-tender' ? 'tender' : project.module
+    if (!catalog.modules.some((item) => item.id === id)) historical.set(id, id === 'tender' ? WORKFLOWS.tender : workflowFor(project))
   }
   return {
     cwd,
@@ -903,7 +968,7 @@ export function stageAvailability(cwd: string, project: BusinessProjectRecord, b
   return Object.fromEntries(workflow.stages.map((stage, index) => {
     const prior = workflow.stages.slice(0, index).find(row => !completed.get(row.id))
     const slice = board.stages[stage.id]
-    const summaryReady = !stage.summaryDeliverable || deliverableReady(join(officialStageDir(cwd, project.projectId, stage.id), stage.summaryDeliverable.fileName))
+    const summaryReady = summaryReadyForReview(cwd, project, stage, board)
     const pending = slice?.tasks.some(row => row.status !== 'done') || false
     const active = activeUserRequirements(cwd, project, stage.id)
     const rejected = slice?.approval?.decision === 'rejected'
@@ -912,7 +977,8 @@ export function stageAvailability(cwd: string, project: BusinessProjectRecord, b
     const final = usesTenderControlProfile(project) && stage.id === 'submission-compliance-freeze'
     const fileGaps = final ? submissionFileGaps(cwd, project) : []
     const orphanCount = final && !prior && summaryReady && hardReady && !fileGaps.length ? auditProjectCitations(cwd, project, { persist: false }).orphans.length : 0
-    const canApprove = Boolean(syncReady && stage.approvalGate && !approved && !prior && !pending && !active.length && summaryReady && hardReady && !fileGaps.length && !orphanCount)
+    const canReviewGaps = usesTenderControlProfile(project) && !final && stage.id !== 'bid-risk-decision' && syncReady && !prior && !rejected && !active.length && slice?.status !== 'done' && (stage.id !== workflow.setupStageId || project.inputPaths.length > 0)
+    const canApprove = Boolean(syncReady && stage.approvalGate && !slice?.gapAcceptance && !approved && !prior && !pending && !active.length && summaryReady && hardReady && !fileGaps.length && !orphanCount)
     const reason = prior ? `请先完成前序阶段「${prior.labelZh}」（${prior.id}）。`
       : !syncReady ? '最新任务理解尚未同步到项目要求。'
         : rejected ? (slice?.blockedReason || '用户已暂停该阶段。')
@@ -922,14 +988,84 @@ export function stageAvailability(cwd: string, project: BusinessProjectRecord, b
               : !hardReady ? '阶段实际成果或能力检查尚未通过。'
                 : fileGaps.length ? `最终冻结前文件检查未通过：${fileGaps[0]}`
                   : orphanCount ? `最终冻结前仍有 ${orphanCount} 个孤儿引用，请先修复。` : undefined
-    return [stage.id, { canPrepare: syncReady && !prior && !rejected, blockedBy: prior?.id, reason, summaryReady, canApprove, waitingHuman: Boolean(stage.approvalGate && canApprove), approved }]
+    return [stage.id, { canReviewGaps, canPrepare: syncReady && !prior && !rejected && slice?.status !== 'done', blockedBy: prior?.id, reason, summaryReady, canApprove, waitingHuman: Boolean(stage.approvalGate && canApprove), approved }]
   }))
 }
 
 function stagePrerequisiteReady(cwd: string, project: BusinessProjectRecord, board: OrchestrationBoard, stageId: string, memory = loadStageMemorySnapshot(cwd, project)): boolean {
   if (board.stages[stageId]?.status !== 'done') return false
   if (memory.stages[stageId]?.status === 'stale') return false
-  return stageId !== workflowFor(project).setupStageId || !project.inputPaths.length || stageHardGatesReady(cwd, project, stageId)
+  if (stageId === ANALYSIS_SUITE_STAGE_ID && usesTenderControlProfile(project)) {
+    return memory.stages[stageId]?.status === 'current'
+  }
+  if (stageId === 'bid-risk-decision' && usesTenderControlProfile(project)) {
+    return board.stages[stageId].approval?.decision === 'approved' && memory.stages[stageId]?.status === 'current'
+  }
+  return !!board.stages[stageId]?.gapAcceptance || stageId !== workflowFor(project).setupStageId || !project.inputPaths.length || stageHardGatesReady(cwd, project, stageId)
+}
+
+/** Only the workbench can confirm this preview. Unresolved checks stay in the handoff. */
+export function reviewStageGaps(cwd: string, project: BusinessProjectRecord, stageId: string) {
+  const board = inspectBoard(cwd, project)
+  const workflow = workflowFor(project)
+  const stage = workflow.stages.find(item => item.id === stageId)
+  const availability = stageAvailability(cwd, project, board)[stageId]
+  if (!stage || !availability?.canReviewGaps) throw new Error(availability?.reason || '此阶段不能带缺口继续。')
+  const slice = board.stages[stageId]
+  const gaps: string[] = []
+  const dir = officialStageDir(cwd, project.projectId, stageId)
+  if (stageId === workflow.setupStageId) {
+    const restores = listSetupRestores(cwd, project.projectId)
+    const sources = project.inputPaths.map(path => setupSourceStatus(cwd, project.projectId, path, restores, true))
+    if (!sources.some(row => row.sha256)) throw new Error('请先登记至少一份真实可读取的资料。')
+    for (const row of sources) {
+      if (!row.sha256 || (isSetupAlignablePath(row.sourcePath) && !row.extracted)) gaps.push(basename(row.sourcePath) + '：' + (row.reason || '未完成解析'))
+    }
+  } else {
+    const pending = slice?.tasks.filter(row => row.status !== 'done') || []
+    if (pending.length) gaps.push(`${pending.length} 项未完成：${pending.slice(0, 5).map(row => row.title).join('、')}`)
+    if (stage.summaryDeliverable && !availability.summaryReady) gaps.push(`《${stage.summaryDeliverable.fileName}》未达默认要求`)
+    gaps.push(...tenderCapabilityGaps(cwd, project.projectId, stageId), ...planningDeliverableGaps(cwd, project, stageId))
+    if (analysisSuiteApplies(stageId)) {
+      const suite = assessAnalysisSuite(dir)
+      const inventory = assessBoqInventoryGate(cwd, project.projectId, dir)
+      if (!suite.ok) gaps.push(suite.shortGaps)
+      if (!inventory.ready) gaps.push(inventory.shortGaps)
+    }
+    const workbook = pricingWorkbookMissing(cwd, project.projectId, stageId)
+    const intel = pricingIntelGateFor(cwd, project.projectId, stageId)
+    if (workbook) gaps.push(workbook)
+    if (intel && !intel.ready) gaps.push(intel.shortGaps)
+  }
+  const evidence = evidencePolicy(cwd, project.projectId)
+  if (evidence.gaps.length) gaps.push('项目特征待核实：' + evidence.gaps.map(row => row.title).join('、'))
+  if (stage.approvalGate && availability.canApprove) throw new Error('请使用本阶段的人工决策按钮。')
+  if (!gaps.length) gaps.push('按现有成果验收，未逐项确认全部默认检查。')
+  const files = listOfficialOutputs(cwd, project.projectId, project.module).items
+    .filter(item => pathInside(dir, item.dest)).map(item => [item.dest, fileSha256(item.dest)]).sort()
+  const fingerprint = createHash('sha256').update(JSON.stringify([approvalStageFingerprint(cwd, project, stageId), gaps, files])).digest('hex')
+  return { gaps, fingerprint }
+}
+
+export function acceptStageGaps(cwd: string, project: BusinessProjectRecord, stageId: string, fingerprint: string) {
+  const review = reviewStageGaps(cwd, project, stageId)
+  if (fingerprint !== review.fingerprint) throw new Error('阶段、文件或缺口已变化，请重新核对。')
+  const previous = loadBoard(cwd, project.projectId, project.module).stages[stageId]
+  if (stageId === workflowFor(project).setupStageId) {
+    registerProjectSources(cwd, project.projectId, { title: project.name, inputPaths: project.inputPaths })
+  }
+  const now = new Date().toISOString()
+  const slice: StageSlice = {
+    stageId, status: 'done', updatedAt: now, completedAt: now, tasks: previous?.tasks ?? [],
+    gapAcceptance: { ...review, acceptedAt: now },
+  }
+  for (const row of listUserRequirements(cwd, project, stageId)) {
+    if (row.status === 'implemented') writeUserRequirementStatus(cwd, project, row.id, 'accepted', { note: '用户验收现有范围，未决项已保留。' })
+  }
+  commitStageHandoff(cwd, project, stageId, slice)
+  const board = putSlice(cwd, project, slice)
+  completeStageExecutions(cwd, project, stageId)
+  return { state: { schemaVersion: 1 as const, projectId: project.projectId, module: project.module, ...slice }, board }
 }
 
 export function projectSnapshot(cwd: string, project: BusinessProjectRecord) {
@@ -1090,16 +1226,16 @@ export function buildStageDraft(project: BusinessProjectRecord, stage: WorkflowS
   const stageFolder = officialStageFolder(stage.id)
   const stageOutDir = `Agent Pi Outputs/${project.projectId}/${stageFolder}/`
   const summaryRule = stage.summaryDeliverable
-    ? `\n- 收阶段硬性交付《${stage.summaryDeliverable.fileName}》（放 ${stageOutDir}）：${stage.summaryDeliverable.outlineZh.join('；')}。该文件缺失时 complete_stage 会被拒绝。`
+    ? `\n- 默认阶段成果《${stage.summaryDeliverable.fileName}》（放 ${stageOutDir}）：${stage.summaryDeliverable.outlineZh.join('；')}。沿用已验收成果，缺失时说明影响。`
     : ''
   const approvalRule = stage.approvalGate
     ? `\n- 人工决策门：完成《${stage.summaryDeliverable?.fileName ?? stage.labelZh}》后停止。不要调用 complete_stage 代替用户决策；展示当前成果，等待用户在主对话明确说出${stage.id === 'bid-risk-decision' ? '「确定投标，按计划推进」或「不投标」' : `「${stage.approvalGate.approveLabelZh}」${stage.approvalGate.rejectLabelZh ? `或「${stage.approvalGate.rejectLabelZh}」` : ''}`}，也可在工作台点击同一决策。可信主对话准入与工作台使用同一实际成果门禁；模型重述授权或把要求标为 implemented 均不能代替用户决策。`
     : ''
   const suiteRule = analysisSuiteApplies(stage.id)
-    ? `\n- 唯一分析底稿必须写入 ${stageOutDir}：${ANALYSIS_SUITE.map((item) => `《${item.fileName}》`).join('、')}。覆盖规定章节和来源索引；专题报告只在用户明确需要时从底稿派生，不再作为收阶段数量门。已完成的源文件解析稿不要重做。\n- 必须从每份已登记的实际工程量清单抽出全部可识别清单行，tender_capability replace boq_reconciliation（packs/boq-reconciliation.json）。每行带清单号、单位、数量、sheet+cell；PC Sum / Provisional Sum / percentage 等传递项也要登记。系统会反查 BOQ 解析稿中的显式清单号，局部样本不得过关；没有清单或覆盖不全不得 complete_stage。`
+    ? `\n- 唯一分析底稿必须写入 ${stageOutDir}：${ANALYSIS_SUITE.map((item) => `《${item.fileName}》`).join('、')}。覆盖规定章节和来源索引；专题报告只在用户明确需要时从底稿派生，不再作为收阶段数量门。已完成的源文件解析稿不要重做。\n- 涉及工程量清单时，从每份已登记的实际工程量清单抽出全部可识别清单行，tender_capability replace boq_reconciliation（packs/boq-reconciliation.json）。每行带清单号、单位、数量、sheet+cell；PC Sum / Provisional Sum / percentage 等传递项也要登记。系统会反查 BOQ 解析稿中的显式清单号，局部样本不得过关；没有清单或覆盖不全时记录适用范围和未决项，请用户在工作台「核对缺口并继续」，不得伪造清单或重跑整阶段。`
     : ''
   const workbookRule = stage.id === 'boq-five-step-pricing'
-    ? `\n- 总报告之后必须再交付公式测算表《${BOQ_PRICING_WORKBOOK_FILE}》（同一目录）。调用 tender_pricing_workbook generate；表头 RATE、分块合计、PRICE 必须是公式。缺此文件时 complete_stage 会被拒绝。可用 univer_import 打开给用户改数，未经用户明确要求不要 merge worktree。\n- 组价 pack 先 tender_capability action=schema（capability=boq_five_step_pricing）。顶层只有 currency / pricingStatus / itemBuildUps / assumptions，外加可选 pricingStandard / vatTreatment / indirectCostPolicy / resourceSummary。rateBasis、planningBasis、sources 都不是顶层字段。\n- 燃油/工资/机械/水泥/骨料/沥青/分包需适用来源核价。遵守本次 professional_task 的 webDiligence：ask 先获授权，forbidden 不得联网。允许时用可用 web_search/web_fetch 核价并记录 url + accessedAt；受限或证据不足时保留缺口及暂估情景，不能冒称核验。\n- ${SA_LABOUR_WAGE_DRAFT_ZH}\n- ${PRICING_LOCAL_INTEL_DRAFT_ZH}`
+    ? `\n- 适用 BOQ 组价时，按总报告交付公式测算表《${BOQ_PRICING_WORKBOOK_FILE}》（同一目录）。调用 tender_pricing_workbook generate；表头 RATE、分块合计、PRICE 必须是公式。非清单报价按实际要求处理。可用 univer_import 打开给用户改数，未经用户明确要求不要 merge worktree。\n- 组价 pack 先 tender_capability action=schema（capability=boq_five_step_pricing）。顶层只有 currency / pricingStatus / itemBuildUps / assumptions，外加可选 pricingStandard / vatTreatment / indirectCostPolicy / resourceSummary。rateBasis、planningBasis、sources 都不是顶层字段。\n- 燃油/工资/机械/水泥/骨料/沥青/分包需适用来源核价。遵守本次 professional_task 的 webDiligence：ask 先获授权，forbidden 不得联网。允许时用可用 web_search/web_fetch 核价并记录 url + accessedAt；受限或证据不足时保留缺口及暂估情景，不能冒称核验。\n- ${SA_LABOUR_WAGE_DRAFT_ZH}\n- ${PRICING_LOCAL_INTEL_DRAFT_ZH}`
     : ''
   let priorBlock = ''
   try {
@@ -1128,7 +1264,8 @@ ${bindingBlock}${priorBlock}
 - 并行用 dsh 原生 subagent / workflow；tender_stage 只准备 brief，不派生子智能体。
 - ${liveWorkerLimitLineZh()}
 - 只使用已登记资料和用户在本对话明确添加的数据源；项目特征缺口禁止臆造。${returnRule}${reviewRule}${summaryRule}${approvalRule}${suiteRule}${workbookRule}
-- 本阶段全部交付完成后调用 tender_stage complete_stage（projectId=${project.projectId}, stageId=${stage.id}）。
+${usesTenderControlProfile(project) ? '- 以项目实际法域、采购类型和用户范围为准。非工程、无报价或无清单部分写明不适用原因。前序已验收内容只按新增变更调整，默认要求与实际范围冲突时，列出影响并提示用户「核对缺口并继续」。该操作仅用于非最终阶段，不得代替签章、外发或递交授权。' : ''}
+${stage.approvalGate ? '- 已到人工决策阶段，禁止自行收阶段。' : stage.id === workflow.setupStageId ? '- 核对登记资料后使用 tender_stage complete。' : `- 本阶段全部交付完成后调用 tender_stage complete_stage（projectId=${project.projectId}, stageId=${stage.id}）。`}
 
 请按阶段要求推进。
 ${extra}`
@@ -1208,8 +1345,8 @@ function buildAcceptedRequirementCloseoutDraft(
   rows: UserRequirement[],
 ): string {
   const closeout = stage.approvalGate
-    ? `本阶段另有独立人工决策门。只核对任务、实际 BOQ、能力包、证据和引用等不可豁免门禁；核对完成后停止，等待用户在主对话明确确认「${stage.approvalGate.approveLabelZh}」${stage.approvalGate.rejectLabelZh ? `或「${stage.approvalGate.rejectLabelZh}」` : ''}，也可在工作台点击同一决策，不得代替用户审批。`
-    : '调用 tender_stage complete_stage 尝试收口一次；若仍有不可豁免门禁，只报告并定点补齐该硬缺口，不得恢复旧文件名、篇幅、章节、视图或重做整阶段。'
+    ? `本阶段另有独立人工决策门。只核对适用任务、实际报价依据、能力包、证据和引用。业务缺口标明影响，核对后停止，等待用户在主对话明确确认「${stage.approvalGate.approveLabelZh}」${stage.approvalGate.rejectLabelZh ? `或「${stage.approvalGate.rejectLabelZh}」` : ''}，也可在工作台点击同一决策，不得代替用户审批。`
+    : '调用 tender_stage complete_stage 尝试收口一次；若仍有缺口，只补受影响的工作。无法核实或不适用时，请用户在工作台核对缺口并继续，不得恢复旧文件名、篇幅、章节、视图或重做整阶段。'
   return `【用户验收口径已确认 — 只做硬门禁收口】
 
 项目: ${project.name} (${project.projectId})
@@ -1480,7 +1617,10 @@ function listSourceTasks(
     groups.set(identity.key, group)
   }
   try {
-    const workspace = loadWorkspace(cwd, project.projectId)
+    const workspace = loadWorkspace(cwd, project.projectId, project.module === 'china-tender' ? 'china-tender' : 'tender')
+    if (!workspace.documents.length) {
+      for (const inputPath of project.inputPaths) take(inputPath)
+    }
     for (const doc of workspace.documents.filter((item) => item.status === 'active')) {
       take(doc.path, { documentId: doc.id })
     }
@@ -1497,7 +1637,7 @@ function listSourceTasks(
       ? restore.manuscriptPath
       : sourcePath
     const briefPath = join(briefsDir, `${id}.json`)
-    const reportPath = join(orchestrationDir(cwd, project.projectId), 'reports', `${id}.json`)
+    const reportPath = join(orchestrationDir(cwd, project.projectId, project.module), 'reports', `${id}.json`)
     const markdownPath = join(
       officialStageDir(cwd, project.projectId, stage.id),
       `${deliverableStem(group.title || basename(sourcePath) || id, usedStems)}.md`,
@@ -1541,6 +1681,15 @@ function listSourceTasks(
 function putSlice(cwd: string, project: BusinessProjectRecord, slice: StageSlice): OrchestrationBoard {
   const board = loadBoard(cwd, project.projectId, project.module)
   board.currentStageId = slice.stageId
+  if (slice.stageId === ANALYSIS_SUITE_STAGE_ID && slice.status === 'done' && board.stages[slice.stageId]?.status !== 'done' && usesTenderControlProfile(project)) {
+    const bid = workflowFor(project).stages.find(stage => stage.id === 'bid-risk-decision')!
+    rememberPriorBidMemo(cwd, project, slice, bid)
+    const current = board.stages[bid.id]
+    if (current?.approval?.decision !== 'rejected') {
+      board.stages[bid.id] = { stageId: bid.id, status: 'idle', tasks: current?.tasks ?? [], updatedAt: slice.updatedAt }
+    }
+    board.currentStageId = bid.id
+  }
   board.module = project.module
   board.stages[slice.stageId] = slice
   board.updatedAt = slice.updatedAt
@@ -1558,6 +1707,14 @@ export function prepareStage(
   const stage = workflow.stages.find((item) => item.id === stageId)
   if (!stage) throw new Error(`Unknown stage ${stageId}`)
   const existingBoard = inspectBoard(cwd, project)
+  const existing = existingBoard.stages[stageId]
+  if (existing?.status === 'done' || existing?.approval?.decision === 'rejected') {
+    return {
+      state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...existing },
+      draft: '', board: existingBoard,
+      blocked: existing.approval?.decision === 'rejected' ? existing.blockedReason || '用户已暂停该阶段。' : undefined,
+    }
+  }
 
   const stageIndex = workflow.stages.findIndex((item) => item.id === stageId)
   const unfinishedPrior = workflow.stages
@@ -1587,29 +1744,7 @@ export function prepareStage(
     }
   }
 
-  const setupStageId = workflow.setupStageId
-  if (setupStageId && stageId !== setupStageId) {
-    const policy = usesTenderControlProfile(project) ? evidencePolicy(cwd, project.projectId) : null
-    if (policy && policy.blocking && stageId !== 'bid-risk-decision' && stageId !== 'tender-document-analysis') {
-      const blocked = `项目特征证据门禁仍阻塞（${policy.ledger.blockingGapCount} 个缺口）。请补传资料或强制放行。`
-      const slice: StageSlice = {
-        stageId,
-        status: 'blocked',
-        tasks: [],
-        updatedAt: new Date().toISOString(),
-        blockedReason: blocked,
-      }
-      const board = putSlice(cwd, project, slice)
-      return {
-        state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...slice },
-        draft: buildStageDraft(project, stage, blocked),
-        blocked,
-        board,
-      }
-    }
-  }
-
-  const briefsDir = join(orchestrationDir(cwd, project.projectId), 'briefs')
+  const briefsDir = join(orchestrationDir(cwd, project.projectId, project.module), 'briefs')
   ensureDir(briefsDir)
   const previous = existingBoard.stages[stageId]?.tasks ?? []
   // Any module may declare listsSources (user-built domains included); the
@@ -1633,9 +1768,25 @@ export function prepareStage(
   if (usesTenderControlProfile(project)) assessEvidence(cwd, project.projectId)
   syncProjectOutputs(cwd, project.projectId, project.module, stageId)
   let extra = ''
+  if (usesTenderControlProfile(project)) {
+    const gaps = evidencePolicy(cwd, project.projectId).gaps
+    if (gaps.length) extra = '项目特征待核实：' + gaps.map(row => row.title).join('、') + '。继续证据充分的工作，受影响结论保留限制，禁止虚构事实或自行授权联网。'
+    for (const prior of workflow.stages.slice(0, stageIndex)) {
+      const accepted = existingBoard.stages[prior.id]?.gapAcceptance
+      if (accepted) extra += `\n用户已确认「${prior.labelZh}」带缺口继续：${accepted.gaps.join('、')}。复用现有成果，禁止重跑已验收范围，不得据此认定合规、冻结或提交。`
+    }
+    if (stageId === 'bid-risk-decision') {
+      const analysis = loadStageMemorySnapshot(cwd, project).stages[ANALYSIS_SUITE_STAGE_ID]
+      if (analysis?.status === 'current') {
+        extra += `\n本轮招标文件解析交接（仅作证据） ${analysis.path}\n${analysis.handoff.contextCapsule}`
+        for (const pack of analysis.handoff.capabilities) extra += `\n${pack.capability} 核对路径 ${pack.packPath}`
+        if (existingBoard.stages[ANALYSIS_SUITE_STAGE_ID]?.priorBidMemoSha256) extra += '\n已有风险评估早于本轮解析，请结合本轮底稿更新评估及引用，再交用户决策。'
+      }
+    }
+  }
   if (usesTenderControlProfile(project) && stageId === 'boq-five-step-pricing') {
     seedEnterpriseProductivityMemo(cwd, project.projectId)
-    extra = enterpriseProductivityDraftNote(cwd, project.projectId)
+    extra += '\n' + enterpriseProductivityDraftNote(cwd, project.projectId)
   }
   return {
     state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...slice },
@@ -1655,7 +1806,7 @@ export function refreshSourceBriefsAfterRestore(cwd: string, project: BusinessPr
   const board = loadBoard(cwd, project.projectId, project.module)
   const setupId = workflow.setupStageId
   if (setupId && board.stages[setupId]?.status !== 'done') return
-  const briefsDir = join(orchestrationDir(cwd, project.projectId), 'briefs')
+  const briefsDir = join(orchestrationDir(cwd, project.projectId, project.module), 'briefs')
   ensureDir(briefsDir)
   let changed = false
   for (const stage of workflow.stages) {
@@ -1690,6 +1841,14 @@ export function completeSetup(
   if (!setupStageId) {
     throw new Error(`模块 ${project.module} 没有资料登记步骤；直接 prepare 第一阶段（${workflow.stages[0]?.id}）。`)
   }
+  const existing = loadBoard(cwd, project.projectId, project.module).stages[setupStageId]
+  if (existing?.status === 'done') {
+    const board = inspectBoard(cwd, project)
+    const current = board.stages[setupStageId]
+    if (current?.status === 'done' && current.gapAcceptance) {
+      return { state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...current }, board }
+    }
+  }
   if (project.inputPaths.length === 0) {
     const slice: StageSlice = {
       stageId: setupStageId,
@@ -1711,7 +1870,7 @@ export function completeSetup(
   if (gaps.length) {
     const slice: StageSlice = {
       stageId: setupStageId, status: 'blocked', updatedAt: new Date().toISOString(),
-      blockedReason: `仍有 ${gaps.length} 份登记资料未完成有效解析：${gaps.slice(0, 3).map(source => `${basename(source.sourcePath)}（${source.reason}）`).join('；')}。请补齐或重新对齐后确认。`,
+      blockedReason: `仍有 ${gaps.length} 份登记资料未完成有效解析：${gaps.slice(0, 3).map(source => `${basename(source.sourcePath)}（${source.reason}）`).join('；')}。请补齐、重新对齐，或由用户核对缺口并继续。`,
       tasks: sources.map((source, index) => ({ id: `file-${index + 1}`, title: basename(source.sourcePath), sourcePath: source.sourcePath, markdownPath: source.restore?.manuscriptPath, reportPath: source.restore?.packPath, status: gaps.includes(source) ? 'error' as const : 'done' as const, error: gaps.includes(source) ? source.reason : undefined })),
     }
     const board = putSlice(cwd, project, slice)
@@ -1740,8 +1899,14 @@ export function completeSetup(
   }
   commitStageHandoff(cwd, project, setupStageId, slice)
   putSlice(cwd, project, slice)
-  const next = workflow.stages.find((item) => item.id !== setupStageId)
+  const updated = inspectBoard(cwd, project)
+  const next = workflow.stages.find((item) => item.id !== setupStageId && updated.stages[item.id]?.status !== 'done')
   if (next) {
+    if (next.id === ANALYSIS_SUITE_STAGE_ID && workflow.controlProfile === 'tender') {
+      const prepared = resumeUnfinished(cwd, project, selectedKnowledgeSlugs)
+      return { state: prepared.state ?? { schemaVersion: 1, projectId: project.projectId, module: project.module, ...slice },
+        board: prepared.board, blocked: prepared.blocked, draft: prepared.draft, nextStageId: prepared.stageId, dispatch: prepared.dispatch }
+    }
     const prepared = prepareStage(cwd, project, next.id, selectedKnowledgeSlugs)
     return {
       state: prepared.state,
@@ -1775,6 +1940,9 @@ export function completeStage(
   const stage = workflow.stages.find((item) => item.id === stageId)
   if (!stage) throw new Error(`Unknown stage ${stageId}`)
   const board = inspectBoard(cwd, project)
+  const done = board.stages[stageId]
+  if (done?.status === 'done') return { state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...done }, board }
+  if (stageId === workflow.setupStageId) throw new Error('资料登记请通过 complete 核对来源，或由用户确认带缺口继续。')
   const stageIndex = workflow.stages.findIndex((item) => item.id === stageId)
   const unfinishedPrior = workflow.stages
     .slice(0, Math.max(0, stageIndex))
@@ -1796,7 +1964,7 @@ export function completeStage(
   const pending = (previous?.tasks ?? []).filter((task) => task.status !== 'done')
   if (pending.length > 0) {
     const sample = pending.slice(0, 3).map((task) => `${task.id}(${task.status})`).join(', ')
-    throw new Error(`还有 ${pending.length} 个任务未完成：${sample}。请先交付这些任务，或先 reset 该阶段。`)
+    throw new Error(`还有 ${pending.length} 个任务未完成：${sample}。只补缺失项，不重做已交付成果。投标范围受限时，请用户在工作台「核对缺口并继续」。`)
   }
   if (stage.summaryDeliverable && !userOverride) {
     const summaryPath = join(officialStageDir(cwd, project.projectId, stageId), stage.summaryDeliverable.fileName)
@@ -1804,7 +1972,7 @@ export function completeStage(
       throw new Error(`缺阶段总报告《${stage.summaryDeliverable.fileName}》（应位于 Agent Pi Outputs/${project.projectId}/${officialStageFolder(stageId)}/）。请先汇总编制总报告，覆盖：${stage.summaryDeliverable.outlineZh.join('；')}。`)
     }
     if (!deliverableReady(summaryPath)) {
-      throw new Error(`阶段总报告《${stage.summaryDeliverable.fileName}》内容过短，不能作为收阶段成果。请补齐：${stage.summaryDeliverable.outlineZh.join('；')}。`)
+      throw new Error(`阶段总报告《${stage.summaryDeliverable.fileName}》内容为空或不可读取，不能作为收阶段成果。请补齐：${stage.summaryDeliverable.outlineZh.join('；')}。`)
     }
   }
   if (stage.approvalGate) {
@@ -1813,7 +1981,7 @@ export function completeStage(
   if (usesTenderControlProfile(project)) {
     const capabilityGaps = tenderCapabilityGaps(cwd, project.projectId, stageId)
     if (capabilityGaps.length > 0) {
-      throw new Error(`阶段能力包未就绪：${capabilityGaps.join('；')}。请先 tender_capability replace/validate，并处理 stale 依赖。`)
+      throw new Error(`阶段能力包未就绪：${capabilityGaps.join('；')}。仅修复受影响依赖。无法核实或不适用时，请用户在工作台「核对缺口并继续」。`)
     }
   }
   const planningGaps = usesTenderControlProfile(project) && !userOverride
@@ -1892,17 +2060,14 @@ export function decideApprovalStage(
   // The explicit stage approval is the user's acceptance of implemented work.
   // It cannot be replaced by model-reported implementation, and occurs only
   // after the same real artifact checks below have passed.
-  const userOverride = acceptedUserRequirementOverride(cwd, project, stageId)
+  const userOverride = stageId !== 'submission-compliance-freeze' && acceptedUserRequirementOverride(cwd, project, stageId)
   const previous = board.stages[stageId] ? inspectSlice(board.stages[stageId]) : undefined
   const pending = (previous?.tasks ?? []).filter((task) => task.status !== 'done')
   if (pending.length > 0) {
     throw new Error(`阶段仍有 ${pending.length} 个任务未完成，不能提交人工决策。`)
   }
-  if (stage.summaryDeliverable && !userOverride) {
-    const summaryPath = join(officialStageDir(cwd, project.projectId, stageId), stage.summaryDeliverable.fileName)
-    if (!existsSync(summaryPath) || !deliverableReady(summaryPath)) {
-      throw new Error(`请先完成《${stage.summaryDeliverable.fileName}》再提交人工决策。`)
-    }
+  if (stage.summaryDeliverable && (!userOverride || (stageId === 'bid-risk-decision' && usesTenderControlProfile(project))) && !summaryReadyForReview(cwd, project, stage, board)) {
+    throw new Error(`请先完成《${stage.summaryDeliverable.fileName}》${stageId === 'bid-risk-decision' ? '并按本轮招标文件解析更新' : ''}再提交人工决策。`)
   }
   if (usesTenderControlProfile(project)) {
     const capabilityGaps = tenderCapabilityGaps(cwd, project.projectId, stageId)
@@ -1967,7 +2132,7 @@ export function recordHumanStageDecision(
   const text = input.text.trim().replace(/[。.!！]+$/u, '')
   let decision: 'approved' | 'rejected' | undefined
   if (stage.id === 'bid-risk-decision') {
-    if (/^(?:我(?:们)?(?:已)?(?:经)?(?:决定)?\s*)?(?:确定|确认|决定|同意)(?:参与|参加)?投标(?:(?:[，,；;\s]+|并(?:且)?)(?:按计划推进|按计划继续|继续推进|继续|开始招标文件解析))*$/u.test(text)) decision = 'approved'
+    if (/^(?:我(?:们)?(?:已)?(?:经)?(?:决定)?\s*)?(?:确定|确认|决定|同意)(?:参与|参加)?投标(?:(?:[，,；;\s]+|并(?:且)?)(?:按计划推进|按计划继续|继续推进|继续|进入报价范围与基准确认))*$/u.test(text)) decision = 'approved'
     if (/^(?:我(?:们)?(?:决定)?\s*)?(?:不投标|决定不投标|取消投标|暂停投标)(?:[，,；;\s]+(?:暂停|停止|暂停本项目))*$/u.test(text)) decision = 'rejected'
   } else if (text === stage.approvalGate.approveLabelZh || text === `${stage.labelZh}：${stage.approvalGate.approveLabelZh}`) decision = 'approved'
   else if (stage.approvalGate.rejectLabelZh && text === stage.approvalGate.rejectLabelZh) decision = 'rejected'
@@ -1995,6 +2160,9 @@ export function markDispatched(
   const board = loadBoard(cwd, project.projectId, project.module)
   const previous = board.stages[stageId]
   if (!previous) throw new Error(`Stage ${stageId} has no orchestration slice`)
+  if (previous.status === 'done' || board.currentStageId !== stageId) {
+    return { state: { schemaVersion: 1, projectId: project.projectId, module: project.module, ...previous }, board }
+  }
   const now = new Date().toISOString()
   const slice: StageSlice = {
     ...previous,
@@ -2059,6 +2227,7 @@ export interface StageReality {
   stageId: string
   stageLabel: string
   stageStatus: string
+  gapAcceptance?: StageSlice['gapAcceptance']
   chain: Array<{ id: string; label: string; status: string }>
   tasks: {
     total: number
@@ -2111,6 +2280,7 @@ export interface StageReality {
 
 /** True when organize still has a disk/checklist discrepancy to adjudicate. */
 export function stageNeedsQc(reality: Omit<StageReality, 'needsQc'>): boolean {
+  if (reality.stageStatus === 'done' && reality.gapAcceptance) return false
   const missing = reality.artifacts.missingMarkdown.length + reality.artifacts.missingReport.length
   const unfinished = reality.tasks.total - reality.tasks.done
   const softOverride = reality.userRequirementOverride
@@ -2122,7 +2292,7 @@ export function stageNeedsQc(reality: Omit<StageReality, 'needsQc'>): boolean {
     || Boolean(reality.boqInventory && !reality.boqInventory.ok && reality.stageStatus !== 'idle')
     || Boolean(!softOverride && reality.workbook && !reality.workbook.exists && reality.stageStatus !== 'idle')
     || Boolean(!softOverride && reality.localIntel && !reality.localIntel.ready && reality.stageStatus !== 'idle')
-    || Boolean(reality.evidence?.blocking)
+    || Boolean(reality.stageStatus !== 'done' && reality.evidence?.blocking)
     || reality.citations.orphans > 0
     || reality.tasks.error > 0
     || (reality.stageStatus === 'done' && unfinished > 0)
@@ -2245,6 +2415,7 @@ export function collectStageReality(
     stageId: stage.id,
     stageLabel: stage.labelZh,
     stageStatus: slice?.status ?? 'idle',
+    gapAcceptance: slice?.gapAcceptance,
     chain: workflow.stages.map((item) => ({
       id: item.id,
       label: item.labelZh,
@@ -2457,7 +2628,7 @@ function buildOrganizeDraft(input: {
     ? `\n公式测算表《${reality.workbook.fileName}》仍缺：调用 tender_pricing_workbook generate，写入 Agent Pi Outputs/${project.projectId}/${reality.outputFolder}/。\n`
     : ''
   const intelOutline = !reality.userRequirementOverride && reality.localIntel && !reality.localIntel.ready
-    ? `\n当地供应商尽调 / 工效尽调 / 询价单未齐：${reality.localIntel.shortGaps}。写入 Agent Pi Outputs/${project.projectId}/${reality.outputFolder}/。先 anysearch_capabilities，再 anysearch_batch_search（zone=intl）。询价回不齐时 tender_evidence waive_pricing，再写《组价依据说明.md》。\n`
+    ? `\n当地供应商尽调 / 工效尽调 / 询价单未齐：${reality.localIntel.shortGaps}。写入 Agent Pi Outputs/${project.projectId}/${reality.outputFolder}/。遵守当前联网授权和项目地区要求。询价回不齐时写《组价依据说明.md》，交用户核对缺口并继续。\n`
     : ''
   const alignBlock = aligned.renamed + aligned.moved > 0
     ? `\n本次整理动作：已把 ${aligned.renamed} 份成果改名为源文件名，归位 ${aligned.moved} 份散落文件到阶段目录。\n`
@@ -2492,10 +2663,10 @@ ${header}
 ${renderRealityBlock(reality, published)}${orphanBlock}
 ${summaryOutline}${suiteOutline}${workbookOutline}${intelOutline}${alignBlock}
 你的职责是掌控与裁决，不是机械重扫：
-1. 差异逐项裁决：上面列出的每一条缺失/未完成/孤儿，判断是补做、返工还是纠正任务状态，并当场执行；补齐或删除错误成果后调用 tender_stage status 重新核对，需清空任务时使用 reset。缺产物的任务不得保持 done。没有列出的差异不要自行发明，不要重新解析已完成的源文件。
-2. ${reality.userRequirementOverride ? '用户已采用新验收口径：不要再补旧文件名、篇幅、章节或视图，只核实用户要求的证据路径和不可豁免真实性门禁。' : '阶段总控与分析底稿：若上面显示缺失/过短/缺章，基于已有解析成果补齐，不要重扫源文件；专题视图不再是数量硬门。BOQ 组价阶段还须 tender_pricing_workbook generate 写出《BOQ 组价测算.xlsx》，并补齐当地供应商尽调与询价单。'}
+1. 差异逐项裁决：区分适用范围、事实缺口和已受影响成果。保留已完成的工作，仅对有依据的差异定点补充并用 tender_stage status 核对。不得为消除提示清空任务或删除成果。缺产物的任务不得保持 done。没有列出的差异不要自行发明，不要重新解析已完成的源文件。
+2. ${reality.userRequirementOverride ? '用户已采用新验收口径：不要再补旧文件名、篇幅、章节或视图，只核实用户要求的证据路径和不可豁免真实性门禁。' : '阶段总控与分析底稿：仅按未解决且适用的缺项更新，复用已有成果，不要重扫源文件。涉及 BOQ 时按需用 tender_pricing_workbook generate 编制《BOQ 组价测算.xlsx》。缺少询价依据或不适用时记录风险，请用户核对现有范围。'}
 3. 评审纪律稽核：只复核高风险、实质变更和抽样成果，最多 1 轮修订；仍有分歧交用户裁决。
-4. 裁决完成后收口：${reality.userRequirementOverride ? '用户要求已成为验收口径，确认清单、能力包、真实 BOQ/来源与引用完整性后' : '清单全部 done、孤儿为 0、阶段总控与分析底稿就位、组价阶段公式测算表及当地尽调就位时'}调用 tender_stage complete_stage（projectId=${project.projectId}, stageId=${stage.id}）；人工决策阶段必须停下等待主对话明确确认或工作台同一决策。
+4. 裁决完成后收口：${reality.userRequirementOverride ? '用户要求已成为验收口径，确认清单、能力包、真实 BOQ/来源与引用完整性后' : '适用成果和证据核对后'}调用 tender_stage complete_stage（projectId=${project.projectId}, stageId=${stage.id}）。未能核实或不适用时保留缺口，请用户在工作台验收现有范围，避免重复尝试。人工决策阶段必须停下等待主对话明确确认或工作台同一决策。
 5. 最后向用户输出「阶段实况简报」两栏（三行以内）：阶段（已完成什么）/ 投标可提交（商务待办，不挡阶段收口）。询价、开工确认、submission_audit not_ready 不得写成「本阶段未完成」。若系统此前处于空闲等待，请明确说出当前在等谁做什么。
 禁止由主会话代写子任务成果；禁止对已通过评审的成果重复评审。`
 }
@@ -2515,7 +2686,8 @@ export function organizeDeliverables(
   needsQc: boolean
   message: string
 } {
-  const aligned = alignDeliverableNames(cwd, project, stageId)
+  const accepted = loadBoard(cwd, project.projectId, project.module).stages[stageId]?.gapAcceptance
+  const aligned = accepted ? { renamed: 0, moved: 0 } : alignDeliverableNames(cwd, project, stageId)
   const published = syncProjectOutputs(cwd, project.projectId, project.module, stageId).published
   const citationAudit = auditProjectCitations(cwd, project)
   const board = inspectBoard(cwd, project)
@@ -2523,6 +2695,9 @@ export function organizeDeliverables(
   const stage = workflow.stages.find((item) => item.id === stageId) ?? workflow.stages[0]!
   const reality = collectStageReality(cwd, project, stageId, board, citationAudit)
   const closed = reality.stageStatus === 'done' && !reality.needsQc
+  if (closed && reality.gapAcceptance) {
+    return { published, board, citationAudit, reality, aligned, draft: '', closed, needsQc: false, message: '用户已验收现有成果。保留未决项：' + reality.gapAcceptance.gaps.join('、') }
+  }
   const draft = buildOrganizeDraft({ project, stage, reality, published, aligned, citationAudit, closed })
   const message = closed
     ? `「${reality.stageLabel}」已收口，盘面无差异。成果在 Agent Pi Outputs/${project.projectId}/${reality.outputFolder}/。询价、开工确认、submission_audit 未通过不回退本阶段。`
@@ -2577,7 +2752,7 @@ ${renderBoqInventoryBlock(inventory)}
 - tender_capability replace boq_reconciliation，覆盖源表全部可识别清单行，带清单号、描述、单位、数量、sheet+cell。来源 documentId 必须是该 BOQ 文件；PC Sum / Provisional Sum / percentage 等传递项也要登记，但后续不做五步直接费组价。
 - 禁止示范行、占位行、从规范 PDF 或总报告编造清单。
 - 《投标分析底稿.md》的 BOQ 章节必须点名 pack 里的代表性清单号（如 C1.1）。
-- 系统会反查 BOQ 解析稿中的显式清单号；没有清单或只做局部样本的项目绝对不能过解析关，特征门 / force_pass 不能放行。
+- 系统会反查 BOQ 解析稿中的显式清单号；没有清单或只做局部样本时不得宣称全量覆盖，请用户核对缺口并继续，禁止重复扫描已完成来源。
 
 请只补这份清单 pack 和点名清单号。`
 }
@@ -2677,11 +2852,19 @@ export function resumeUnfinished(
   if (setupStageId && board.stages[setupStageId]?.status !== 'done') {
     return {
       board,
-      blocked: '请先完成「项目资料登记」并确认资料齐套。',
-      message: '请先完成「项目资料登记」并确认资料齐套。',
+      blocked: '请先登记项目资料，资料不全时可由用户核对缺口并继续。',
+      message: '请先登记项目资料，资料不全时可由用户核对缺口并继续。',
     }
   }
-  const pendingUserRequirements = listUserRequirements(cwd, project)
+  const target = workflow.stages.find((stage) => stage.id !== setupStageId && board.stages[stage.id]?.status !== 'done')
+  const paused = board.stages['bid-risk-decision']
+  if (workflow.controlProfile === 'tender' && paused?.approval?.decision === 'rejected') {
+    const message = paused.blockedReason || '用户决定暂停本项目，不进入下一阶段。'
+    return { board, stageId: paused.stageId, blocked: message, message }
+  }
+  const requirements = listUserRequirements(cwd, project)
+    .filter(row => workflow.controlProfile !== 'tender' || row.stageId === target?.id)
+  const pendingUserRequirements = requirements
     .filter((row) => row.status === 'active')
   if (pendingUserRequirements.length > 0) {
     const latest = pendingUserRequirements[0]!
@@ -2724,7 +2907,7 @@ export function resumeUnfinished(
       message: `已把 ${stageRequirements.length} 条用户最新要求作为最高优先级送回主对话；只做受影响成果的增量修改。`,
     }
   }
-  const implementedUserRequirements = listUserRequirements(cwd, project)
+  const implementedUserRequirements = requirements
     .filter((row) => row.status === 'implemented' && board.stages[row.stageId]?.status !== 'done')
   if (implementedUserRequirements.length > 0) {
     const latest = implementedUserRequirements[0]!
@@ -2739,7 +2922,7 @@ export function resumeUnfinished(
       message,
     }
   }
-  const acceptedUserRequirements = listUserRequirements(cwd, project)
+  const acceptedUserRequirements = requirements
     .filter((row) => row.status === 'accepted' && board.stages[row.stageId]?.status !== 'done')
   if (acceptedUserRequirements.length > 0) {
     const latest = acceptedUserRequirements[0]!
@@ -2782,23 +2965,12 @@ export function resumeUnfinished(
       }
     }
   }
-  const target = workflow.stages.find((stage) => {
-    if (stage.id === setupStageId) return false
-    const slice = board.stages[stage.id]
-    if (!slice) return true
-    if ((analysisSuiteApplies(stage.id) || boqInventoryApplies(stage.id)) && !analysisHardGatesReady(cwd, project, stage.id)) return true
-    if (pricingLocalIntelApplies(stage.id) && !pricingHardGatesReady(cwd, project.projectId, stage.id)) return true
-    return slice.status !== 'done'
-  })
   if (!target) {
     return { board, message: '没有未完成阶段，流程已全部完成。', done: true }
   }
   if (target.approvalGate) {
     const current = board.stages[target.id]
-    const summaryPath = target.summaryDeliverable
-      ? join(officialStageDir(cwd, project.projectId, target.id), target.summaryDeliverable.fileName)
-      : ''
-    const summaryReady = Boolean(summaryPath && existsSync(summaryPath) && deliverableReady(summaryPath))
+    const summaryReady = target.summaryDeliverable && summaryReadyForReview(cwd, project, target, board)
     if (current?.approval?.decision === 'rejected' || summaryReady) {
       const message = current?.approval?.decision === 'rejected'
         ? (current.blockedReason || `用户已拒绝「${target.labelZh}」，流程保持暂停。`)
@@ -2873,11 +3045,11 @@ export function resumeUnfinished(
   const waitingMessage = suite && !suite.ok
     ? `「${target.labelZh}」投标分析底稿未齐：${suite.shortGaps}。阶段稿已写入，只补底稿缺口，不要重扫已完成源文件。`
     : boqGate && !boqGate.ready
-      ? `「${target.labelZh}」未摸到实际工程量清单：${boqGate.shortGaps}。阶段稿已写入，只抽本标 BOQ 真实行，不要重扫已完成源文件。`
+      ? `「${target.labelZh}」未摸到实际工程量清单：${boqGate.shortGaps}。只按实际清单核实，不要重扫已完成源文件。无清单或资料缺失时请在工作台核对缺口并继续。`
       : intelGate && !intelGate.ready
         ? (intelGate.waived
           ? `「${target.labelZh}」已强制放行尽调包，但《组价依据说明.md》未齐：${intelGate.shortGaps}。阶段稿已写入，不要重做已完成章节组价。`
-          : `「${target.labelZh}」当地供应商尽调 / 工效尽调 / 询价单未齐：${intelGate.shortGaps}。阶段稿已写入，等待补齐这些文件，不要重做已完成章节组价。`)
+          : `「${target.labelZh}」当地供应商尽调 / 工效尽调 / 询价单未齐：${intelGate.shortGaps}。只补适用缺项，无依据时请在工作台核对缺口并继续，不要重做已完成章节组价。`)
         : `「${target.labelZh}」的阶段稿已写入主对话，等待执行完成或状态变化后再接续。`
   const record = slice.dispatch
   if (record && record.key === key) {
@@ -2913,11 +3085,12 @@ export function resumeUnfinished(
 }
 
 export function markForcePass(cwd: string, projectId: string, stageId?: string): StageState {
-  forcePassEvidence(cwd, projectId)
   const board = loadBoard(cwd, projectId)
   const id = stageId || board.currentStageId || 'tender-document-analysis'
-  if (pricingLocalIntelApplies(id)) forcePassPricingIntel(cwd, projectId)
   const previous = board.stages[id]
+  if (previous?.status === 'done' || previous?.approval || id === 'submission-compliance-freeze') throw new Error('不能通过缺件放行更改已验收、已暂停或最终冻结阶段。')
+  forcePassEvidence(cwd, projectId)
+  if (pricingLocalIntelApplies(id)) forcePassPricingIntel(cwd, projectId)
   const slice: StageSlice = {
     stageId: id,
     status: previous?.status === 'blocked' ? 'idle' : (previous?.status ?? 'idle'),

@@ -157,5 +157,5 @@ export declare class DiscoveryManifestIndex {
  * @returns the version, or null when the packument cannot be read or nothing
  *   in the history declares itself compatible.
  */
-export declare function findCompatibleVersion(npmName: string, hostVersion: string, hostPackages: ReadonlySet<string>, registry: string, fetcher?: FetchLike, minimumVersionExclusive?: string | null, stableOnly?: boolean): Promise<string | null>;
+export declare function findCompatibleVersion(npmName: string, hostVersion: string, hostPackages: ReadonlySet<string>, registry: string, fetcher?: FetchLike, minimumVersionExclusive?: string | null, stableOnly?: boolean, maximumVersionInclusive?: string | null, exactVersion?: string | null): Promise<string | null>;
 export {};

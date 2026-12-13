@@ -9,7 +9,9 @@
   },
   "changes": {
     "src/gate.js": "Read the current agent and model selection from the official alpha.3 prompt context.",
-    "src/index.js": "Allow switch changes for an authenticated local owner, use the official request and prompt context, and keep the notice consistent with task completion and pause behavior."
+    "src/index.js": "Allow switch changes for an authenticated local owner, use the official request and prompt context, and keep the notice consistent with task completion and pause behavior.",
+    "package.json": "Include the exact 0.3.0-alpha.1 and 0.3.0-rc.1 hosts alongside the original range.",
+    "dsh.plugin.json": "Include the exact 0.3.0-alpha.1 and 0.3.0-rc.1 hosts alongside the original range."
   },
   "files": [
     {
@@ -35,7 +37,7 @@
     {
       "path": "dsh.plugin.json",
       "sourceSha256": "59ada7e20fd68b4533914a70e85ddaae96f06a2c2e9ce76e666e91213430ab7f",
-      "sha256": "59ada7e20fd68b4533914a70e85ddaae96f06a2c2e9ce76e666e91213430ab7f"
+      "sha256": "71e11a0ebf86ccde82b7dd99789996aea78780e1e3b7b2ec6866b95d58eee19f"
     },
     {
       "path": "lib/client.js",
@@ -45,7 +47,7 @@
     {
       "path": "package.json",
       "sourceSha256": "3df9d138dbdcdf403867987890fbbaf7f7d028d243ad8153a287640b6dc173be",
-      "sha256": "3df9d138dbdcdf403867987890fbbaf7f7d028d243ad8153a287640b6dc173be"
+      "sha256": "d000c818b04949d65cdab7fa164410ada7ccbb4532b1b2fa1c69047da1c00ddf"
     },
     {
       "path": "src/client/body.js",

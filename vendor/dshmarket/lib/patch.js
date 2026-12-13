@@ -48,6 +48,11 @@ const PROTECTED_MODULE_PATTERNS = [
     /^@deepseek-ai\/dsh-client-hmr$/u,
     /^@deepseek-ai\/dsh-client-runtime$/u,
     /^@deepseek-ai\/dsh-client-locale$/u,
+    // The host's own client UI packages: `@deepseek-ai/dsh-web-app` mounts them
+    // by name, so a disable row here turns the GUI itself off — and pnpm's
+    // auto-install-peers puts them in the profile, which is what made them look
+    // like plugins at all (#1367). Same tier as `dsh-client-locale` above.
+    /^@deepseek-ai\/dsh-client-ui-/u,
     /^@deepseek-ai\/dsh-client-web/u,
     /^@deepseek-ai\/dsh-web-frontend$/u,
     /^@deepseek-ai\/dsh-web-app$/u,
@@ -1091,6 +1096,42 @@ export function disableRow(patchPath, rowId, options = {}) {
         return result;
     });
 }
+/**
+ * Whether the user patch already carries an applicable entry for `rowId` whose
+ * effective disabled state in this file is not `true` or an expression (#1370).
+ *
+ * Distinct from `composedRowFlag`: an active config entry (`- id: X / name: X
+ * / config: ...` with no `disabled` key) has `composedRowFlag === null`, the
+ * same return value as "row absent from this file". Appending `- id: X /
+ * disabled: false` after it creates a duplicate `- id` entry without `name`,
+ * hijacking `dsh-config-editor`'s `findLastIndex` and marking the row as a
+ * user force-enable in `readUserPatchState().forced`.
+ */
+function hasUnblockedRowEntry(text, rowId, expected) {
+    const parsed = parsePatchText(text);
+    if (parsed === null)
+        return false;
+    let present = false;
+    let lastDisabled;
+    for (const item of parsed) {
+        if (item === null || typeof item !== 'object')
+            continue;
+        const insert = item.insert;
+        for (const row of Array.isArray(insert) ? insert : [item]) {
+            if (row === null || typeof row !== 'object')
+                continue;
+            const { id, name, disabled } = row;
+            if (normalizeRowId(id) !== rowId || !rowApplies(name, expected))
+                continue;
+            present = true;
+            if (typeof disabled === 'boolean')
+                lastDisabled = disabled;
+            else if (disabled !== null && typeof disabled === 'object' && '__jsExpr' in disabled)
+                lastDisabled = 'expression';
+        }
+    }
+    return present && lastDisabled !== true && lastDisabled !== 'expression';
+}
 /** Enable one row: remove its `disabled: true` blocks; force-enable with
  * `disabled: false` when a lower layer (bundle/home patch) holds it down, or
  * when a longer entry of the row still says `disabled: true` (#1099): that
@@ -1144,6 +1185,9 @@ export function enableRow(patchPath, rowId, options = {}) {
         if (cleanOnly)
             return { ok: true, reason: null };
         if (state.forced.includes(rowId))
+            return { ok: true, reason: null };
+        const target = expected ?? options.packageName ?? null;
+        if (hasUnblockedRowEntry(text, rowId, target))
             return { ok: true, reason: null };
         const result = appendPatchEntry(patchPath, rowBlock(rowId, false), text);
         if (result.ok)

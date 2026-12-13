@@ -67,7 +67,7 @@ Optional / defaulted item fields:
 
 `webEvidence[]`: `url` (`http`/`https`), `accessedAt` (`YYYY-MM-DD`), optional `title`, `note`.
 
-Key market rates (fuel, wages, plant hire, cement, aggregates, asphalt, subcontract) must be verified with `web_search` / `web_fetch` and recorded here. This is independent of `webDiligenceAuthorized`. South African civil wages: see [sa-labour-wages.md](sa-labour-wages.md). Site-bound productivity and suppliers: [local-site-intel.md](local-site-intel.md), [local-productivity.md](local-productivity.md), and [supplier-rfq.md](supplier-rfq.md). Discover tags with `anysearch_capabilities` before `anysearch_search`; batch local queries with `anysearch_batch_search` (`zone: "intl"`, `language: "en"`). Put the site string on `rateBasis.location`. If the supplier / productivity pack cannot be completed, `waive_pricing` plus `组价依据说明.md` lets planning use web quotes and derived outputs.
+Verify key market rates against applicable dated sources. Follow the task's webDiligence policy for every web lookup, including rates. Record permitted results and label assumptions. For applicable South African wages consult [sa-labour-wages.md](sa-labour-wages.md). For local research use [local-site-intel.md](local-site-intel.md), [local-productivity.md](local-productivity.md) and [supplier-rfq.md](supplier-rfq.md). Choose country and language from project evidence. Store the site in `rateBasis.location`. Document remaining gaps in `组价依据说明.md` for the user's review.
 
 ## Locators
 

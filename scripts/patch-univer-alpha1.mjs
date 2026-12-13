@@ -26,6 +26,7 @@ const univer050PeerRange = univer038PeerRange + ' || ^0.2.2-rc.1'
 const univer051Alpha2PeerRange = univer050PeerRange + ' || 0.2.3-alpha.2'
 const univer062PeerRange = '^0.2.0-rc.1 || ^0.2.1-rc.3 || ^0.2.2-rc.1'
 const reviewedNativePeers = {
+  '0.7.0': univer062PeerRange + ' || 0.3.0-rc.1',
   '0.5.1': univer051Alpha2PeerRange,
   '0.6.2': univer062PeerRange + ' || 0.2.3-alpha.3',
 }
@@ -36,6 +37,7 @@ const univerNativePeerRanges = new Map([
   ['0.5.0', univer050PeerRange],
   ['0.5.1', univer050PeerRange],
   ['0.6.2', univer062PeerRange],
+  ['0.7.0', univer062PeerRange],
 ])
 const univer038VendorPeers = {
   '@deepseek-ai/cordis': ['^4.0.2'],
@@ -47,6 +49,10 @@ const univerVendorPeers = {
 }
 
 function vendorPeerRanges(version) {
+  if (version === '0.7.0') return {
+    '@deepseek-ai/cordis': ['^4.0.2'],
+    '@deepseek-ai/schemastery': ['^3.18.4'],
+  }
   if (version === '0.6.2') return {
     '@deepseek-ai/cordis': ['^4.0.2', '^4.0.2 || 4.2.0-alpha.2'],
     '@deepseek-ai/schemastery': ['^3.18.4', '^3.18.4 || 3.20.0-alpha.2'],
@@ -87,7 +93,7 @@ export function patchUniver020PeerRanges(source) {
 }
 
 function dshPeers(version) {
-  return version === '0.6.2' ? [...univerDshPeers, '@deepseek-ai/dsh-sandbox'] : univerDshPeers
+  return ['0.6.2', '0.7.0'].includes(version) ? [...univerDshPeers, '@deepseek-ai/dsh-sandbox'] : univerDshPeers
 }
 
 export function assertUniver020PeerRanges(manifest) {
@@ -242,7 +248,7 @@ export function assertUniverClientCompatibility({ version, source }) {
         'props.useChat((snapshot) => snapshot.timeline)',
         'const matched = selectUniverTurn(props);',
         'id: "univer-turn-preview",',
-        version === '0.6.2' ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+        ['0.6.2', '0.7.0'].includes(version) ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
         'name: "plugins.bundle.config",',
       ]) {
         if (!source.includes(marker)) throw new Error(`dsh-univer-office ${version} native client layout does not match the compatibility contract`)
@@ -373,7 +379,7 @@ export function patchUniverForDshAlpha1({ pluginRoot }) {
       return '017-adapted'
     }
     assertUniverClientCompatibility({ version: manifest.version, source })
-    if (['0.4.0', '0.5.0', '0.5.1', '0.6.2'].includes(manifest.version)) {
+    if (['0.4.0', '0.5.0', '0.5.1', '0.6.2', '0.7.0'].includes(manifest.version)) {
       const hostPath = join(pluginRoot, 'lib/index.js')
       const original = readFileSync(hostPath, 'utf8')
       const patched = patchUniverRc3Host(original)

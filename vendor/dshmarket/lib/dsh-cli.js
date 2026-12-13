@@ -16,7 +16,7 @@ import { pluginArgsFor } from "./pnpm-compat.js";
 import { createOutputBuffer } from "./proc-text.js";
 import { isDshProfileName, profileDir } from "./profile.js";
 import { activeRegion, DEFAULT_NPM_REGISTRY, routesFor } from "./regions.js";
-import { NPM_NAME_RE } from "./sources.js";
+import { githubCommitOfTarget, githubTargetAtCommit, NPM_NAME_RE } from "./sources.js";
 import { fetchNpmLatest } from "./updates.js";
 // 15 min default (slow networks + git installs), overridable for CI/tests.
 // (#6 by @qichuang321.)
@@ -1029,6 +1029,22 @@ export const BOOT_ID = `${String(process.pid)}-${String(Date.now())}`;
  * `#<ref>&path:/packages/x` — is admitted by `isSafePluginTarget` instead.
  */
 export const TARGET_RE = /^[A-Za-z0-9@:./_#+~^=-]+$/;
+/** Pinned HTTPS git target with a pnpm monorepo subpath selector (Format 1 market index). */
+const PINNED_HTTPS_GIT_SUBPATH_RE = /^git\+https:\/\/[^@\s#]+#[0-9a-f]{40}&path:\/[A-Za-z0-9._\-/]+$/iu;
+/** A managed add may also carry one canonical GitHub or pinned HTTPS git commit and subdirectory. */
+export function acceptsManagedAddTarget(target) {
+    if (TARGET_RE.test(target))
+        return true;
+    if (target.startsWith('github:') && target.includes('&path:/')) {
+        const sha = githubCommitOfTarget(target);
+        return sha !== null && githubTargetAtCommit(target, sha) === target;
+    }
+    if (PINNED_HTTPS_GIT_SUBPATH_RE.test(target) && isSafePluginTarget(target)) {
+        const subpath = target.slice(target.indexOf('&path:/') + '&path:/'.length);
+        return !subpath.split('/').some(seg => seg === '' || seg === '.' || seg === '..');
+    }
+    return false;
+}
 /** pnpm's monorepo selector inside a git target: `&path:/<subdirectory>`. */
 const GIT_SUBPATH_SELECTOR_RE = /^&path:\/[A-Za-z0-9._\-/]*$/;
 /**
@@ -1422,7 +1438,7 @@ export function createDesktopPluginRuntime(service, activeProfileDir, invokingDi
         // Anywhere Labs' optional external boundary accepts exact npm targets
         // only. Every Desktop host without that boundary retains the ordinary
         // CLI grammar, including immutable Git and archive targets.
-        supportsExactRollbackTarget: target => TARGET_RE.test(target)
+        supportsExactRollbackTarget: target => acceptsManagedAddTarget(target)
             && (service.runExternalMarketPluginInstall === undefined || EXACT_NPM_TARGET_RE.test(target)),
         // The service is backed by Desktop's packaged pnpm; system discovery and
         // global provisioning are neither needed nor allowed in this mode.

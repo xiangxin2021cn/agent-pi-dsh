@@ -29,7 +29,7 @@ const nativeClient = [
   '}',
   'var inject = ["slots", "locale", "conversation", "uiConversation"];',
   'id: "univer-turn-preview",',
-  pin.version === '0.6.2' ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+  ['0.6.2', '0.7.0'].includes(pin.version) ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
   'name: "plugins.bundle.config",',
   '',
 ].join('\n')

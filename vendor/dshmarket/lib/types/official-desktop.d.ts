@@ -9,6 +9,12 @@ interface ManagedResult {
         output?: string;
     };
     /**
+     * Build scripts the host held back on dsh 0.2.3+ (`ChangeResult.pendingBuilds`).
+     * Only these exact package names may be echoed back in `approvedBuilds` on retry;
+     * sending an unrequested name triggers `stale-approval`.
+     */
+    pendingBuilds?: readonly string[];
+    /**
      * The install never settled and the profile may be half-updated: the route
      * must not try to "restore" it through the same stuck manager.
      */
@@ -43,7 +49,9 @@ export interface ManagedUpdateResult {
         target?: string;
     };
     /** Present when the install failed after the old version was removed: the old version's reinstall. */
-    restore?: ManagedResult;
+    restore?: ManagedResult & {
+        stage?: string;
+    };
 }
 /** The part of one `listBundles` row the in-place update decision reads. */
 export interface ManagedBundleRow {
@@ -64,18 +72,20 @@ export interface OfficialPluginManagerLike {
     installBundle(spec: string, options?: {
         requestId?: string;
         registry?: string;
+        approvedBuilds?: readonly string[];
     }): Promise<ManagedResult>;
     removeBundle(name: string): Promise<ManagedResult>;
     cancelInstall(requestId: string): Promise<unknown>;
     /**
      * Replace an installed bundle with a newer version, in one call. Only dsh
      * 0.2.2 and later: absent on 0.2.1, whose manager has no in-place update, and
-     * every caller must feature-detect it.
+     * every caller must feature-detect it. `approvedBuilds` arrived in 0.2.3.
      */
     updateBundle?(name: string, version: string, options?: {
         registry?: string | null;
         spec?: string;
         requestId?: string;
+        approvedBuilds?: readonly string[];
     }): Promise<ManagedUpdateResult>;
     /** Used with `updateBundle` to learn which bundles it can replace (`update`). */
     listBundles?(): Promise<ManagedBundleRow[]>;

@@ -1,12 +1,12 @@
 {
-  "decoderVersion": "0.7.10+bit-cursor-fix.1",
-  "sourceDateEpoch": 1787279748,
+  "decoderVersion": "0.9.11+bit-cursor-fix.1",
+  "sourceDateEpoch": 1796867128,
   "source": {
     "repository": "https://github.com/mlightcad/libredwg-web.git",
-    "tag": "v0.7.10",
-    "tagObject": "b16efd6b4a42d1d557cf6e2fcef9a1c92d053728",
-    "commit": "5909bd2bb87fa1168838e1295188f3ee603618eb",
-    "tree": "8e6d39794c5e2ff0f55b111476a6d143fca13db0",
+    "tag": "v0.9.11",
+    "tagObject": "f857e12129b14c88112e5c381dcc33d2ca0723fd",
+    "commit": "857217daa0341a87c3462b2c7fe44738fcabb469",
+    "tree": "fc659d94bd660e0eebd13f18627fdaf9979681ee",
     "submodules": [
       {
         "path": "jsmn",
@@ -18,16 +18,20 @@
     "patch": {
       "path": "scripts/cad-host-bit-position-overflow.patch",
       "sha256": "68b7aab5fd85daabfdcaa9262e90cccb56cd51a45398a30a2e368cdd59f121dc",
-      "originalSourceSha256": "64a6025d323d78f90348ca8ca477a1a77a4d77972df33cb94513993539184bcb",
-      "patchedSourceSha256": "ee4af9f872efeb7debe61597713b0c5453a086d3f70c2a3f0656aea12e7acae7"
+      "originalSourceSha256": "ed48e1c4df58b3bb06adcf728e354da0773658cc7009ec5a12d323006b5557de",
+      "patchedSourceSha256": "22c050b64a8367535f3171f8cde4b5b61fd0cc395c7fd02883a3ab4f213301fb"
     },
     "buildScript": {
       "path": "scripts/build-cad-host-clean.sh",
-      "sha256": "65fd2ac17f66728d6b0a4ffec93dd8c387afd2236e98601a6a0387b69d3be5f3"
+      "sha256": "2f6a06ff4b3b34c5bbfe420421144762993875c86b40bf97238aae0ba8913c24"
     },
     "regressionTest": {
       "path": "scripts/cad-host-bit-position.test.c",
       "sha256": "b8c01dd9cdb93b32be85210cc9c12fd12e102534c94f85233f962a09b6205358"
+    },
+    "browserWorker": {
+      "path": "scripts/cad-browser-parser.mjs",
+      "sha256": "ebfce8e35d86b9bc0bea12b2f0a43747747a583dadeba2d16465d9f1ba362d81"
     }
   },
   "toolchain": {
@@ -50,9 +54,7 @@
     "hostAlias": "wasm32-unknown-emscripten",
     "configureArgs": [
       "--enable-release",
-      "--enable-debug",
       "--disable-docs",
-      "--disable-write",
       "--disable-python",
       "--disable-bindings",
       "--disable-shared",
@@ -67,6 +69,7 @@
       "-sINITIAL_MEMORY=1GB",
       "-sMAXIMUM_MEMORY=4GB",
       "-sMALLOC=mimalloc",
+      "-sSTACK_SIZE=5MB",
       "-sEXPORT_ES6=1",
       "-sMODULARIZE=1",
       "-sEXPORT_NAME=createModule",
@@ -78,24 +81,35 @@
       "from": "../wasm/libredwg-web.js",
       "to": "./libredwg-wasm-factory.mjs",
       "imports": 2
-    }
+    },
+    "browserBundler": "esbuild@0.21.5"
   },
   "schema": "agent-pi-dsh/cad-host-clean-build/v1",
   "artifacts": [
     {
       "path": "libredwg-web.mjs",
-      "bytes": 269621,
-      "sha256": "e5def89cdec63b8fb5e7c6e944ebdb3b90c273957ed3709866a5e8ba32875834"
+      "bytes": 308457,
+      "sha256": "15f5fdff16f6bea8ce8f478f011026ce0a586941ba687ced8c93f47099e3555c"
     },
     {
       "path": "libredwg-wasm-factory.mjs",
-      "bytes": 110397,
-      "sha256": "28526db8c9a6f936d877fe42a6647e169406631aee519b49650871642a216fcb"
+      "bytes": 110652,
+      "sha256": "e69de5cf17cf2529b72172dc9c8e27dea0d9368a4231316bf4747f9483e29a97"
     },
     {
       "path": "libredwg-web.wasm",
-      "bytes": 10821107,
-      "sha256": "9f68e44c503730372e04552df703fae9807638448c61dc5b042f5f6f6ae82543"
+      "bytes": 7865675,
+      "sha256": "8803719fbe2f6961e0d90f25d46080c9474d891880970a58bba61e05d19c6b43"
+    },
+    {
+      "path": "cad-browser-parser.mjs",
+      "bytes": 939,
+      "sha256": "ebfce8e35d86b9bc0bea12b2f0a43747747a583dadeba2d16465d9f1ba362d81"
+    },
+    {
+      "path": "libredwg-parser-worker.js",
+      "bytes": 442800,
+      "sha256": "a0205ac4cf91f7161e54d43bd55cfa7303ce8e03ad64b4989ee395a4dd77f72a"
     },
     {
       "path": "GPL-3.0.txt",
@@ -104,15 +118,15 @@
     }
   ],
   "sourceArchive": {
-    "path": "sources/Agent-Pi-DSH-3.8.2-CAD-host-corresponding-source.tar.gz",
-    "bytes": 25450749,
-    "sha256": "c13fb769abb0a61832c86d620e2a0bb849bc69ef43fd634edd900810abb74806"
+    "path": "sources/Agent-Pi-DSH-3.9.6-CAD-host-corresponding-source.tar.gz",
+    "bytes": 24807111,
+    "sha256": "dd7b704bb6668add9959e6996d5de17fe7605c9624cbd78d86619763f930dc02"
   },
   "evidence": {
     "freshCObjects": true,
     "nodeApiTests": {
-      "total": 2,
-      "passed": 2
+      "total": 52,
+      "passed": 52
     },
     "bitPositionTests": {
       "total": 14,

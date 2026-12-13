@@ -7,6 +7,9 @@ import { BODY_STALL_TIMEOUT_MS, HEADERS_TIMEOUT_MS, readBodyWhileProgressing } f
 import { logEvent } from './log.ts'
 import { configuredProxy, marketFetch } from './net.ts'
 import { catalogFromPackage } from './catalog-npm.ts'
+import {
+  discardServed, forgetServedAll, readServed, scheduleServedWrite, type ServedRecord,
+} from './catalog-served-cache.ts'
 import { activeRegion, catalogSourcesFor, routesFor, type CatalogSource, type Region } from './regions.ts'
 import { NPM_NAME_RE } from './sources.ts'
 import {
@@ -49,11 +52,15 @@ export interface RegistryPlugin {
     peerDependencies: Record<string, string>
   }
   /**
-   * npm downloads in the last 30 days, when the entry has a published
-   * package. `null`/absent means "no npm package" — a coverage gap, not a
-   * zero — so sorting must not read it as "less popular than 0".
+   * Registry downloads in the last 30 days (npm + npmmirror when available),
+   * when the entry has a published package. `null`/absent means "no npm
+   * package" — a coverage gap, not a zero — so sorting must not read it as
+   * "less popular than 0".
    */
   downloads?: number | null
+  /** Optional 30-day breakdown between npmjs.org and registry.npmmirror.com. */
+  downloadsNpm?: number | null
+  downloadsNpmmirror?: number | null
   /** Source-reported download window (YYYY-MM-DD), not lifetime totals. */
   downloadsStart?: string | null
   downloadsEnd?: string | null
@@ -216,6 +223,16 @@ export function pluginPreviousNpm(
 
 
 
+type ServedSnapshot = {
+  /** Which source issued this, so a validator is never sent to another one. */
+  key: string
+  etag: string | null
+  modified: string | null
+  /** The published version, for the npm route — its equivalent of an ETag. */
+  version: string | null
+  data: Registry
+}
+
 /**
  * The catalog we were last served, with the validator identifying it.
  *
@@ -226,24 +243,25 @@ export function pluginPreviousNpm(
  * lets the origin answer "still the same" (304) instead of resending a megabyte.
  * `data` below is only returned after the origin confirms it is current.
  *
- * In memory rather than on disk: a restart is rare enough that paying one
- * full download for it costs nothing, and a file would be one more thing
- * that can be found on a machine and mistaken for the catalog itself.
+ * Snapshots are kept per source key so a multi-source public list does not
+ * force a disk re-read of every earlier origin just because the last success
+ * was a fallback.
  *
- * Measured against the live origin (GitHub Pages behind Fastly, which
- * serves both `etag` and `last-modified`): 295 KB and 1.3s unconditional,
- * 0 bytes and 0.5s for a 304. The reporter whose fetch took 9.9s was
- * downloading the full 1.07 MB every time they opened the market.
+ * This map is only the public `fetchCatalog` path (official URL / catalog npm
+ * package — typically 1–3 keys per region). User and policy catalogs go
+ * through `loadExtra` and a separate in-memory cache; they do not add entries
+ * here and are not bounded by `MAX_USER_CATALOGS`. `forgetCatalog()` clears
+ * the map when the region or catalog configuration changes.
+ *
+ * The same snapshots are also written under DSH_HOME (#1338), because the
+ * catalog is now ~20 MB and a restart otherwise pays a full download every
+ * time. Disk does not skip the request and it is not a fallback: a restart
+ * still asks the origin, and a failure is still a failure. A write that
+ * fails is logged and ignored — the load that just succeeded must not
+ * become an error because the disk was full. The file is not named
+ * `plugins.json`, so it cannot be mistaken for the catalog itself.
  */
-let served: {
-  /** Which source issued this, so a validator is never sent to another one. */
-  key: string
-  etag: string | null
-  modified: string | null
-  /** The published version, for the npm route — its equivalent of an ETag. */
-  version: string | null
-  data: Registry
-} | null = null
+const servedByKey = new Map<string, ServedSnapshot>()
 
 let pendingCatalog: { key: string; result: Promise<Registry> } | null = null
 // Each new load or explicit reset supersedes the previous cache writer.
@@ -278,12 +296,28 @@ function asRegistry(value: unknown): Registry {
  * unconditional request. Earlier callers can still receive their own result.
  */
 export function forgetCatalog(): void {
-  served = null
+  servedByKey.clear()
   pendingCatalog = null
   pendingMerged = null
   lastMerged = null
   forgetExtraCatalogs()
+  // Bump before touching disk so an in-flight publish cannot reinstate memory
+  // even when clearing the directory throws (read-only home, Windows lock).
   catalogRevision += 1
+  forgetServedAll()
+}
+
+/**
+ * Drop only the in-memory snapshot, leaving the disk copy in place.
+ *
+ * Tests use this to stand in for a process restart. {@link forgetCatalog}
+ * also deletes the disk copy, which is what a user retry must do.
+ */
+export function resetServedMemoryForTests(): void {
+  servedByKey.clear()
+  pendingCatalog = null
+  pendingMerged = null
+  lastMerged = null
 }
 
 /**
@@ -302,9 +336,9 @@ export function forgetCatalog(): void {
  * published this morning reads as "does not exist". So there is one source
  * now, and a failure is a failure — the caller reports it and offers a
  * retry, which is a state the user can act on. In particular a network
- * failure is NEVER answered from `served`: an origin that cannot be reached
- * has not confirmed anything, and quietly handing back the last catalog
- * would rebuild exactly the fallback this replaced.
+ * failure is NEVER answered from a previous snapshot: an origin that cannot
+ * be reached has not confirmed anything, and quietly handing back the last
+ * catalog would rebuild exactly the fallback this replaced.
  * @throws when the catalog cannot be fetched or does not look like one.
  */
 function loadPublicCatalog(region: Region): Promise<Registry> {
@@ -389,7 +423,7 @@ async function loadMerged(region: Region, config: ReturnType<typeof catalogConfi
     throw new CatalogLoadError(message === '' ? 'no catalog is available' : message, sources)
   }
   const inputs: unknown[] = [publicRegistry, ...extras.map(extra => extra.registry)]
-  const stamp = JSON.stringify([config.policy.allow, config.policy.pins, publicInfo, extras.map(extra => extra.info)])
+  const stamp = JSON.stringify([config.policy.allow, config.policy.deny, config.policy.pins, publicInfo, extras.map(extra => extra.info)])
   if (lastMerged !== null && lastMerged.allow === stamp
     && lastMerged.inputs.length === inputs.length && lastMerged.inputs.every((value, index) => value === inputs[index])) {
     return lastMerged.out
@@ -399,15 +433,66 @@ async function loadMerged(region: Region, config: ReturnType<typeof catalogConfi
     publicInfo: publicResult === null ? null : publicInfo,
     extras,
     allow: config.policy.allow,
+    deny: config.policy.deny,
     pins: config.policy.pins,
   })
   lastMerged = { inputs, allow: stamp, out }
   return out
 }
 
+/**
+ * The snapshot this source may revalidate, from memory or from disk.
+ *
+ * Read inside the source loop, not once for the whole list: the first source
+ * can fail and a later one still have a saved body. A disk record is parsed
+ * again here; a shape that is no longer a catalog is a miss, not an error,
+ * and the unusable file is discarded so the next start does not re-read it.
+ */
+function reusableFor(key: string): ServedSnapshot | null {
+  const memory = servedByKey.get(key)
+  if (memory !== undefined) return memory
+  const disk = readServed(key)
+  if (disk === null) return null
+  try {
+    const snapshot: ServedSnapshot = {
+      key: disk.key,
+      etag: disk.etag,
+      modified: disk.modified,
+      version: disk.version,
+      data: asRegistry(disk.data),
+    }
+    servedByKey.set(key, snapshot)
+    return snapshot
+  } catch {
+    discardServed(key)
+    return null
+  }
+}
+
+/** True when the origin left something a restart can send back as a validator. */
+function hasValidator(snapshot: ServedSnapshot): boolean {
+  return snapshot.etag != null || snapshot.modified != null || snapshot.version != null
+}
+
+/** Remember a body the origin just confirmed. `persist` is false when the disk copy is already that body. */
+function publishServed(revision: number, snapshot: ServedSnapshot, persist: boolean): void {
+  if (revision !== catalogRevision) return
+  servedByKey.set(snapshot.key, snapshot)
+  // A 200 with no etag, last-modified, or npm version cannot be revalidated
+  // after a restart — writing ~20 MB would only pay for a full download later.
+  if (!persist || !hasValidator(snapshot)) return
+  const record: ServedRecord = {
+    key: snapshot.key,
+    etag: snapshot.etag,
+    modified: snapshot.modified,
+    version: snapshot.version,
+    data: snapshot.data,
+  }
+  scheduleServedWrite(record)
+}
+
 async function fetchCatalog(region: Region, ownSources: number, catalogSources: CatalogSource[], revision: number): Promise<Registry> {
   const started = Date.now()
-  const previous = served
   let last: unknown
   let attempts = 0
   /**
@@ -434,6 +519,9 @@ async function fetchCatalog(region: Region, ownSources: number, catalogSources: 
   // neither the probe nor the decision to change.
   for (const [sourceIndex, source] of catalogSources.entries()) {
     const key = sourceKey(source)
+    // Once per source, not once per attempt. A retry must not parse the
+    // saved catalog a second time before the origin has answered.
+    const reusable = reusableFor(key)
     const servedBy = <T>(data: T): T => {
       if (sourceIndex >= ownSources) {
         logEvent('warn', 'registry', `catalog: the ${region} sources did not answer; read the catalog package from ${key} instead (#891)`)
@@ -458,16 +546,18 @@ async function fetchCatalog(region: Region, ownSources: number, catalogSources: 
         // A validator only ever goes back to the source that issued it.
         // Carried across a region switch it could earn a "not modified" from
         // an origin whose body we have never seen.
-        const reusable = previous?.key === key ? previous : null
         if (source.kind === 'npm') {
           const { version, data } = await catalogFromPackage(
             source.registry, source.pkg, reusable?.version ?? undefined,
           )
           // `data === null` means the published version is the one in hand.
-          if (data === null && reusable !== null) return servedBy(reusable.data)
+          if (data === null && reusable !== null) {
+            publishServed(revision, { key, etag: null, modified: null, version, data: reusable.data }, false)
+            return servedBy(reusable.data)
+          }
           if (data === null) throw new Error('the catalog package reported no change with nothing to reuse')
           const parsed = asRegistry(data)
-          if (revision === catalogRevision) served = { key, etag: null, modified: null, version, data: parsed }
+          publishServed(revision, { key, etag: null, modified: null, version, data: parsed }, true)
           return servedBy(parsed)
         }
         // ETag first: it is exact, while a date has one-second resolution and
@@ -501,17 +591,22 @@ async function fetchCatalog(region: Region, ownSources: number, catalogSources: 
           // Guarded anyway: answering a 304 with nothing to reuse would
           // otherwise surface as a confusing parse error on an empty body.
           if (reusable === null) throw new Error('the catalog answered "not modified" with nothing to revalidate')
+          publishServed(revision, {
+            key,
+            etag: reusable.etag,
+            modified: reusable.modified,
+            version: null,
+            data: reusable.data,
+          }, false)
           return servedBy(reusable.data)
         }
         if (!res.ok) throw new Error(`HTTP ${String(res.status)}`)
         const data = asRegistry(JSON.parse(new TextDecoder().decode(
           await readBodyWhileProgressing(res, BODY_STALL_TIMEOUT_MS),
         )))
-        if (revision === catalogRevision) {
-          served = {
-            key, etag: res.headers.get('etag'), modified: res.headers.get('last-modified'), version: null, data,
-          }
-        }
+        publishServed(revision, {
+          key, etag: res.headers.get('etag'), modified: res.headers.get('last-modified'), version: null, data,
+        }, true)
         return servedBy(data)
       } catch (error) {
         last = error
@@ -569,8 +664,8 @@ export function describeFetchFailure(
 }
 
 export function applyAgentPiUniverPolicy(registry: Registry): Registry {
-  const bundled: RegistryPlugin = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office', added: '2026-09-16', description: { zh: '官方 Office 插件 0.6.2 已预装，可创建、编辑和预览文档、表格及演示文稿；完整保留上游组件及许可证。', en: 'Official Office plugin 0.6.2 is preinstalled for creating, editing and previewing docs, sheets and slides; upstream components and licenses are retained.' } }
-  const plugins = registry.plugins.map(plugin => plugin.name === bundled.name || plugin.npm === bundled.npm ? { ...plugin, description: bundled.description } : plugin)
-  if (!plugins.some(plugin => plugin.name === bundled.name || plugin.npm === bundled.npm)) plugins.push(bundled)
+  const office: RegistryPlugin = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office', added: '2026-09-16', description: { zh: '官方 Office 插件，可按需安装。支持创建、编辑和预览文档、表格及演示文稿。', en: 'Official Office plugin available on demand for creating, editing and previewing docs, sheets and slides.' } }
+  const plugins = registry.plugins.map(plugin => plugin.name === office.name || plugin.npm === office.npm ? { ...plugin, description: office.description } : plugin)
+  if (!plugins.some(plugin => plugin.name === office.name || plugin.npm === office.npm)) plugins.push(office)
   return { ...registry, count: plugins.length, plugins }
 }

@@ -37,7 +37,7 @@ const AP_I18N = {
     'wb.projects': '项目',
     'wb.pickProject': '选择一个项目',
     'wb.moduleErrors': '有 {n} 个模块定义文件加载失败（见模块管理）。',
-    'module.tender': '投标全流程',
+    'module.tender': '通用投标',
     'module.delivery': '实施控制',
     'module.investment': '投资尽调',
     'create.close': '关闭',
@@ -356,7 +356,7 @@ const AP_I18N = {
     'wb.projects': 'Projects',
     'wb.pickProject': 'Select a project',
     'wb.moduleErrors': '{n} module definition file(s) failed to load. See Modules.',
-    'module.tender': 'Tender process',
+    'module.tender': 'General tender workflow',
     'module.delivery': 'Delivery control',
     'module.investment': 'Investment review',
     'create.close': 'Close',
@@ -816,4 +816,63 @@ const FILE_ACTION_I18N = {
   },
 }
 for (const [locale, messages] of Object.entries(FILE_ACTION_I18N)) Object.assign(AP_I18N[locale], messages)
+const KB_MENU_I18N = {
+  zh: {
+    'kb.menuScope': '搜索并勾选本次会话要使用的文档', 'kb.menuCount': '本会话已选 {n} 项', 'kb.menuEmpty': '没有可显示的文档',
+    'kb.menuFailed': '知识库选择未保存，请重试', 'kb.menuRetry': '重试',
+  },
+  en: {
+    'kb.menuScope': 'Find documents to use in this chat', 'kb.menuCount': '{n} selected for this chat', 'kb.menuEmpty': 'No documents to show',
+    'kb.menuFailed': 'Knowledge selection not saved. Try again.', 'kb.menuRetry': 'Retry',
+  },
+  es: {
+    'kb.menuScope': 'Buscar documentos para este chat', 'kb.menuCount': '{n} en este chat', 'kb.menuEmpty': 'No hay documentos',
+    'kb.menuFailed': 'No se guardó la selección. Vuelve a intentarlo.', 'kb.menuRetry': 'Reintentar', 'kb.clear': 'Borrar',
+    'kb.pendingChip': 'Pendiente', 'kb.parsingChip': 'Procesando', 'kb.failedChip': 'Error',
+    'kb.cat.规范': 'Normas', 'kb.cat.合同': 'Contratos', 'kb.cat.范文': 'Ejemplos', 'kb.cat.方法标准': 'Métodos', 'kb.cat.用户模板': 'Plantillas', 'kb.cat.自定义': 'Personalizado', 'kb.cat.未分类': 'Sin categoría', 'kb.cat.用户模版': 'Plantillas',
+  },
+  fr: {
+    'kb.menuScope': 'Rechercher des documents pour cette discussion', 'kb.menuCount': '{n} pour cette discussion', 'kb.menuEmpty': 'Aucun document',
+    'kb.menuFailed': 'Sélection non enregistrée. Réessayez.', 'kb.menuRetry': 'Réessayer', 'kb.clear': 'Effacer',
+    'kb.pendingChip': 'En attente', 'kb.parsingChip': 'En cours', 'kb.failedChip': 'Échec',
+    'kb.cat.规范': 'Normes', 'kb.cat.合同': 'Contrats', 'kb.cat.范文': 'Exemples', 'kb.cat.方法标准': 'Méthodes', 'kb.cat.用户模板': 'Modèles', 'kb.cat.自定义': 'Personnalisé', 'kb.cat.未分类': 'Sans catégorie', 'kb.cat.用户模版': 'Modèles',
+  },
+  de: {
+    'kb.menuScope': 'Dokumente für diesen Chat suchen', 'kb.menuCount': '{n} für diesen Chat', 'kb.menuEmpty': 'Keine Dokumente',
+    'kb.menuFailed': 'Auswahl nicht gespeichert. Bitte erneut versuchen.', 'kb.menuRetry': 'Erneut versuchen', 'kb.clear': 'Leeren',
+    'kb.pendingChip': 'Ausstehend', 'kb.parsingChip': 'In Bearbeitung', 'kb.failedChip': 'Fehler',
+    'kb.cat.规范': 'Normen', 'kb.cat.合同': 'Verträge', 'kb.cat.范文': 'Beispiele', 'kb.cat.方法标准': 'Methoden', 'kb.cat.用户模板': 'Vorlagen', 'kb.cat.自定义': 'Benutzerdefiniert', 'kb.cat.未分类': 'Ohne Kategorie', 'kb.cat.用户模版': 'Vorlagen',
+  },
+  ja: {
+    'kb.menuScope': 'この会話で使う文書を検索', 'kb.menuCount': 'この会話で {n} 件選択', 'kb.menuEmpty': '表示する文書がありません',
+    'kb.menuFailed': '選択を保存できませんでした。再試行してください。', 'kb.menuRetry': '再試行', 'kb.clear': 'クリア',
+    'kb.pendingChip': '待機中', 'kb.parsingChip': '解析中', 'kb.failedChip': '失敗',
+    'kb.cat.规范': '規格', 'kb.cat.合同': '契約', 'kb.cat.范文': '文例', 'kb.cat.方法标准': '手法・基準', 'kb.cat.用户模板': 'テンプレート', 'kb.cat.自定义': 'カスタム', 'kb.cat.未分类': '未分類', 'kb.cat.用户模版': 'テンプレート',
+  },
+  ko: {
+    'kb.menuScope': '이 대화에서 사용할 문서 검색', 'kb.menuCount': '이 대화에서 {n}개 선택', 'kb.menuEmpty': '표시할 문서 없음',
+    'kb.menuFailed': '선택을 저장하지 못했습니다. 다시 시도하세요.', 'kb.menuRetry': '다시 시도', 'kb.clear': '지우기',
+    'kb.pendingChip': '대기 중', 'kb.parsingChip': '처리 중', 'kb.failedChip': '실패',
+    'kb.cat.规范': '규격', 'kb.cat.合同': '계약', 'kb.cat.范文': '예시', 'kb.cat.方法标准': '방법 및 기준', 'kb.cat.用户模板': '템플릿', 'kb.cat.自定义': '사용자 지정', 'kb.cat.未分类': '미분류', 'kb.cat.用户模版': '템플릿',
+  },
+  pt: {
+    'kb.menuScope': 'Pesquisar documentos para esta conversa', 'kb.menuCount': '{n} nesta conversa', 'kb.menuEmpty': 'Nenhum documento',
+    'kb.menuFailed': 'Seleção não salva. Tente novamente.', 'kb.menuRetry': 'Tentar novamente', 'kb.clear': 'Limpar',
+    'kb.pendingChip': 'Pendente', 'kb.parsingChip': 'Analisando', 'kb.failedChip': 'Falha',
+    'kb.cat.规范': 'Normas', 'kb.cat.合同': 'Contratos', 'kb.cat.范文': 'Exemplos', 'kb.cat.方法标准': 'Métodos', 'kb.cat.用户模板': 'Modelos', 'kb.cat.自定义': 'Personalizado', 'kb.cat.未分类': 'Sem categoria', 'kb.cat.用户模版': 'Modelos',
+  },
+  ru: {
+    'kb.menuScope': 'Найти документы для этого чата', 'kb.menuCount': 'В этом чате выбрано {n}', 'kb.menuEmpty': 'Нет документов',
+    'kb.menuFailed': 'Выбор не сохранён. Повторите попытку.', 'kb.menuRetry': 'Повторить', 'kb.clear': 'Сбросить',
+    'kb.pendingChip': 'Ожидание', 'kb.parsingChip': 'Обработка', 'kb.failedChip': 'Ошибка',
+    'kb.cat.规范': 'Стандарты', 'kb.cat.合同': 'Договоры', 'kb.cat.范文': 'Примеры', 'kb.cat.方法标准': 'Методики', 'kb.cat.用户模板': 'Шаблоны', 'kb.cat.自定义': 'Пользовательские', 'kb.cat.未分类': 'Без категории', 'kb.cat.用户模版': 'Шаблоны',
+  },
+  ar: {
+    'kb.menuScope': 'ابحث عن مستندات لهذه المحادثة', 'kb.menuCount': 'المحدد لهذه المحادثة {n}', 'kb.menuEmpty': 'لا توجد مستندات',
+    'kb.menuFailed': 'تعذّر حفظ الاختيار. أعد المحاولة.', 'kb.menuRetry': 'إعادة المحاولة', 'kb.clear': 'مسح',
+    'kb.pendingChip': 'قيد الانتظار', 'kb.parsingChip': 'جارٍ التحليل', 'kb.failedChip': 'فشل',
+    'kb.cat.规范': 'المواصفات', 'kb.cat.合同': 'العقود', 'kb.cat.范文': 'الأمثلة', 'kb.cat.方法标准': 'المنهجيات', 'kb.cat.用户模板': 'القوالب', 'kb.cat.自定义': 'مخصّص', 'kb.cat.未分类': 'بلا تصنيف', 'kb.cat.用户模版': 'القوالب',
+  },
+}
+for (const [locale, messages] of Object.entries(KB_MENU_I18N)) Object.assign(AP_I18N[locale], messages)
 export { AP_I18N, AP_LANGUAGE_DEFINITIONS }

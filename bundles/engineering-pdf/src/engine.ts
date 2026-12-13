@@ -128,6 +128,17 @@ export class EngineeringPdfEngine {
     return task
   }
 
+  async drawingPage<T>(cwd: string, path: string, number: number, inspect: (input: {
+    page: any; pdf: any; source: PdfSource; pdfjs: any; text: { items: PdfTextItem[] }; signal: AbortSignal
+  }) => Promise<T>) {
+    const signal = AbortSignal.timeout(PDF_LIMITS.timeoutMs)
+    const { entry: { pdf, source } } = await this.open(cwd, path, signal)
+    if (number > source.pageCount) throw new RangeError('请求页码超过 PDF 实际页数。')
+    const page = await pdf.getPage(number)
+    const text = await extractText(page, { action: 'text', path, page: number, offset: 0, limit: PDF_LIMITS.textBatch }, signal)
+    return inspect({ page, pdf, source, pdfjs: (await runtime()).pdfjs, text, signal })
+  }
+
   async dispose() {
     this.disposed = true
     this.activeController?.abort(new Error('工程 PDF 插件已停止。'))

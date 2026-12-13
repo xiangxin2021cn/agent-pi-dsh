@@ -131,6 +131,14 @@ test('disk pages reuse the validated index and rebuild a broken summary instead 
     assert.deepEqual(third.page, second.page)
     assert.deepEqual(readFileSync(summaryPath), summary)
     assert.equal(statSync(summaryPath).mtimeMs, modified)
+    const stale = JSON.parse(summary.toString())
+    stale.index.parser.version = '1.14.3'
+    stale.index.inventory.unknownRecords = 0
+    writeFileSync(summaryPath, JSON.stringify(stale))
+    const upgraded = await readCadDrawing(w.root, 'drawing.dxf', indexed)
+    assert.equal(upgraded.disk?.cached, false)
+    assert.equal(upgraded.index.parser.version, '1.16.21')
+    assert.equal(upgraded.index.inventory.unknownRecords, 1)
     writeFileSync(summaryPath, '{ broken index summary')
     const rebuilt = await executeCadRead(args, w.root, indexed)
     assert.ok('page' in rebuilt && rebuilt.page)

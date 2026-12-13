@@ -43,18 +43,33 @@ export const NO_POLICY = Object.freeze({
     publicCatalog: true,
     userCatalogs: true,
     allow: null,
+    deny: [],
     mirrors: {},
     pins: {},
     telemetry: true,
     comments: true,
     externalImages: true,
+    sponsors: true,
+    selfUpdate: true,
+    submitUrl: null,
     problems: [],
 });
 export const CATALOG_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 /** The public catalog's own id: reserved, so a private source can never pose as it. */
 export const PUBLIC_SOURCE_ID = 'public';
+/** Optional policy path declared in cordis.yml (`Config.policy`); below env and OS admin paths. */
+let configPolicyPath = null;
+/** Install or clear the policy file path declared in cordis.yml. Returns the previous value. */
+export function setConfigPolicyPath(path) {
+    const previous = configPolicyPath;
+    const trimmed = typeof path === 'string' ? path.trim() : '';
+    configPolicyPath = trimmed !== '' && isAbsolute(trimmed) ? trimmed : null;
+    if (configPolicyPath !== previous)
+        resetPolicyCache();
+    return previous;
+}
 /** Candidate policy files in precedence order. */
-export function policyLocations(env = process.env, platform = process.platform, home = resolveDshHome()) {
+export function policyLocations(env = process.env, platform = process.platform, home = resolveDshHome(), configPath = configPolicyPath) {
     const out = [];
     const explicit = env.DSH_MARKET_POLICY?.trim();
     if (explicit !== undefined && explicit !== '')
@@ -67,6 +82,9 @@ export function policyLocations(env = process.env, platform = process.platform, 
     else {
         out.push('/etc/dsh-market/policy.json');
     }
+    const configured = typeof configPath === 'string' ? configPath.trim() : '';
+    if (configured !== '' && isAbsolute(configured))
+        out.push(configured);
     out.push(join(home, 'dsh-market', 'policy.json'));
     return out;
 }
@@ -157,6 +175,32 @@ function readAllow(value, problems) {
     }
     return value.map(item => item.trim()).filter(item => item !== '');
 }
+function readDeny(value, problems) {
+    if (value === undefined)
+        return { deny: [], invalid: false };
+    if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) {
+        // The unsafe reading of a broken denylist is "block nothing".
+        problems.push('"deny" 不是文字列表，出于安全现在不能安装任何插件 / "deny" is not a list of strings, so for safety nothing can be installed right now');
+        return { deny: [], invalid: true };
+    }
+    return { deny: value.map(item => item.trim()).filter(item => item !== ''), invalid: false };
+}
+function readSubmitUrl(value, problems) {
+    if (value === undefined)
+        return null;
+    if (value === false)
+        return false;
+    if (typeof value === 'string') {
+        const href = asHttpUrl(value);
+        if (href !== null) {
+            const parsed = new URL(href);
+            if (parsed.username === '' && parsed.password === '')
+                return href;
+        }
+    }
+    problems.push('"submitUrl" 应该是有效的网址或 false，已忽略 / "submitUrl" should be a valid URL without credentials or false and was ignored');
+    return null;
+}
 function readMirrors(value, problems) {
     if (value === undefined)
         return {};
@@ -221,23 +265,29 @@ export function readPolicyFields(doc, path) {
         problems.push(`"${key}" 应该是 true 或 false，已忽略 / "${key}" should be true or false and was ignored`);
         return true;
     };
+    const allowRaw = readAllow(doc.allow, problems);
+    const denyRead = readDeny(doc.deny, problems);
     return {
         path,
         catalogs: readCatalogs(doc.catalogs, problems),
         publicCatalog: flag('publicCatalog'),
         userCatalogs: flag('userCatalogs'),
-        allow: readAllow(doc.allow, problems),
+        allow: denyRead.invalid ? [] : allowRaw,
+        deny: denyRead.deny,
         mirrors: readMirrors(doc.mirrors, problems),
         pins: readPins(doc.pins, problems),
         telemetry: flag('telemetry'),
         comments: flag('comments'),
         externalImages: flag('externalImages'),
+        sponsors: flag('sponsors'),
+        selfUpdate: flag('selfUpdate'),
+        submitUrl: readSubmitUrl(doc.submitUrl, problems),
         problems: problems.map(bilingual),
     };
 }
 /** Read the first policy file that exists. Pure apart from the file reads. */
-export function loadPolicy(env = process.env, platform = process.platform, home = resolveDshHome()) {
-    const path = policyLocations(env, platform, home).find(candidate => existsSync(candidate));
+export function loadPolicy(env = process.env, platform = process.platform, home = resolveDshHome(), configPath = configPolicyPath) {
+    const path = policyLocations(env, platform, home, configPath).find(candidate => existsSync(candidate));
     if (path === undefined)
         return NO_POLICY;
     try {
@@ -313,14 +363,19 @@ export function globMatch(pattern, text) {
     const re = new RegExp(`^${pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/gu, String.raw `\$&`)).join('.*')}$`, 'iu');
     return re.test(text);
 }
-/**
- * What the browser needs to know to reflect the policy: only the switches an
- * administrator turned OFF. Empty — and so absent from the response — for
- * everyone with no policy. The server enforces; the page only follows.
- */
 export function clientPolicy(policy = getPolicy()) {
+    const submitUrl = policy.submitUrl === false
+        ? false
+        : typeof policy.submitUrl === 'string'
+            ? policy.submitUrl
+            : !policy.publicCatalog
+                ? false
+                : undefined;
     return {
         ...(policy.externalImages ? {} : { externalImages: false }),
         ...(policy.comments ? {} : { comments: false }),
+        ...(policy.sponsors ? {} : { sponsors: false }),
+        ...(policy.selfUpdate ? {} : { selfUpdate: false }),
+        ...(submitUrl === undefined ? {} : { submitUrl }),
     };
 }

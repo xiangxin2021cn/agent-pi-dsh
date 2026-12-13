@@ -63,7 +63,8 @@ test('new CAD namespace uses the verified host decoder while preserving the orig
   assert.equal(newWasm.mime, 'application/wasm')
   assert.deepEqual(newWasm.body, readFileSync(expectedPath))
   assert.notDeepEqual(oldWasm.body, newWasm.body)
-  for (const name of ['index.html', 'workers/libredwg-parser-worker.js', 'resources/fonts/fonts.json']) {
+  assert.equal(cadViewerAssetPath('host-decoder/workers/libredwg-parser-worker.js'), resolve(here, '../lib/cad-decoder/libredwg-parser-worker.js'))
+  for (const name of ['index.html', 'resources/fonts/fonts.json']) {
     assert.deepEqual(readCadViewerAsset('host-decoder/' + name)?.body, readCadViewerAsset(name)?.body)
   }
   const http = readFileSync(join(here, '../src/http.ts'), 'utf8')

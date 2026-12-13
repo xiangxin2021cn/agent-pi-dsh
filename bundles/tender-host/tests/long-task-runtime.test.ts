@@ -232,6 +232,28 @@ for (const unknownCost of [false, true]) test(`a restored legacy currency ceilin
   assert.deepEqual(longTaskStatus(f.cwd, f.project, 'main').run!.usage, before.usage)
 })
 
+test('identical recovery drafts wait for the person after a fruitless retry and do not reset usage', t => {
+  const f = fixture(t)
+  const first = f.dispatch()
+  recordLongTaskUsage(f.cwd, f.project, { sessionId: 'main', sourceSessionId: 'main', eventId: 'one', usage: { inputTokens: 100, outputTokens: 20 } })
+  const next = f.reconcile({ completedAttemptId: first.id })
+  assert.equal(next.phase, 'ready')
+  const retry = next.attempt!
+  const intent = { sessionId: 'main', attemptId: retry.id, key: retry.key, messageId: 'retry' }
+  markLongTaskDispatchIntent(f.cwd, f.project, intent)
+  markLongTaskDispatched(f.cwd, f.project, intent)
+  const waiting = f.reconcile({ completedAttemptId: retry.id })
+  assert.equal(waiting.phase, 'needs_review')
+  assert.equal(waiting.draft, undefined)
+  assert.equal(f.reconcile().run!.attempts.length, 2)
+  f.write(0)
+  const key = dispatchFingerprint(loadBoard(f.cwd, f.project.projectId).stages.first!)
+  const resumed = startLongTask(f.cwd, f.project, { sessionId: 'main', stageId: 'first', key, draft: 'Finish the remaining output' })
+  assert.equal(resumed.phase, 'ready')
+  assert.equal(resumed.run!.noProgress, 0)
+  assert.equal(resumed.run!.usage.tokens, 120)
+})
+
 test('no-progress counts real settled attempts once, not polling or telemetry', t => {
   const f = fixture(t); f.start({ maxNoProgress: 2 })
   const first = f.dispatch()

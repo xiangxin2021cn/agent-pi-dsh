@@ -1,6 +1,6 @@
 # Construction methodology depth guide (generic)
 
-Use this as a **depth / TOC standard** for execution planning when the project is not bound to a jurisdiction-specific sample report (e.g. N2-18).
+Use this as a **depth / TOC standard** for execution planning when the project is not bound to a jurisdiction-specific sample report.
 
 ## Expected coverage (adapt to the tender)
 

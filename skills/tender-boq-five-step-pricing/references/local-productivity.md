@@ -2,7 +2,7 @@
 
 Daily output is not a national constant. The same grader-and-roller gang does not produce the same m³/day in eThekwini rain, Highveld frost, Karoo haul, or a night-shift possession. Copying the C5.1 illustration (`2,500 m³/天`, `0.25` weather factor) or an inapplicable highway norm / plant brochure is a pricing error. Chinese norms are valid inputs only when the current project supports their scope and version.
 
-Write `当地工效尽调.md` in `Agent Pi Outputs/<projectId>/boq-pricing/` before `complete_stage`. It is part of the same hard gate as the supplier pack. If local pages and RFQs cannot be completed, `tender_evidence waive_pricing` plus `组价依据说明.md` may release the stage — planning then uses **derived** outputs and must keep that label.
+When productivity analysis is in scope, record verified inputs in `当地工效尽调.md` under `Agent Pi Outputs/<projectId>/boq-pricing/`. If local pages or supplier evidence are missing, describe limitations in `组价依据说明.md`. The user can choose `核对缺口并继续`. Keep derived outputs labelled in planning.
 
 ## Ladder (do not skip rungs)
 

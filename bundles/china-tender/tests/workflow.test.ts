@@ -1,23 +1,29 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import { apply } from '../src/index.ts'
 import { chinaTenderWorkflow } from '../src/workflow.ts'
 import { WorkbenchRegistry } from '../../../packages/business-projects/workbench-registry.ts'
 import { createBusinessProject, listBusinessProjects } from '../../../packages/business-projects/index.ts'
 import { CapabilityRegistry } from '../../../packages/professional-tasks/capabilities.ts'
-import { bindProjectSession, completeStage } from '../../tender-host/src/orchestration.ts'
-import { workflowForCreation, workflowFor } from '../../tender-host/src/modules.ts'
+import { bindProjectSession, completeStage, loadBoard, saveBoard, stageStatePath, workbenchSnapshot } from '../../tender-host/src/orchestration.ts'
+import { WORKFLOWS } from '../../tender-host/src/workflows.ts'
+import { assertModuleEnabled, workflowForCreation, workflowFor } from '../../tender-host/src/modules.ts'
 import { registerEngineering } from '../../engineering/src/plugin.ts'
 import { hash } from '../../engineering/src/store.ts'
 import { registerTaskGuide } from '../../task-guide/src/plugin.ts'
 
-test('China workflow is independent, sequential, and requires actual review deliverables', () => {
+test('new tender projects share one entry and legacy snapshots retain their own stage sequence', () => {
   const registry = new WorkbenchRegistry()
-  registry.registerModule({ owner: 'dsh-agent-pi-china-tender', workflow: chinaTenderWorkflow })
-  const workflow = registry.run(() => workflowForCreation('china-tender'))
+  registry.registerModule({ owner: 'dsh-agent-pi-workbench-tender', workflow: WORKFLOWS.tender })
+  registry.run(() => {
+    assert.equal(workflowForCreation('tender').labelZh, '通用投标')
+    assert.throws(() => workflowForCreation('china-tender'), /合并/)
+    assert.doesNotThrow(() => assertModuleEnabled('china-tender'))
+  })
+  const workflow = chinaTenderWorkflow
   assert.equal(workflow.stages.length, 7)
   assert.equal(workflow.controlProfile, undefined)
   assert.equal(workflow.setupStageId, undefined, 'first stage is conversational analysis, not a setup form')
@@ -28,7 +34,24 @@ test('China workflow is independent, sequential, and requires actual review deli
   assert.doesNotMatch(JSON.stringify(workflow), /SANRAL|COTO|FIDIC|ZAR/)
 })
 
-test('real lifecycle creates a China project, links provider findings and retains both workflow and history after unload', async t => {
+test('a legacy board survives writing a general tender project with the same id', t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'legacy-board-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const old = loadBoard(cwd, 'shared', 'china-tender')
+  old.currentStageId = 'cn-project-basis'
+  const path = stageStatePath(cwd, 'shared')
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(old))
+  assert.equal(loadBoard(cwd, 'shared', 'china-tender').currentStageId, 'cn-project-basis')
+  const generic = loadBoard(cwd, 'shared', 'tender')
+  assert.equal(generic.currentStageId, undefined)
+  generic.currentStageId = 'project-setup'
+  saveBoard(cwd, generic)
+  assert.equal(loadBoard(cwd, 'shared', 'tender').currentStageId, 'project-setup')
+  assert.equal(loadBoard(cwd, 'shared', 'china-tender').currentStageId, 'cn-project-basis')
+})
+
+test('legacy China project opens under general tender, links provider findings and retains both workflow and history after unload', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'china-workbench-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const workbench = new WorkbenchRegistry(), professionalCapabilities = new CapabilityRegistry()
@@ -49,8 +72,15 @@ test('real lifecycle creates a China project, links provider findings and retain
   agents.set('main', agent)
   const taskGuide = registerTaskGuide(ctx, value => value, cwd), engineering = registerEngineering(ctx, value => value)
   apply({ engineering, effect, inject: (_deps: string[], callback: (scope: any) => void) => callback({ workbench, professionalCapabilities, effect }) })
-  const workflow = workbench.run(() => workflowForCreation('china-tender'))
+  const workflow = chinaTenderWorkflow
+  const removeTender = workbench.registerModule({ owner: 'dsh-agent-pi-workbench-tender', workflow: WORKFLOWS.tender })
   const project = createBusinessProject({ workspaceRootPath: cwd, rootPath: cwd, createDirectory: false, module: workflow.module, projectId: 'cn-project', name: '中国工程采购', workflowId: workflow.id, workflowSnapshot: workflow, projectGoal: workflow.projectGoal, terminalDeliverables: workflow.terminalDeliverables })
+  const snapshot = workbench.run(() => workbenchSnapshot(cwd, 'tender'))
+  assert.deepEqual(snapshot.modules.map(row => row.id), ['tender'])
+  assert.equal(snapshot.projects[0].project.module, 'china-tender')
+  assert.deepEqual(snapshot.projects[0].workflow, workflow)
+  assert.deepEqual(workflowFor({ ...project, workflowSnapshot: undefined }), workflow)
+  removeTender()
   bindProjectSession(cwd, project, 'main', workflow.stages[0].id)
   assert.throws(() => completeStage(cwd, project, workflow.stages[0].id), /缺阶段总报告/)
   writeFileSync(join(cwd, 'requirements.txt'), '资格证明要求，实际核验尚缺')
@@ -70,7 +100,7 @@ test('real lifecycle creates a China project, links provider findings and retain
   for (const dispose of disposers.reverse()) dispose()
   assert.equal(workbench.list().length, 0)
   assert.equal(professionalCapabilities.list().length, 0)
-  assert.throws(() => workbench.run(() => workflowForCreation('china-tender')), /disabled or unavailable/)
+  assert.throws(() => workbench.run(() => assertModuleEnabled('china-tender')), /disabled or unavailable/)
   const retained = listBusinessProjects(cwd, 'china-tender')
   assert.equal(retained.length, 1)
   assert.deepEqual(workbench.run(() => workflowFor(retained[0]!)), chinaTenderWorkflow)

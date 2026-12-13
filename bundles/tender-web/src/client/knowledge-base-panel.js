@@ -48,6 +48,15 @@ export function createKnowledgeBasePanel(dependencies) {
     let draftKey = newDraftKey()
     const kbDraftKey = () => draftKey
     const pendingSelections = new Map()
+    const listeners = new Set()
+    function subscribeSelection(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+    function useKbTask(sessionId) {
+      const published = React.useSyncExternalStore(subscribeSelection, () => kbTaskStore().bySession[sessionId])
+      return published || kbTaskOf(sessionId)
+    }
     function kbSessionKey(sessionId) {
       const sid = String(sessionId || '').trim()
       return sid && sid !== 'active' ? sid : draftKey
@@ -78,13 +87,14 @@ export function createKnowledgeBasePanel(dependencies) {
     function kbTaskStore() {
       return window.__apKbTask || (window.__apKbTask = { bySession: {} })
     }
-    function publishKbTask(sessionId, slugs, entries, templateBindings) {
+    function publishKbTask(sessionId, slugs, entries, templateBindings, status = '') {
       const sid = kbSessionKey(sessionId)
       const picked = (entries || []).filter((entry) => entry && slugs.indexOf(entry.slug) >= 0)
       const bindings = normalizeTemplateBindings(templateBindings === undefined ? kbTaskStore().bySession[sid]?.templateBindings || readTemplateBindings(sid, slugs || []) : templateBindings, slugs || [])
-      kbTaskStore().bySession[sid] = { slugs: (slugs || []).slice(), entries: picked, templateBindings: bindings }
+      kbTaskStore().bySession[sid] = { slugs: (slugs || []).slice(), entries: picked, templateBindings: bindings, status }
       writeKbTaskSlugs(sid, slugs)
       try { sessionStorage.setItem(kbTemplateStorageKey(sid), JSON.stringify(bindings)) } catch { /* ignore */ }
+      listeners.forEach(listener => listener())
     }
     function kbTaskOf(sessionId) {
       const sid = kbSessionKey(sessionId)
@@ -96,14 +106,15 @@ export function createKnowledgeBasePanel(dependencies) {
     function kbTemplateSelectionKey(sessionId) { return JSON.stringify(kbTaskOf(sessionId).templateBindings) }
     function persistKbTask(sessionId, slugs, entries, cwd, templateBindings) {
       const sid = kbSessionKey(sessionId)
-      publishKbTask(sid, slugs, entries, templateBindings)
+      publishKbTask(sid, slugs, entries, templateBindings, sid === draftKey ? '' : 'saving')
       if (sid === draftKey) return Promise.resolve(slugs)
       const published = kbTaskStore().bySession[sid]
       const previous = pendingSelections.get(sid) || Promise.resolve()
       const request = previous.catch(() => {}).then(() => api('/api/agent-pi/kb', cwd || '', {
         method: 'POST', body: JSON.stringify({ action: 'select', slugs, sessionId: sid, templateBindings: published.templateBindings }),
       })).then((body) => {
-        if (kbTaskStore().bySession[sid] === published && body && Array.isArray(body.selectedSlugs)) {
+        if (!Array.isArray(body?.selectedSlugs)) throw new Error(tAp('kb.menuFailed'))
+        if (kbTaskStore().bySession[sid] === published) {
           publishKbTask(sid, body.selectedSlugs.map(String), entries, Array.isArray(body.templateBindings) ? body.templateBindings : published.templateBindings)
         }
         return kbTaskOf(sid).slugs
@@ -111,7 +122,9 @@ export function createKnowledgeBasePanel(dependencies) {
       pendingSelections.set(sid, request)
       request.then(() => {
         if (pendingSelections.get(sid) === request) pendingSelections.delete(sid)
-      }, () => {})
+      }, () => {
+        if (pendingSelections.get(sid) === request) publishKbTask(sid, slugs, entries, published.templateBindings, 'failed')
+      })
       return request
     }
     function resetDraftKbTask() {
@@ -128,7 +141,10 @@ export function createKnowledgeBasePanel(dependencies) {
     }
     async function flushKbTaskSelection(sessionId) {
       const sid = kbSessionKey(sessionId)
-      while (pendingSelections.has(sid)) await pendingSelections.get(sid)
+      while (pendingSelections.has(sid)) {
+        const request = pendingSelections.get(sid)
+        try { await request } catch (error) { if (pendingSelections.get(sid) === request) throw error }
+      }
     }
     function hasKbTaskSelectionSave(sessionId) {
       return pendingSelections.has(kbSessionKey(sessionId))
@@ -148,6 +164,19 @@ export function createKnowledgeBasePanel(dependencies) {
       ].join('\n')
     }
 
+    async function loadKbTask(sessionId, cwd, isCurrent, preferredSlugs) {
+      const before = kbTaskStore().bySession[sessionId]
+      const body = await api('/api/agent-pi/kb?sessionId=' + encodeURIComponent(sessionId), cwd, { method: 'GET' })
+      if (!isCurrent()) return
+      const current = kbTaskStore().bySession[sessionId]
+      if (!current || (current === before && !pendingSelections.has(sessionId) && sessionId !== draftKey)) {
+        const slugs = Array.isArray(body.selectedSlugs) ? body.selectedSlugs.map(String) : preferredSlugs || readKbTaskSlugs(sessionId)
+        const bindings = Array.isArray(body.templateBindings) ? body.templateBindings : readTemplateBindings(sessionId, slugs)
+        publishKbTask(sessionId, slugs, body.entries, bindings)
+      }
+      return body
+    }
+
     function KnowledgeBasePanel(props) {
       useApLang()
       const cwd = props.cwd || ''
@@ -162,9 +191,7 @@ export function createKnowledgeBasePanel(dependencies) {
       const [customCategory, setCustomCategory] = React.useState('')
       const [addName, setAddName] = React.useState('')
       const [pickedLabel, setPickedLabel] = React.useState('')
-      const [selection, setSelection] = React.useState(() => ({ sessionId, slugs: readKbTaskSlugs(sessionId) }))
-      const selectedSlugs = selection.sessionId === sessionId ? selection.slugs : kbTaskOf(sessionId).slugs
-      const setSelectedSlugs = (slugs) => setSelection({ sessionId, slugs })
+      const selectedSlugs = useKbTask(sessionId).slugs
       const sessionRef = React.useRef(sessionId)
       sessionRef.current = sessionId
       const loadVersion = React.useRef(0)
@@ -197,10 +224,9 @@ export function createKnowledgeBasePanel(dependencies) {
       }, [cwd, sessionId])
       const load = React.useCallback((preferredSlugs) => {
         const version = ++loadVersion.current
-        const before = kbTaskStore().bySession[sessionId]
-        return api('/api/agent-pi/kb?sessionId=' + encodeURIComponent(sessionId), cwd, { method: 'GET' })
+        return loadKbTask(sessionId, cwd, () => sessionRef.current === sessionId && version === loadVersion.current, preferredSlugs)
           .then((body) => {
-            if (sessionRef.current !== sessionId || version !== loadVersion.current) return body
+            if (!body) return
             const merged = mergeKbEntries((body && body.entries) || [], kbPickState.entries)
             kbPickState.entries = merged.filter((entry) => String(entry && entry.slug || '').indexOf('local:') === 0)
             if (!kbLandingCardVisible(kbPickState.pickedLabel, merged)) {
@@ -209,17 +235,7 @@ export function createKnowledgeBasePanel(dependencies) {
             }
             setData(Object.assign({}, body || {}, { entries: merged, entryCount: merged.length }))
             setError(kbPickState.error || '')
-            const fromServer = Object.prototype.hasOwnProperty.call(body, 'selectedSlugs') && Array.isArray(body.selectedSlugs)
-              ? body.selectedSlugs.map(String)
-              : null
-            const local = readKbTaskSlugs(sessionId)
-            const current = kbTaskStore().bySession[sessionId]
-            const keepCurrent = current && (current !== before || pendingSelections.has(sessionId) || sessionId === draftKey)
-            const next = keepCurrent ? current.slugs : fromServer || preferredSlugs || local
-            const bindings = keepCurrent ? current.templateBindings : Array.isArray(body?.templateBindings) ? body.templateBindings : readTemplateBindings(sessionId, next)
-            selectedRef.current = next
-            setSelectedSlugs(next)
-            publishKbTask(sessionId, next, (body && body.entries) || [], bindings)
+            selectedRef.current = kbTaskOf(sessionId).slugs
             if (body && !Object.prototype.hasOwnProperty.call(body, 'mineru')) {
               setNotice(tAp('kb.oldHostMineru'))
             }
@@ -290,15 +306,13 @@ export function createKnowledgeBasePanel(dependencies) {
         const previousBindings = kbTaskOf(capturedSession).templateBindings
         const bindings = [binding]
         selectedRef.current = slugs
-        setSelectedSlugs(slugs)
         try { await persistKbTask(capturedSession, slugs, data?.entries || [], cwd, bindings) }
         catch (error) {
           const current = kbTaskOf(capturedSession).templateBindings[0]
-          if (current?.slug === binding.slug && current?.versionId === binding.versionId && current?.dnaId === binding.dnaId) publishKbTask(capturedSession, kbTaskOf(capturedSession).slugs, data?.entries || [], previousBindings)
-          if (sessionRef.current === capturedSession) { setSelectedSlugs(kbTaskOf(capturedSession).slugs); setError(error.message) }
+          if (current?.slug === binding.slug && current?.versionId === binding.versionId && current?.dnaId === binding.dnaId) publishKbTask(capturedSession, kbTaskOf(capturedSession).slugs, data?.entries || [], previousBindings, 'failed')
+          if (sessionRef.current === capturedSession) setError(error.message)
           throw error
         }
-        if (sessionRef.current === capturedSession) setSelectedSlugs(kbTaskOf(capturedSession).slugs)
       }
       const mergeKbEntry = (entry) => {
         if (!entry || !entry.slug) return
@@ -344,7 +358,6 @@ export function createKnowledgeBasePanel(dependencies) {
           ? selectedRef.current.concat(slug).filter((item, index, all) => all.indexOf(item) === index)
           : selectedRef.current
         selectedRef.current = next
-        setSelectedSlugs(next)
         publishKbTask(sessionId, next, known)
         setNotice(tAp(result.skipped ? 'kb.skipUnchanged' : (result.replaced ? 'kb.replacedTask' : 'kb.ingestedTask'), {
           name: (result.entry && kbTitle(result.entry)) || slug,
@@ -589,7 +602,6 @@ export function createKnowledgeBasePanel(dependencies) {
             post({ action: 'remove', slug: entry.slug }, 'rm:' + entry.slug).then((result) => {
               if (result) {
                 const next = selectedSlugs.filter((item) => item !== entry.slug)
-                setSelectedSlugs(next)
                 persistSelection(next, (data && data.entries) || [])
                 setNotice(tAp('kb.deleted', { slug: entry.slug }))
                 load()
@@ -709,7 +721,6 @@ export function createKnowledgeBasePanel(dependencies) {
         const next = selected
           ? selectedSlugs.concat(slug).filter((item, index, all) => all.indexOf(item) === index)
           : selectedSlugs.filter((item) => item !== slug)
-        setSelectedSlugs(next)
         persistSelection(next, (data && data.entries) || [])
       }
       const doParse = (slugs, options) => {
@@ -730,7 +741,6 @@ export function createKnowledgeBasePanel(dependencies) {
           if (requested.length) await persistKbTask(sessionId, next, (data && data.entries) || [], cwd)
           if (sessionRef.current !== sessionId) return result
           selectedRef.current = next
-          setSelectedSlugs(next)
           if (started.length) {
             setNotice(tAp('kb.parseStarted', { n: started.length }))
           } else {
@@ -1176,5 +1186,5 @@ export function createKnowledgeBasePanel(dependencies) {
         ) : null,
       )
     }
-  return { KnowledgeBasePanel, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey }
+  return { KnowledgeBasePanel, useKbTask, loadKbTask, persistKbTask, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey }
 }

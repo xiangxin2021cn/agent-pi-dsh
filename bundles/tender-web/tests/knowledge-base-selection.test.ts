@@ -8,6 +8,7 @@ import { createKnowledgeBasePanel } from '../src/client/knowledge-base-panel.js'
 
 const store = fileURLToPath(new URL('../../../vendor/deepseek-harness/node_modules/.pnpm/', import.meta.url))
 function dependency(name: string, entry = '') {
+  if (name === 'react') return dependency('react-dom', '../react')
   const folder = readdirSync(store).find((path) => path.startsWith(name + '@'))
   assert.ok(folder, `Missing existing ${name} test dependency`)
   return createRequire(import.meta.url)(join(store, folder, 'node_modules', name, entry))

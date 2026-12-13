@@ -51,7 +51,7 @@ export interface NpmrcConfig {
 export declare function nerfDart(url: string): string | null;
 /**
  * Parse one `.npmrc`. Lines are `key=value`; `;` and `#` start a comment line.
- * `${NAME}` is expanded from `env`, as npm does; a line that needs a variable
+ * `${NAME}` is expanded from `env` in keys and values, as npm does; a line that needs a variable
  * that is not set is dropped (and the name reported) rather than becoming an
  * empty, wrong credential.
  */

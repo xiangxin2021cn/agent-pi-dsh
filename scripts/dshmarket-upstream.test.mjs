@@ -10,6 +10,17 @@ import { resetPolicyCache } from '../vendor/dshmarket/lib/policy.js'
 import { readTelemetryState, sendHeartbeat, sendOpened, setTelemetryEnabled } from '../vendor/dshmarket/lib/telemetry.js'
 import { classifyPnpmFailure } from '../vendor/dshmarket/lib/pnpm-compat.js'
 import { restartReachableFrom, trustedRestartRequest } from '../vendor/dshmarket/lib/restart.js'
+import { applyAgentPiUniverPolicy } from '../vendor/dshmarket/lib/registry.js'
+
+test('the official Office catalog entry describes availability without inventing installation state', () => {
+  const registry = applyAgentPiUniverPolicy({ count: 0, plugins: [] })
+  assert.equal(registry.count, 1)
+  const [office] = registry.plugins
+  assert.match(office.description.zh, /按需安装/)
+  assert.match(office.description.en, /available on demand/)
+  const existing = { ...office, url: 'https://github.com/dream-num/dsh-univer-office', description: {} }
+  assert.deepEqual(applyAgentPiUniverPolicy({ ...registry, plugins: [existing] }), registry)
+})
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'agent-pi-market-upstream-'))

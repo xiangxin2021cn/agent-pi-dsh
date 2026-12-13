@@ -1,6 +1,6 @@
 param(
   [string]$InjectorVersion = "0.3.5",
-  [string]$RouterCommit = "b39112dce54b90e67b50b166c2773861d7945d1f"
+  [string]$RouterCommit = "97dfe7c872886232f4aed3bcbf3d123642375175"
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,10 +42,10 @@ $routerFiles = @{
   "NOTICE" = (Join-Path $routerDest "NOTICE")
   "package.json" = (Join-Path $routerDest "package.json")
   "README.md" = (Join-Path $routerDest "README.md")
-  "preset/agent.cordis.yml" = (Join-Path $presetDest "agent.cordis.yml")
-  "preset/preset.yml" = (Join-Path $presetDest "preset.yml")
-  "preset/router-bootstrap.mjs" = (Join-Path $presetDest "router-bootstrap.mjs")
-  "preset/router-core.mjs" = (Join-Path $presetDest "router-core.mjs")
+  "preset/router-standard/agent.cordis.yml" = (Join-Path $presetDest "agent.cordis.yml")
+  "preset/router-standard/preset.yml" = (Join-Path $presetDest "preset.yml")
+  "preset/router-standard/router-bootstrap.mjs" = (Join-Path $presetDest "router-bootstrap.mjs")
+  "preset/router-standard/router-core.mjs" = (Join-Path $presetDest "router-core.mjs")
 }
 foreach ($rel in $routerFiles.Keys) {
   Write-Host "Fetching router $rel ..."

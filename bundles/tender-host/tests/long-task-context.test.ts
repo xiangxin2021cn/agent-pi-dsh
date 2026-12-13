@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { Session, SESSION_FORMAT_VERSION } from '../../../vendor/deepseek-harness/packages/core/session/src/index.ts'
+import { createSession, type Session } from './dsh-session-fixture.ts'
 import { createUserMessage } from '../../../vendor/deepseek-harness/packages/llm/llm/src/message.ts'
 import { createBusinessProject } from '../../../packages/business-projects/index.ts'
 import { emptyTask } from '../../../packages/professional-tasks/task.ts'
@@ -40,7 +40,7 @@ function fixture(t: any) {
   t.mock.method(globalThis, 'clearInterval', () => {})
   const append = (row: Session, type: any, data: any) => { const event = row.append(type, data, ...(['user/message', 'assistant/message', 'tool/result'].includes(type) ? [{ surfaceOp: 'append' as const }] : [])); listeners.get('session/event')?.(row, event); return event }
   const agent = (id: string, parentSession?: string) => {
-    const session = Session.create(id as any, undefined, { version: SESSION_FORMAT_VERSION, id: id as any, createdAt: Date.now(), cwd, isSeeded: false, ...(parentSession ? { parentSession: parentSession as any, origin: 'subagent' as const } : {}) })
+    const session = createSession(id as any, cwd, parentSession as any)
     sessions.set(id, session)
     const row: any = { id, session, status: 'idle', inbox: { hasPending: false }, followup(message: any) { followups++; row.inbox.hasPending = true; append(session, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [message] }) } }
     agents.set(id, row); listeners.get('agent/created')?.({ agent: row }); return row

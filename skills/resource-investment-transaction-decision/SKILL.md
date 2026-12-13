@@ -5,7 +5,7 @@ description: Use when preparing an investment committee decision, financing and 
 
 # Resource Investment Transaction Decision
 
-Use `investment_capability` with `transaction_decision` only after `financial_valuation` is ready.
+Read `investment_audit` with action=schema and capability `transaction_decision` only after `financial_valuation` is ready.
 
 ## Guardrails
 
@@ -21,6 +21,6 @@ Use `investment_capability` with `transaction_decision` only after `financial_va
 2. Record verified findings for `financing`, `transaction`, and `recommendation`.
 3. Register material assumptions, metrics, risks, conditions precedent, and alternative structures.
 4. Record the decision as pending, approved, or rejected with exact evidence and decision time.
-5. Call `investment_capability` with `init` or revision-safe `replace`, then call `validate`.
+5. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 
 Report readiness, recommendation, decision authority, conditions, unresolved risks, and audit path. Only an evidenced approved decision may close this capability.

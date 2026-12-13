@@ -6,9 +6,10 @@ import type { Context } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 import { type MarketConfig } from './routes.ts';
 export declare const name = "dsh-market";
-/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. */
+/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. `policy` names an absolute policy.json path below env and OS admin locations. */
 export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>> & {
     findPluginCommand?: boolean;
+    policy?: string;
 };
 /** dsh 0.1.7+ builds its form from `plugin.Config` and writes `simplify(config)` back, so every field the market reads is named here or the first form save deletes it. Each is loose: an older composition still boots, a mistyped value is dropped, and neither editable field takes a default, so "unconfigured" stays distinguishable (#1144, #229). */
 export declare const Config: z<Schemastery.ObjectS<{
@@ -18,6 +19,7 @@ export declare const Config: z<Schemastery.ObjectS<{
     allowRestart: z<boolean, boolean>;
     maxSnapshots: z<number, number>;
     findPluginCommand: z<boolean, boolean>;
+    policy: z<string, string>;
     buildEnv: z<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>>;
 }>, Schemastery.ObjectT<{
     profile: z<string, string>;
@@ -26,6 +28,7 @@ export declare const Config: z<Schemastery.ObjectS<{
     allowRestart: z<boolean, boolean>;
     maxSnapshots: z<number, number>;
     findPluginCommand: z<boolean, boolean>;
+    policy: z<string, string>;
     buildEnv: z<import("@deepseek-ai/cosmokit").Dict<any, string>, import("@deepseek-ai/cosmokit").Dict<any, string>>;
 }>>;
 /**
@@ -71,4 +74,6 @@ export declare function useTrustedHosts(ctx: Context): () => void;
  * @returns a restore function for the effect that installed it.
  */
 export declare function useLauncherInstallAnchor(ctx: Context): () => void;
+/** Wire an optional `policy` path from cordis.yml into policy resolution and restore on dispose. */
+export declare function useConfigPolicyPath(path: unknown): () => void;
 export declare function apply(ctx: Context, config?: Config): void;

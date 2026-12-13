@@ -54,8 +54,10 @@ export interface StageHandoff {
   digest: string
   inputs: StageMemoryInput[]
   outputs: StageMemoryArtifact[]
+  registeredSources?: string[]
   capabilities: StageMemoryCapability[]
   approval?: { decision: 'approved' | 'rejected'; decidedAt: string; note?: string }
+  gapAcceptance?: { acceptedAt: string; gaps: string[]; fingerprint: string }
   acceptedRequirements: Array<{ id: string; text: string; status: string; evidencePaths: string[] }>
   contextCapsule: string
 }
@@ -92,6 +94,7 @@ export interface StageMemorySnapshot {
 }
 
 interface CompletionSlice {
+  gapAcceptance?: StageHandoff['gapAcceptance']
   stageId: string
   status: string
   tasks: Array<{ sourcePath?: string; markdownPath?: string; reportPath?: string }>
@@ -184,8 +187,10 @@ export function validateStageHandoff(value: unknown): StageHandoff {
     stageId: row.stageId,
     inputs: row.inputs,
     outputs: row.outputs,
+    registeredSources: row.registeredSources,
     capabilities: row.capabilities,
     approval: row.approval,
+    gapAcceptance: row.gapAcceptance,
     acceptedRequirements: row.acceptedRequirements,
     contextCapsule: row.contextCapsule,
   }))
@@ -393,7 +398,9 @@ function buildCapsule(stageLabel: string, outputs: StageMemoryArtifact[], capabi
   const summary = outputs.find((item) => item.role === 'summary')
   const lines = [
     `阶段：${stageLabel}`,
-    `状态：${slice.approval?.decision === 'approved' ? '用户已确认并冻结' : '阶段已收口'}`,
+    slice.gapAcceptance
+      ? '状态：用户已验收现有范围，带缺口继续准备。未核实事项不得视为审批、合规或递交凭据。未决项：' + slice.gapAcceptance.gaps.join('、')
+      : `状态：${slice.approval?.decision === 'approved' ? '用户已确认并冻结' : '阶段已收口'}`,
     `正式成果：${outputs.filter((item) => item.role !== 'registered-source').length} 份`,
     capabilities.length > 0
       ? `能力包：${capabilities.map((item) => `${item.capability}@${item.revision}/${item.readiness}${item.stale ? '/stale' : ''}`).join('；')}`
@@ -431,8 +438,10 @@ export function commitStageHandoff(
     stageId,
     inputs,
     outputs,
+    registeredSources: stageId === workflow.setupStageId ? [...project.inputPaths].sort() : undefined,
     capabilities,
     approval: slice.approval,
+    gapAcceptance: slice.gapAcceptance,
     acceptedRequirements,
     contextCapsule,
   }
@@ -553,10 +562,33 @@ export function refreshStageMemorySnapshot(cwd: string, project: BusinessProject
   for (const stage of workflow.stages) {
     const entry = snapshot.stages[stage.id]
     if (!entry || entry.status === 'stale') continue
+    // Older bid approvals were recorded before analysis. They cannot serve as
+    // approval of this workpaper, even when every file is still unchanged.
+    if (workflow.controlProfile === 'tender' && stage.id === 'bid-risk-decision'
+      && (!entry.handoff.inputs.some(input => input.kind === 'handoff' && input.ref === 'tender-document-analysis')
+        || entry.handoff.approval?.decision !== 'approved')) {
+      snapshot = invalidate(stage.id, '原投标决定未依据本轮招标文件解析，请重新评估并由用户确认。')
+      continue
+    }
+    if (entry.handoff.registeredSources && stableJson(entry.handoff.registeredSources) !== stableJson([...project.inputPaths].sort())) {
+      snapshot = invalidate(stage.id, '登记资料清单已变更，需要核对新增或撤回的资料。')
+      continue
+    }
+    if (workflow.controlProfile === 'tender' && stage.id === 'tender-document-analysis' && entry.handoff.gapAcceptance) {
+      const newSummary = stage.summaryDeliverable && !entry.handoff.outputs.some(file => file.role === 'summary')
+        && existsSync(join(officialStageDir(cwd, project.projectId, stage.id), stage.summaryDeliverable.fileName))
+      const missing = capabilityIdsForStage(stage.id, []).filter(id => !entry.handoff.capabilities.some(row => row.capability === id))
+      if (newSummary || collectCapabilities(cwd, project, missing).length) {
+        snapshot = invalidate(stage.id, '已补充分析底稿或能力包，请核对新增依据及其对投标决定的影响。')
+        continue
+      }
+    }
     const artifactDrift = entry.handoff.outputs.find(artifactChanged)
     const capabilityDrift = entry.handoff.capabilities.find((item) => capabilityChanged(cwd, project, item))
     const inputDrift = entry.handoff.inputs.find((input) => {
       if (input.kind !== 'handoff') return false
+      // Preserve the old analysis evidence without keeping its retired reverse edge.
+      if (workflow.controlProfile === 'tender' && stage.id === 'tender-document-analysis' && input.ref === 'bid-risk-decision') return false
       const upstream = snapshot.stages[input.ref]
       return !upstream || upstream.status !== 'current' || upstream.digest !== input.digest
     })

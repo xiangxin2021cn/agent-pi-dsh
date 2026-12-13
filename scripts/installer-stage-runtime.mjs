@@ -10,6 +10,17 @@ const targets = [
   ['dependencies', 'resources/runtime/deepseek-harness/node_modules', 'resources/runtime/.agent-pi-previous-dsh-node-modules'],
   ['projectBuild', 'resources/runtime/product/bundles/project-plan/target', 'resources/runtime/.agent-pi-previous-project-plan-target'],
 ]
+const nativeTargets = [...targets,
+  ['cadDependencies', 'resources/runtime/product/bundles/tender-host/node_modules', 'resources/.agent-pi-previous-cad-node-modules'],
+  ['cadDecoder', 'resources/runtime/product/bundles/tender-host/lib/cad-decoder', 'resources/.agent-pi-previous-cad-decoder'],
+  ['cadNative', 'resources/runtime/product/bundles/tender-host/lib/cad-native', 'resources/.agent-pi-previous-cad-native'],
+  ['cadViewer', 'resources/runtime/product/bundles/tender-web/lib/cad-viewer', 'resources/.agent-pi-previous-cad-viewer'],
+  ['bimRuntime', 'resources/runtime/product/bundles/engineering-bim/runtime', 'resources/.agent-pi-previous-bim-runtime'],
+]
+
+function managedPaths(root, native) {
+  return (native ? nativeTargets : targets).map(([name, current, backup]) => ({ name, current: join(root, current), backup: join(root, backup) }))
+}
 
 function stat(path) {
   try { return lstatSync(path) } catch (error) {
@@ -40,17 +51,19 @@ function readJournal(path, root) {
   if (!entry) return null
   if (entry.size > 4096) throw new Error('Runtime upgrade journal is too large')
   const value = JSON.parse(readFileSync(path, 'utf8'))
-  if (Object.keys(value).sort().join(',') !== 'hadOriginal,installRoot,phase,product,schemaVersion'
-      || value.schemaVersion !== 1 || value.product !== product || value.installRoot !== root
+  const native = value.schemaVersion === 2 && value.profile === 'native-cad'
+  const expectedTargets = native ? nativeTargets : targets
+  if (Object.keys(value).sort().join(',') !== (native ? 'hadOriginal,installRoot,phase,product,profile,schemaVersion' : 'hadOriginal,installRoot,phase,product,schemaVersion')
+      || (!native && value.schemaVersion !== 1) || value.product !== product || value.installRoot !== root
       || !['active', 'committing'].includes(value.phase)
-      || !value.hadOriginal || Object.keys(value.hadOriginal).sort().join(',') !== 'dependencies,projectBuild'
-      || targets.some(([name]) => typeof value.hadOriginal[name] !== 'boolean')) {
+      || !value.hadOriginal || Object.keys(value.hadOriginal).sort().join(',') !== expectedTargets.map(([name]) => name).sort().join(',')
+      || expectedTargets.some(([name]) => typeof value.hadOriginal[name] !== 'boolean')) {
     throw new Error('Invalid runtime upgrade journal; no managed directory was changed')
   }
   return value
 }
 
-function context(installRoot, repairPending) {
+function context(installRoot, repairPending, native) {
   if (typeof installRoot !== 'string' || !isAbsolute(installRoot)) throw new Error('An absolute installation root is required')
   const root = resolve(installRoot)
   if (root === parse(root).root || root.startsWith('\\\\')) throw new Error('A dedicated local installation directory is required')
@@ -88,15 +101,21 @@ function context(installRoot, repairPending) {
     }
     newInstall = entries.length === 0
   }
-  const paths = targets.map(([name, current, backup]) => ({ name, current: join(root, current), backup: join(root, backup) }))
-  for (const item of paths) {
+  const activeState = state || pendingState
+  // Recover the persisted profile first; a new installer may select another
+  // profile, but must never restore paths absent from the old transaction.
+  const paths = managedPaths(root, activeState ? activeState.schemaVersion === 2 : native)
+  const requestedPaths = managedPaths(root, native)
+  for (const item of [...new Map([...paths, ...requestedPaths].map(item => [item.name, item])).values()]) {
     ordinaryDirectories(item.current)
     ordinaryDirectories(item.backup)
-    if (stat(item.backup) && (state || pendingState) && !(state || pendingState).hadOriginal[item.name]) {
+  }
+  for (const item of managedPaths(root, true)) {
+    if (stat(item.backup) && activeState && !activeState.hadOriginal[item.name]) {
       throw new Error('Unexpected backup in runtime upgrade transaction')
     }
+    if (!state && stat(item.backup)) throw new Error('Unowned runtime upgrade backup already exists')
   }
-  if (!state && paths.some(item => stat(item.backup))) throw new Error('Unowned runtime upgrade backup already exists')
   // A crash before atomic rename cannot have begun deleting backups. A valid
   // current journal supersedes even a truncated regular pending write. Without
   // that journal, neither backup may exist before an initial write is cleared.
@@ -106,7 +125,7 @@ function context(installRoot, repairPending) {
       else renameSync(pending, journal)
     }
   }
-  return { root, journal, pending, paths, state: state || pendingState, newInstall }
+  return { root, journal, pending, paths, requestedPaths, state: activeState, newInstall }
 }
 
 function writeJournal(ctx, value) {
@@ -146,9 +165,9 @@ function restore(ctx) {
   ctx.state = null
 }
 
-export function stageRuntime(installRoot, mode) {
+export function stageRuntime(installRoot, mode, { nativeCad = false } = {}) {
   if (!['check', 'stage', 'rollback', 'commit', 'finish'].includes(mode)) throw new Error('Only check, stage, rollback, commit, or finish is allowed')
-  const ctx = context(installRoot, mode !== 'check')
+  const ctx = context(installRoot, mode !== 'check', nativeCad)
   if (mode === 'check') return { mode, installRoot: ctx.root, active: !!ctx.state, committing: ctx.state?.phase === 'committing' }
   if (mode === 'rollback') {
     restore(ctx)
@@ -176,6 +195,7 @@ export function stageRuntime(installRoot, mode) {
     }
   } else {
     restore(ctx)
+    ctx.paths = ctx.requestedPaths
     for (const item of ctx.paths) if (stat(item.backup)) throw new Error(`Unowned upgrade backup already exists: ${item.backup}`)
     mkdirSync(ctx.root, { recursive: true })
     if (ctx.newInstall) {
@@ -184,7 +204,7 @@ export function stageRuntime(installRoot, mode) {
       writeFileSync(join(ctx.root, '.agent-pi-install-root.ini'), `[AgentPiDSH]\nSchema=1\nProduct=${product}\nInstallLocation=${ctx.root}\n`, { flag: 'wx' })
     }
     const hadOriginal = Object.fromEntries(ctx.paths.map(item => [item.name, !!stat(item.current)]))
-    writeJournal(ctx, { schemaVersion: 1, product, installRoot: ctx.root, phase: 'active', hadOriginal })
+    writeJournal(ctx, { schemaVersion: nativeCad ? 2 : 1, ...(nativeCad ? { profile: 'native-cad' } : {}), product, installRoot: ctx.root, phase: 'active', hadOriginal })
     try {
       for (const item of ctx.paths) if (hadOriginal[item.name]) {
         mkdirSync(dirname(item.backup), { recursive: true })
@@ -199,8 +219,8 @@ export function stageRuntime(installRoot, mode) {
 }
 
 export function main(args = process.argv.slice(2)) {
-  if (args.length !== 2) throw new Error('Usage: installer-stage-runtime.mjs <absolute-install-root> <check|stage|rollback|commit|finish>')
-  const result = stageRuntime(args[0], args[1])
+  if (args.length !== 2 && !(args.length === 3 && args[2] === '--native-cad')) throw new Error('Usage: installer-stage-runtime.mjs <absolute-install-root> <check|stage|rollback|commit|finish> [--native-cad]')
+  const result = stageRuntime(args[0], args[1], { nativeCad: args[2] === '--native-cad' })
   process.stdout.write(`${JSON.stringify(result)}\n`)
   if (result.committing) process.exitCode = 20
 }

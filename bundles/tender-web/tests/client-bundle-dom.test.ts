@@ -11,6 +11,7 @@ const dsh = join(root, 'vendor', 'deepseek-harness')
 const pnpm = join(dsh, 'node_modules', '.pnpm')
 
 function requirePnpmPackage(name: string, entry = '') {
+  if (name === 'react') return requirePnpmPackage('react-dom', '../react')
   const folder = readdirSync(pnpm).find((entry) => entry === name || entry.startsWith(name + '@'))
   if (!folder) throw new Error(`Missing ${name} under the DSH pnpm store`)
   const packagePath = join(pnpm, folder, 'node_modules', name, entry)
@@ -50,7 +51,7 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
         sessionId: 'session-1', runId: 'run-1', projectId: 'p1', module: 'tender', stageId: 'project-setup', revision: 2,
         status: 'working', objective: '登记并核验投标资料', currentBatch: '资料齐套检查',
         plan: [{ id: 'files', title: '核对已登记资料', status: 'in_progress' }], assignments: [], blocker: { type: 'none' },
-        nextAction: '完成资料齐套后进入投标决策', contentDigest: 'digest', createdAt: new Date().toISOString(),
+        nextAction: '完成资料齐套后进入招标文件解析', contentDigest: 'digest', createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(), heartbeatAt: new Date().toISOString(),
       },
       userRequirements: [requirement],
@@ -133,6 +134,7 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
       fetchCalls.push({ url, ...request })
       let body: unknown = { files: [], outputFiles: [] }
       if (url.includes('/api/agent-pi/capabilities')) body = { workbench: true, knowledge: true, taskGuide:taskGuideEnabled }
+      else if (url.includes('/api/agent-pi/engineering/drawing-model')) body = { files: ['工程图.dxf'], truncated: false }
       else if (url.includes('/api/agent-pi/engineering')) body = {runs:[],providers:[],project:{id:'isolated-engineering',objects:[],sources:[],ruleAdoptions:[],quantities:[],coverage:[]}}
       else if (url.includes('/api/agent-pi/professional-task')) body = {task:structuredClone(professionalTask),binding:taskBinding,execution:structuredClone(taskExecution),capabilities:[],audit:{}}
       else if (url.includes('/api/agent-pi/workbench')) body = {
@@ -157,6 +159,7 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
         ? { versions: [{ versionId: 'b'.repeat(64), createdAt: '2026-02-06T00:00:00.000Z', originalHash: 'c'.repeat(64), manuscriptHash: 'd'.repeat(64) }] }
         : { root: 'C:/kb', entries: [{ slug: 'time-standard', name: '工期规范', category: 'standards', parseStatus: 'ready', sourceKind: 'original', versionId: 'b'.repeat(64), sizeBytes: 99, regions: ['CN'], validFrom: '2026-02-06' }], folders: [], entryCount: 1, selectedSlugs: [], mineru: { configured: false } }
       else if (url.includes('/api/agent-pi/projects/restore')) body = { restored: [], skipped: [] }
+      else if (url.includes('/api/agent-pi/stage') && request.action === 'review_stage_gaps') body = { gaps: ['报价表尚未解析'], fingerprint: 'snapshot-1' }
       else if (url.includes('/api/agent-pi/stage') && request.action === 'complete') {
         body = {
           draft: '【专业项目启动】请依据已登记资料完成项目对齐并继续当前阶段。',
@@ -566,9 +569,10 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
     rootView = createRoot(mount)
     const Workbench = registered.get('workbench')
     assert.equal(typeof Workbench, 'function')
-    workflow.stages.push({id:'bid-decision',labelZh:'投标决策',hintZh:'审查实际成果',prompt:'',skillSlugs:[],approvalGate:{approveLabelZh:'批准本阶段',promptZh:'核对阶段成果'}} as never)
-    Object.assign(workbenchSnapshot.projects[0].stages,{'bid-decision':{id:'bid-decision',status:'idle',tasks:[]}})
-    Object.assign(workbenchSnapshot.projects[0],{stageAvailability:{'bid-decision':{canPrepare:false,canApprove:false,waitingHuman:false,reason:'请先完成前序阶段「项目资料登记」。'}}})
+    workflow.stages.push({id:'tender-document-analysis',labelZh:'招标文件解析',hintZh:'解析条款和工程量清单',prompt:'',skillSlugs:[]})
+    workflow.stages.push({id:'bid-decision',labelZh:'投标决策与重大风险',hintZh:'审查实际成果',prompt:'',skillSlugs:[],approvalGate:{approveLabelZh:'批准本阶段',promptZh:'核对阶段成果'}} as never)
+    Object.assign(workbenchSnapshot.projects[0].stages,{'tender-document-analysis':{id:'tender-document-analysis',status:'idle',tasks:[]},'bid-decision':{id:'bid-decision',status:'idle',tasks:[]}})
+    Object.assign(workbenchSnapshot.projects[0],{stageAvailability:{'project-setup':{canReviewGaps:true},'bid-decision':{canPrepare:false,canApprove:false,waitingHuman:false,reason:'请先完成前序阶段「招标文件解析」。'}}})
     await act(async () => {
       rootView!.render(React.createElement(Workbench, {
         sessionId: 'session-1',
@@ -578,6 +582,7 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
       await new Promise((resolveTick) => setTimeout(resolveTick, 30))
     })
     const rendered = mount.textContent || ''
+    assert.match(rendered, /通用投标/)
     assert.match(rendered, /知识面导航与证据/)
     assert.match(rendered, /影子树 1 份/)
     assert.ok(rendered.includes('五域覆盖：有未读节点/证据/结论缺口'))
@@ -594,7 +599,7 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
     const decisionButtons=Array.from(decisionRow.querySelectorAll('button'))
     assert.equal(decisionButtons.find(row=>row.textContent==='进入此阶段')?.disabled,true,'later stages cannot prepare while their authoritative predecessor is unfinished')
     assert.equal(decisionButtons.find(row=>row.textContent==='批准本阶段')?.disabled,true,'approval follows the same authoritative readiness shown in the task summary')
-    assert.match(decisionRow.textContent || '',/请先完成前序阶段/)
+    assert.match(decisionRow.textContent || '',/请先完成前序阶段「招标文件解析」/)
     const readsBefore=fetchCalls.filter(call=>call.url.includes('/api/agent-pi/workbench')).length
     await act(async()=>{
       dom.window.dispatchEvent(new dom.window.CustomEvent('agent-pi-task-snapshot',{detail:{sessionId:'session-1',binding:{cwd:'C:/workspace'}}}))
@@ -616,6 +621,21 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
     assert.equal(fetchCalls.filter((call) => call.action === 'satisfy_requirement').length, 1)
     assert.equal(fetchCalls.filter((call) => call.action === 'accept_requirement').length, 1)
     assert.match(mount.textContent || '', /已采用为验收口径/)
+    const reviewButton = Array.from(mount.querySelectorAll('button')).find(button => button.textContent === '核对缺口并继续')
+    assert.ok(reviewButton)
+    let confirmation = ''
+    dom.window.confirm = text => { confirmation = String(text); return false }
+    await act(async () => { reviewButton.click(); await new Promise(tick => setTimeout(tick, 30)) })
+    assert.match(confirmation, /报价表尚未解析/)
+    assert.match(confirmation, /不授权联网、外发、签章或递交/)
+    assert.equal(fetchCalls.some(call => call.action === 'accept_stage_gaps'), false)
+    dom.window.confirm = () => true
+    await act(async () => { reviewButton.click(); await new Promise(tick => setTimeout(tick, 30)) })
+    const accepted = fetchCalls.filter(call => call.action === 'accept_stage_gaps')
+    assert.equal(accepted.length, 1)
+    assert.equal((accepted[0] as any).approvalFingerprint, 'snapshot-1')
+    assert.equal(accepted[0].stageId, 'project-setup')
+    assert.equal(fetchCalls.filter(call => call.action === 'resume').length, 1)
     const runtimeBudget=Array.from(mount.querySelectorAll('details')).find(row=>row.querySelector('summary')?.textContent==='DSH 自动阶段执行预算')
     assert.ok(runtimeBudget,'the workbench retains its execution limits')
     assert.equal(runtimeBudget.querySelectorAll('input[type=number]').length,4,'only rounds, tokens, elapsed time and no-progress limits remain')
@@ -640,6 +660,40 @@ test('generated client keeps DSH as main executor, retires Codex history, and re
     assert.match(hostDispatches[0].url, /\/api\/agent-pi\/stage\?cwd=C%3A%5Cworkspace/)
     assert.equal(fetchCalls.filter((call) => call.action === 'mark_dispatched').length, 0, 'dispatch receipts are recorded by the host')
     assert.equal(fetchCalls.filter((call) => call.url.startsWith('open-view:chat:')).length, 1)
+
+    const legacy = structuredClone(workbenchSnapshot.projects[0])
+    workbenchSnapshot.modules.push({ id: 'engineering', labelZh: '工程图纸与算量', builtin: true, disabled: false })
+    Object.assign(legacy.project, { module: 'china-tender', name: '历史投标项目' })
+    workbenchSnapshot.projects.push(legacy)
+    await act(async () => {
+      dom.window.dispatchEvent(new dom.window.CustomEvent('agent-pi-project-state-changed'))
+      await new Promise(tick => setTimeout(tick, 30))
+    })
+    const legacyButton = Array.from(mount.querySelectorAll('.ap-proj')).find(button => button.textContent?.includes('历史投标项目'))
+    assert.ok(legacyButton)
+    await act(async () => { legacyButton.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+    assert.equal(mount.querySelector('.ap-ov-hd h1')?.textContent, '历史投标项目')
+    assert.equal(mount.querySelectorAll('.ap-proj.on').length, 1)
+    workbenchSnapshot.projects.pop()
+
+    assert.equal(mount.querySelector('.ap-dm'), null)
+    const engineering = Array.from(mount.querySelectorAll('.ap-mod')).find(button => button.textContent?.includes('工程图纸'))
+    assert.ok(engineering)
+    await act(async () => { engineering.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) })
+    assert.equal(mount.querySelector('.ap-dm h2')?.textContent, '图纸建模与核量')
+    assert.equal(mount.querySelector('.ap-dm select')?.getAttribute('title'), '工程图.dxf')
+    assert.ok(fetchCalls.some(call => call.url.includes('/engineering/drawing-model?sessionId=session-1&cwd=')))
+    const withDrawing = structuredClone(workbenchSnapshot.projects[0])
+    Object.assign(withDrawing.project, { module: 'engineering', projectId: 'eng1', name: '工程项目' })
+    workbenchSnapshot.projects.push(withDrawing)
+    await act(async () => {
+      dom.window.dispatchEvent(new dom.window.CustomEvent('agent-pi-project-state-changed'))
+      await new Promise(tick => setTimeout(tick, 30))
+    })
+    assert.equal(mount.querySelectorAll('.ap-ov-main .ap-dm').length, 1)
+    assert.ok(fetchCalls.some(call => call.url.includes('/engineering/drawing-model?projectId=eng1&cwd=')))
+    workbenchSnapshot.projects.pop()
+    workbenchSnapshot.modules.pop()
 
     await act(async()=>rootView!.unmount())
     rootView=createRoot(mount)

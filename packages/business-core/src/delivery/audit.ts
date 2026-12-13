@@ -35,6 +35,9 @@ export function auditDeliveryWorkspace(
     if (baseline.evidenceRefs.length === 0) {
       issues.push({ code: 'baseline_evidence_missing', severity: 'error', entityType: 'baseline', entityId: baseline.id, message: `Approved baseline ${baseline.id} has no evidence.` });
     }
+    if (baseline.evidenceRefs.length && !baseline.evidenceRefs.some((ref) => ref.kind === 'source' && sourceById.get(ref.sourceId)?.status === 'active')) {
+      issues.push({ code: 'baseline_direct_evidence_missing', severity: 'error', entityType: 'baseline', entityId: baseline.id, message: 'An approved baseline requires active direct project evidence. Snapshots can only corroborate it.' });
+    }
     for (const ref of baseline.evidenceRefs) {
       if (ref.kind === 'source') {
         const source = sourceById.get(ref.sourceId);

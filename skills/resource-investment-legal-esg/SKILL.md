@@ -5,7 +5,7 @@ description: Use when reviewing title, permits, regulatory obligations, environm
 
 # Resource Investment Legal And ESG Diligence
 
-Use `investment_capability` with `legal_esg` only after `mandate_screening` is ready.
+Read `investment_audit` with action=schema and capability `legal_esg` only after `mandate_screening` is ready.
 
 ## Guardrails
 
@@ -21,6 +21,6 @@ Use `investment_capability` with `legal_esg` only after `mandate_screening` is r
 2. Record verified findings for `title_permit`, `environment`, and `social`.
 3. Register assumptions and measurable obligations with dates, authorities, and evidence locators.
 4. Record legal, permitting, rehabilitation, closure, community, governance, and ESG risks with owners.
-5. Call `investment_capability` with `init` or revision-safe `replace`, then call `validate`.
+5. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 
 Report readiness, conditions precedent, missing opinions or permits, material liabilities, and audit path. Do not provide an unqualified legal conclusion.

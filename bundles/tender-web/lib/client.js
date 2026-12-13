@@ -861,7 +861,7 @@ window.__ModuleLoader__.load({
 				"wb.projects": "项目",
 				"wb.pickProject": "选择一个项目",
 				"wb.moduleErrors": "有 {n} 个模块定义文件加载失败（见模块管理）。",
-				"module.tender": "投标全流程",
+				"module.tender": "通用投标",
 				"module.delivery": "实施控制",
 				"module.investment": "投资尽调",
 				"create.close": "关闭",
@@ -1180,7 +1180,7 @@ window.__ModuleLoader__.load({
 				"wb.projects": "Projects",
 				"wb.pickProject": "Select a project",
 				"wb.moduleErrors": "{n} module definition file(s) failed to load. See Modules.",
-				"module.tender": "Tender process",
+				"module.tender": "General tender workflow",
 				"module.delivery": "Delivery control",
 				"module.investment": "Investment review",
 				"create.close": "Close",
@@ -1933,6 +1933,174 @@ window.__ModuleLoader__.load({
 				"files.pickerUnavailable": "تعذر فتح نافذة اختيار ملفات النظام. استخدم «إرفاق بالمحادثة» في لوحة الملفات على اليمين."
 			}
 		})) Object.assign(AP_I18N[locale], messages);
+		for (const [locale, messages] of Object.entries({
+			zh: {
+				"kb.menuScope": "搜索并勾选本次会话要使用的文档",
+				"kb.menuCount": "本会话已选 {n} 项",
+				"kb.menuEmpty": "没有可显示的文档",
+				"kb.menuFailed": "知识库选择未保存，请重试",
+				"kb.menuRetry": "重试"
+			},
+			en: {
+				"kb.menuScope": "Find documents to use in this chat",
+				"kb.menuCount": "{n} selected for this chat",
+				"kb.menuEmpty": "No documents to show",
+				"kb.menuFailed": "Knowledge selection not saved. Try again.",
+				"kb.menuRetry": "Retry"
+			},
+			es: {
+				"kb.menuScope": "Buscar documentos para este chat",
+				"kb.menuCount": "{n} en este chat",
+				"kb.menuEmpty": "No hay documentos",
+				"kb.menuFailed": "No se guardó la selección. Vuelve a intentarlo.",
+				"kb.menuRetry": "Reintentar",
+				"kb.clear": "Borrar",
+				"kb.pendingChip": "Pendiente",
+				"kb.parsingChip": "Procesando",
+				"kb.failedChip": "Error",
+				"kb.cat.规范": "Normas",
+				"kb.cat.合同": "Contratos",
+				"kb.cat.范文": "Ejemplos",
+				"kb.cat.方法标准": "Métodos",
+				"kb.cat.用户模板": "Plantillas",
+				"kb.cat.自定义": "Personalizado",
+				"kb.cat.未分类": "Sin categoría",
+				"kb.cat.用户模版": "Plantillas"
+			},
+			fr: {
+				"kb.menuScope": "Rechercher des documents pour cette discussion",
+				"kb.menuCount": "{n} pour cette discussion",
+				"kb.menuEmpty": "Aucun document",
+				"kb.menuFailed": "Sélection non enregistrée. Réessayez.",
+				"kb.menuRetry": "Réessayer",
+				"kb.clear": "Effacer",
+				"kb.pendingChip": "En attente",
+				"kb.parsingChip": "En cours",
+				"kb.failedChip": "Échec",
+				"kb.cat.规范": "Normes",
+				"kb.cat.合同": "Contrats",
+				"kb.cat.范文": "Exemples",
+				"kb.cat.方法标准": "Méthodes",
+				"kb.cat.用户模板": "Modèles",
+				"kb.cat.自定义": "Personnalisé",
+				"kb.cat.未分类": "Sans catégorie",
+				"kb.cat.用户模版": "Modèles"
+			},
+			de: {
+				"kb.menuScope": "Dokumente für diesen Chat suchen",
+				"kb.menuCount": "{n} für diesen Chat",
+				"kb.menuEmpty": "Keine Dokumente",
+				"kb.menuFailed": "Auswahl nicht gespeichert. Bitte erneut versuchen.",
+				"kb.menuRetry": "Erneut versuchen",
+				"kb.clear": "Leeren",
+				"kb.pendingChip": "Ausstehend",
+				"kb.parsingChip": "In Bearbeitung",
+				"kb.failedChip": "Fehler",
+				"kb.cat.规范": "Normen",
+				"kb.cat.合同": "Verträge",
+				"kb.cat.范文": "Beispiele",
+				"kb.cat.方法标准": "Methoden",
+				"kb.cat.用户模板": "Vorlagen",
+				"kb.cat.自定义": "Benutzerdefiniert",
+				"kb.cat.未分类": "Ohne Kategorie",
+				"kb.cat.用户模版": "Vorlagen"
+			},
+			ja: {
+				"kb.menuScope": "この会話で使う文書を検索",
+				"kb.menuCount": "この会話で {n} 件選択",
+				"kb.menuEmpty": "表示する文書がありません",
+				"kb.menuFailed": "選択を保存できませんでした。再試行してください。",
+				"kb.menuRetry": "再試行",
+				"kb.clear": "クリア",
+				"kb.pendingChip": "待機中",
+				"kb.parsingChip": "解析中",
+				"kb.failedChip": "失敗",
+				"kb.cat.规范": "規格",
+				"kb.cat.合同": "契約",
+				"kb.cat.范文": "文例",
+				"kb.cat.方法标准": "手法・基準",
+				"kb.cat.用户模板": "テンプレート",
+				"kb.cat.自定义": "カスタム",
+				"kb.cat.未分类": "未分類",
+				"kb.cat.用户模版": "テンプレート"
+			},
+			ko: {
+				"kb.menuScope": "이 대화에서 사용할 문서 검색",
+				"kb.menuCount": "이 대화에서 {n}개 선택",
+				"kb.menuEmpty": "표시할 문서 없음",
+				"kb.menuFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+				"kb.menuRetry": "다시 시도",
+				"kb.clear": "지우기",
+				"kb.pendingChip": "대기 중",
+				"kb.parsingChip": "처리 중",
+				"kb.failedChip": "실패",
+				"kb.cat.规范": "규격",
+				"kb.cat.合同": "계약",
+				"kb.cat.范文": "예시",
+				"kb.cat.方法标准": "방법 및 기준",
+				"kb.cat.用户模板": "템플릿",
+				"kb.cat.自定义": "사용자 지정",
+				"kb.cat.未分类": "미분류",
+				"kb.cat.用户模版": "템플릿"
+			},
+			pt: {
+				"kb.menuScope": "Pesquisar documentos para esta conversa",
+				"kb.menuCount": "{n} nesta conversa",
+				"kb.menuEmpty": "Nenhum documento",
+				"kb.menuFailed": "Seleção não salva. Tente novamente.",
+				"kb.menuRetry": "Tentar novamente",
+				"kb.clear": "Limpar",
+				"kb.pendingChip": "Pendente",
+				"kb.parsingChip": "Analisando",
+				"kb.failedChip": "Falha",
+				"kb.cat.规范": "Normas",
+				"kb.cat.合同": "Contratos",
+				"kb.cat.范文": "Exemplos",
+				"kb.cat.方法标准": "Métodos",
+				"kb.cat.用户模板": "Modelos",
+				"kb.cat.自定义": "Personalizado",
+				"kb.cat.未分类": "Sem categoria",
+				"kb.cat.用户模版": "Modelos"
+			},
+			ru: {
+				"kb.menuScope": "Найти документы для этого чата",
+				"kb.menuCount": "В этом чате выбрано {n}",
+				"kb.menuEmpty": "Нет документов",
+				"kb.menuFailed": "Выбор не сохранён. Повторите попытку.",
+				"kb.menuRetry": "Повторить",
+				"kb.clear": "Сбросить",
+				"kb.pendingChip": "Ожидание",
+				"kb.parsingChip": "Обработка",
+				"kb.failedChip": "Ошибка",
+				"kb.cat.规范": "Стандарты",
+				"kb.cat.合同": "Договоры",
+				"kb.cat.范文": "Примеры",
+				"kb.cat.方法标准": "Методики",
+				"kb.cat.用户模板": "Шаблоны",
+				"kb.cat.自定义": "Пользовательские",
+				"kb.cat.未分类": "Без категории",
+				"kb.cat.用户模版": "Шаблоны"
+			},
+			ar: {
+				"kb.menuScope": "ابحث عن مستندات لهذه المحادثة",
+				"kb.menuCount": "المحدد لهذه المحادثة {n}",
+				"kb.menuEmpty": "لا توجد مستندات",
+				"kb.menuFailed": "تعذّر حفظ الاختيار. أعد المحاولة.",
+				"kb.menuRetry": "إعادة المحاولة",
+				"kb.clear": "مسح",
+				"kb.pendingChip": "قيد الانتظار",
+				"kb.parsingChip": "جارٍ التحليل",
+				"kb.failedChip": "فشل",
+				"kb.cat.规范": "المواصفات",
+				"kb.cat.合同": "العقود",
+				"kb.cat.范文": "الأمثلة",
+				"kb.cat.方法标准": "المنهجيات",
+				"kb.cat.用户模板": "القوالب",
+				"kb.cat.自定义": "مخصّص",
+				"kb.cat.未分类": "بلا تصنيف",
+				"kb.cat.用户模版": "القوالب"
+			}
+		})) Object.assign(AP_I18N[locale], messages);
 		//#endregion
 		//#region src/client/locales/workbench-chrome.js
 		const en$1 = {
@@ -2062,6 +2230,10 @@ window.__ModuleLoader__.load({
 			"记忆已失效": "Baseline out of date",
 			"待生成记忆": "Baseline pending",
 			"已强制放行": "Gate released",
+			"核对缺口并继续": "Review gaps and continue",
+			"已验收，缺口保留": "Accepted with open items",
+			"验收现有范围并带缺口继续？": "Accept the current scope and continue with open items?",
+			"缺口将保留在阶段记录中。本次确认不代表资料齐备、报价冻结或合规，不授权联网、外发、签章或递交。": "Gaps stay on record. This does not confirm completeness, pricing or compliance, or authorize web access, sending, signing or submission.",
 			"用户已确认": "Customer confirmed",
 			"用户已暂停": "Customer paused",
 			"待用户决策": "Customer decision required",
@@ -2132,6 +2304,11 @@ window.__ModuleLoader__.load({
 			"没有需要对齐的原稿。": "No source files need alignment.",
 			"项目资料登记": "Project setup",
 			"招标文件解析": "Document analysis",
+			"投标决策与重大风险": "Bid decision and critical risks",
+			"报价范围与基准确认": "Pricing scope and assumptions",
+			"报价编制与资源核对": "Pricing and resource checks",
+			"技术响应与履约方案": "Technical response and delivery plan",
+			"合规检查与最终提交冻结": "Submission compliance and final freeze",
 			"BOQ 逐页组价与资源汇总": "BOQ pricing and resource summary",
 			"施工策划、进度、成本与出稿": "Construction planning, schedule, cost and deliverables",
 			"实施工作区建立": "Delivery setup",
@@ -2147,26 +2324,26 @@ window.__ModuleLoader__.load({
 		//#region src/client/locales/workbench-stages.js
 		const stages = {
 			"project-setup": ["项目资料登记", "Upload and register tender files. Align PDF, Word and Excel with the knowledge-base parser into reviewable manuscripts; saving also updates the sidecar JSON. Continue once the sources are complete."],
-			"bid-risk-decision": ["投标决策与重大风险", "Prepare a bid/no-bid recommendation, critical risks, clarifications and decision conditions. The customer decides whether to continue."],
 			"tender-document-analysis": ["招标文件解析", "Analyze every file into one traceable tender analysis workpaper and extract the actual BOQ in full. Create specialist views from the workpaper only when needed."],
-			"pricing-basis-freeze": ["组价基准冻结", "Record currency, taxes, wages, materials, equipment, productivity, risk allowances and gaps as a traceable pricing basis. The customer confirms it before detailed pricing."],
-			"boq-five-step-pricing": ["BOQ 逐页组价与资源汇总", "Price each BOQ section against this project’s conditions. Record gaps instead of inventing figures."],
-			"planning-and-submission": ["施工与技术方案", "Use the confirmed basis and detailed pricing to prepare construction methods, schedule, resources, cash flow and technical response. This stage does not establish submission readiness."],
+			"bid-risk-decision": ["投标决策与重大风险", "Use the analysis workpaper, BOQ reconciliation and outstanding gaps to assess critical risks and recommend whether to bid. The user decides whether to proceed to pricing."],
+			"pricing-basis-freeze": ["报价范围与基准确认", "Record currency, taxes, wages, materials, equipment, productivity, risk allowances and gaps as a traceable pricing basis. The customer confirms it before detailed pricing."],
+			"boq-five-step-pricing": ["报价编制与资源核对", "Price each BOQ section against this project’s conditions. Record gaps instead of inventing figures."],
+			"planning-and-submission": ["技术响应与履约方案", "Use the confirmed basis and detailed pricing to prepare construction methods, schedule, resources, cash flow and technical response. This stage does not establish submission readiness."],
 			"submission-compliance-freeze": ["合规检查与最终提交冻结", "Check eligibility, forms, signatures and seals, prices, technical proposal and submission media. Freeze the version only after customer approval."],
-			"delivery-setup": ["实施工作区建立", "Confirm delivery inputs, data date, contract scope, control baselines and deliverables."],
-			"delivery-controls": ["合同范围 / 进度 / 成本 / 风险", "Update contract scope, schedule, procurement, cost, cash flow, risks, changes and period-end reporting with the delivery skills."],
-			"investment-setup": ["授权与工作区", "Confirm investment stage, mandate, valuation date, source files and decision thresholds."],
-			"investment-diligence": ["尽调与决策包", "Prepare technical, market, legal and ESG diligence, valuation and the investment decision pack."]
+			"delivery-setup": ["实施工作区建立", "Align the data date and approved revisions. Map scope, work packages, schedule activities and cost codes."],
+			"delivery-controls": ["合同范围 / 进度 / 成本 / 风险", "Trace critical paths, earned value, procurement dates, cost forecasts, cash shortfalls and corrective actions."],
+			"investment-setup": ["授权与工作区", "Set the deal perimeter, valuation date and decision thresholds. Separate facts, assumptions and disqualifiers."],
+			"investment-diligence": ["尽调与决策包", "Cross-check technical, market and title evidence. Compare cash flows, sensitivities, deal terms and unresolved risks."]
 		};
 		const gateCopy = {
 			"bid-risk-decision": {
-				promptZh: ["请确认是否接受本轮投标建议并进入招标分析。", "Confirm whether to accept the bid recommendation and proceed to tender analysis."],
+				promptZh: ["请根据招标文件解析结果和重大风险，确认是否投标并进入报价范围与基准确认。", "Review the analysis and critical risks, then decide whether to bid and proceed to pricing scope and assumptions."],
 				approveLabelZh: ["确认投标，继续", "Confirm bid and continue"],
 				rejectLabelZh: ["不投标，暂停", "Do not bid; pause"]
 			},
 			"pricing-basis-freeze": {
-				promptZh: ["请确认组价基准和暂定假设，再进入详细 BOQ 组价。", "Confirm the pricing basis and provisional assumptions before detailed BOQ pricing."],
-				approveLabelZh: ["确认基准，开始组价", "Confirm basis and price BOQ"]
+				promptZh: ["请确认本次报价范围、依据和假设。无需报价时，注明原因后继续准备响应文件。", "Confirm pricing scope, basis and assumptions. If pricing is out of scope, state why and continue with the response."],
+				approveLabelZh: ["确认范围，继续", "Confirm scope and continue"]
 			},
 			"submission-compliance-freeze": {
 				promptZh: ["请核对合规记录并确认是否冻结为最终提交版本。", "Review the compliance record and confirm the final submission version."],
@@ -5254,7 +5431,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 				else if (kind === "pdf") body = h("iframe", {
 					className: "ap-doc-frame",
 					title: file.name,
-					src: rawFileUrl(cwd, file.path)
+					src: rawFileUrl(cwd, file.path) + (file.page ? "#page=" + file.page : "")
 				});
 				else if (kind === "html") body = h("iframe", {
 					className: "ap-doc-frame",
@@ -5840,6 +6017,305 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			};
 		}
 		//#endregion
+		//#region src/client/kb-session-bridge.js
+		const installed = /* @__PURE__ */ new WeakSet();
+		const workspacesInstalled = /* @__PURE__ */ new WeakSet();
+		/** Alpha.2 catalogs membership; the main view owns its own reference. */
+		function mainSessionId(snapshot) {
+			return Object.values(snapshot?.byId || {}).find((row) => (row.retainedBy?.mainView || 0) > 0)?.id || "";
+		}
+		/** Only main workspace navigation can claim choices from the no-session draft. */
+		function installKbWorkspaceBridge(sessions, uiWorkspace, kb) {
+			if (!sessions || !uiWorkspace || typeof uiWorkspace.connectWorkspace !== "function" || workspacesInstalled.has(uiWorkspace)) return () => {};
+			workspacesInstalled.add(uiWorkspace);
+			const connect = uiWorkspace.connectWorkspace;
+			let active = true;
+			const wrapped = async (...args) => {
+				const epoch = !mainSessionId(sessions.list.getSnapshot()) ? kb.kbDraftKey() : null;
+				const sessionId = await connect.apply(uiWorkspace, args);
+				if (active && epoch) kb.claimDraftKbTask(sessionId, true, epoch).catch(() => {});
+				return sessionId;
+			};
+			uiWorkspace.connectWorkspace = wrapped;
+			return () => {
+				active = false;
+				if (uiWorkspace.connectWorkspace === wrapped) uiWorkspace.connectWorkspace = connect;
+				workspacesInstalled.delete(uiWorkspace);
+			};
+		}
+		/** Observe main-view ownership without intercepting background/teammate creation. */
+		function installKbSessionBridge(sessions, kb, onSelection) {
+			if (!sessions || installed.has(sessions)) return () => {};
+			installed.add(sessions);
+			let current = mainSessionId(sessions.list.getSnapshot());
+			onSelection(current);
+			const stop = sessions.list.subscribe(() => {
+				const next = mainSessionId(sessions.list.getSnapshot());
+				if (next === current) return;
+				current = next;
+				kb.resetDraftKbTask();
+				onSelection(next);
+			});
+			return () => {
+				stop();
+				installed.delete(sessions);
+			};
+		}
+		//#endregion
+		//#region src/client/kb-composer.js
+		function guardKbSubmission(input, sessionId, kb, tAp) {
+			const submit = input.submit;
+			let waiting = false;
+			const guarded = (...args) => {
+				if (waiting) return;
+				if (!kb.hasKbTaskSelectionSave(sessionId)) return submit.apply(input, args);
+				const before = input.state.getSnapshot();
+				const selection = kb.kbTaskOf(sessionId);
+				waiting = true;
+				kb.flushKbTaskSelection(sessionId).then(() => {
+					if (input.submit !== guarded) return;
+					const current = input.state.getSnapshot();
+					const saved = kb.kbTaskOf(sessionId);
+					if (current.draftRev !== before.draftRev || current.phase !== before.phase || JSON.stringify(current.attachmentIds) !== JSON.stringify(before.attachmentIds) || JSON.stringify(saved.slugs) !== JSON.stringify(selection.slugs) || JSON.stringify(saved.templateBindings) !== JSON.stringify(selection.templateBindings)) return;
+					submit.apply(input, args);
+				}, () => {
+					if (input.submit === guarded) input.notify("error", tAp("kb.menuFailed"));
+				}).finally(() => {
+					waiting = false;
+				});
+			};
+			input.submit = guarded;
+			return () => {
+				if (input.submit === guarded) input.submit = submit;
+			};
+		}
+		function positionKbCommand(inputTriggers) {
+			const source = inputTriggers?.live?.sources?.find?.((row) => row.trigger === "/" && row.name === "command");
+			if (!source || typeof source.candidates !== "function" || Object.isFrozen(source)) return;
+			const original = source.candidates;
+			const ordered = async (session, request) => {
+				const rows = await original.call(source, session, request);
+				if (request.query !== "") return rows;
+				const file = rows.find((row) => row.name === "file");
+				const kb = rows.find((row) => row.name === "knowledge-base");
+				if (!file || !kb || !file.section) return rows;
+				const result = rows.filter((row) => row !== kb);
+				result.splice(result.indexOf(file) + 1, 0, {
+					...kb,
+					section: file.section
+				});
+				return result;
+			};
+			source.candidates = ordered;
+			return () => {
+				if (source.candidates === ordered) source.candidates = original;
+			};
+		}
+		function installKbComposer(ctx, kb, { React, Icon, productCapabilities, tAp, useApLang, kbTitle, kbCategoryLabel, sortKbCategories, groupKbEntries }) {
+			const h = React.createElement;
+			ctx.inject([
+				"commandUi",
+				"sessions",
+				"conversation",
+				"slots"
+			], (scope) => {
+				const { sessions, conversation } = scope;
+				scope.effect?.(() => positionKbCommand(scope.get?.("inputTriggers")));
+				let launcher;
+				scope.commandUi.register({
+					name: "knowledge-base",
+					label: () => tAp("nav.kb"),
+					description: () => {
+						const count = launcher && kb.kbTaskOf(launcher.sessionId).slugs.length;
+						return count ? tAp("kb.menuCount", { n: count }) : tAp("kb.menuScope");
+					},
+					icon: ({ size }) => Icon("book", size),
+					available: ({ sessionId }) => productCapabilities.current().knowledge && launcher?.sessionId === sessionId,
+					ui: {
+						kind: "action",
+						run: ({ sessionId }) => {
+							if (launcher?.sessionId === sessionId) launcher.open();
+						}
+					}
+				});
+				function MainOverlay(props) {
+					const enabled = productCapabilities.use().knowledge;
+					const main = props.useSessions(mainSessionId);
+					const cwd = props.useSessions((snapshot) => snapshot.byId[props.sessionId]?.cwd || "");
+					return enabled && main && main === props.sessionId ? h(Overlay, {
+						key: main,
+						sessionId: main,
+						cwd
+					}) : null;
+				}
+				function Overlay({ sessionId, cwd }) {
+					const [open, setOpen] = React.useState(false);
+					const task = kb.useKbTask(sessionId);
+					useApLang();
+					React.useEffect(() => {
+						const owner = sessions.scope(sessionId);
+						if (!owner) return;
+						const input = conversation.input.for(owner);
+						const current = {
+							sessionId,
+							open: () => setOpen(true),
+							focus: () => input.focus()
+						};
+						launcher = current;
+						const dispose = guardKbSubmission(input, sessionId, kb, tAp);
+						return () => {
+							if (launcher === current) launcher = void 0;
+							dispose();
+						};
+					}, [sessionId]);
+					if (!open) return task.status === "failed" ? h("button", {
+						type: "button",
+						className: "ap-kb-retry",
+						onClick: () => setOpen(true)
+					}, tAp("kb.menuFailed")) : null;
+					return h(Menu, {
+						sessionId,
+						cwd,
+						task,
+						dismiss: (focus) => {
+							setOpen(false);
+							if (focus && launcher?.sessionId === sessionId) launcher.focus();
+						}
+					});
+				}
+				function Menu({ sessionId, cwd, task, dismiss }) {
+					const panel = React.useRef(null);
+					const [query, setQuery] = React.useState("");
+					const [data, setData] = React.useState(null);
+					const [error, setError] = React.useState("");
+					const [revision, refresh] = React.useReducer((value) => value + 1, 0);
+					React.useEffect(() => {
+						let active = true;
+						setError("");
+						kb.loadKbTask(sessionId, cwd, () => active).then((body) => {
+							if (active) setData(body);
+						}, (err) => {
+							if (active) setError(err.message);
+						});
+						window.addEventListener("agent-pi-kb-changed", refresh);
+						return () => {
+							active = false;
+							window.removeEventListener("agent-pi-kb-changed", refresh);
+						};
+					}, [
+						sessionId,
+						cwd,
+						revision
+					]);
+					React.useLayoutEffect(() => {
+						const node = panel.current;
+						const resize = () => {
+							const room = node.getBoundingClientRect().bottom - 14;
+							node.style.maxHeight = Math.max(144, Math.min(380, room)) + "px";
+						};
+						const outside = (event) => {
+							if (!node.contains(event.target)) dismiss(false);
+						};
+						resize();
+						window.addEventListener("resize", resize);
+						document.addEventListener("pointerdown", outside, true);
+						document.addEventListener("focusin", outside, true);
+						return () => {
+							window.removeEventListener("resize", resize);
+							document.removeEventListener("pointerdown", outside, true);
+							document.removeEventListener("focusin", outside, true);
+						};
+					}, []);
+					const entries = data?.entries || [];
+					const selected = new Set(task.slugs);
+					const save = (slugs) => {
+						kb.persistKbTask(sessionId, slugs, entries, cwd).catch(() => {});
+					};
+					const filter = query.trim().toLowerCase();
+					const groups = Object.create(null);
+					for (const entry of entries) {
+						const category = entry.category || "未分类";
+						if (filter && ![
+							kbTitle(entry),
+							kbCategoryLabel(category),
+							entry.slug
+						].some((text) => text.toLowerCase().includes(filter))) continue;
+						if (!groups[category]) groups[category] = [];
+						groups[category].push(entry.category ? entry : {
+							...entry,
+							category
+						});
+					}
+					const renderEntry = (entry) => {
+						const checked = selected.has(entry.slug);
+						const status = {
+							staged: "kb.pendingChip",
+							parsing: "kb.parsingChip",
+							failed: "kb.failedChip"
+						}[entry.parseStatus];
+						return h("label", {
+							key: entry.slug,
+							className: "ap-kb-option",
+							title: kbTitle(entry)
+						}, h("input", {
+							type: "checkbox",
+							value: entry.slug,
+							checked,
+							disabled: !!status && !checked,
+							onChange: (e) => save(e.target.checked ? [...task.slugs, entry.slug] : task.slugs.filter((slug) => slug !== entry.slug))
+						}), h("span", null, kbTitle(entry)), status && h("small", null, tAp(status)));
+					};
+					const categories = sortKbCategories(Object.keys(groups));
+					return h("section", {
+						className: "ap-kb-menu",
+						ref: panel,
+						role: "dialog",
+						"aria-label": tAp("nav.kb"),
+						onKeyDown: (event) => {
+							if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+								event.preventDefault();
+								event.stopPropagation();
+								dismiss(true);
+							}
+						}
+					}, h("header", null, Icon("book", 16), h("strong", null, tAp("nav.kb")), h("span", { role: "status" }, tAp("kb.menuCount", { n: selected.size }), task.status === "saving" ? " …" : ""), h("button", {
+						type: "button",
+						disabled: !selected.size,
+						onClick: () => save([])
+					}, tAp("kb.clear")), h("button", {
+						type: "button",
+						"aria-label": tAp("create.close"),
+						onClick: () => dismiss(true)
+					}, Icon("x", 14))), h("input", {
+						type: "search",
+						autoFocus: true,
+						value: query,
+						placeholder: tAp("kb.menuScope"),
+						"aria-label": tAp("kb.search"),
+						onChange: (event) => setQuery(event.target.value)
+					}), (error || task.status === "failed") && h("div", { role: "alert" }, error || tAp("kb.menuFailed"), h("button", {
+						type: "button",
+						onClick: error ? refresh : () => save(task.slugs)
+					}, tAp("kb.menuRetry"))), h("div", {
+						className: "ap-kb-options",
+						"aria-busy": !data && !error
+					}, !data ? error ? null : "…" : !categories.length ? tAp("kb.menuEmpty") : categories.map((category) => {
+						const tree = groupKbEntries(groups[category], data.folders, category);
+						return h("div", {
+							key: category,
+							role: "group",
+							"aria-label": kbCategoryLabel(category)
+						}, h("h3", null, kbCategoryLabel(category), h("small", null, groups[category].length)), tree.folders.filter((row) => row.entries.length).map((row) => h("div", { key: row.folder.id }, h("div", { className: "ap-kb-folder-name" }, Icon("folder", 13), row.folder.name), row.entries.map(renderEntry))), tree.loose.map(renderEntry));
+					})));
+				}
+				scope.slots.inject("conversation.input.overlay", () => scope.slots.register({
+					name: "conversation.input.overlay",
+					id: "agent-pi-kb-menu",
+					order: 2
+				}, MainOverlay));
+			});
+		}
+		//#endregion
 		//#region src/client/knowledge-version.js
 		function createKnowledgeVersionPanel({ React, api }) {
 			const h = React.createElement;
@@ -6161,6 +6637,14 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			let draftKey = newDraftKey();
 			const kbDraftKey = () => draftKey;
 			const pendingSelections = /* @__PURE__ */ new Map();
+			const listeners = /* @__PURE__ */ new Set();
+			function subscribeSelection(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			}
+			function useKbTask(sessionId) {
+				return React.useSyncExternalStore(subscribeSelection, () => kbTaskStore().bySession[sessionId]) || kbTaskOf(sessionId);
+			}
 			function kbSessionKey(sessionId) {
 				const sid = String(sessionId || "").trim();
 				return sid && sid !== "active" ? sid : draftKey;
@@ -6203,19 +6687,21 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			function kbTaskStore() {
 				return window.__apKbTask || (window.__apKbTask = { bySession: {} });
 			}
-			function publishKbTask(sessionId, slugs, entries, templateBindings) {
+			function publishKbTask(sessionId, slugs, entries, templateBindings, status = "") {
 				const sid = kbSessionKey(sessionId);
 				const picked = (entries || []).filter((entry) => entry && slugs.indexOf(entry.slug) >= 0);
 				const bindings = normalizeTemplateBindings(templateBindings === void 0 ? kbTaskStore().bySession[sid]?.templateBindings || readTemplateBindings(sid, slugs || []) : templateBindings, slugs || []);
 				kbTaskStore().bySession[sid] = {
 					slugs: (slugs || []).slice(),
 					entries: picked,
-					templateBindings: bindings
+					templateBindings: bindings,
+					status
 				};
 				writeKbTaskSlugs(sid, slugs);
 				try {
 					sessionStorage.setItem(kbTemplateStorageKey(sid), JSON.stringify(bindings));
 				} catch {}
+				listeners.forEach((listener) => listener());
 			}
 			function kbTaskOf(sessionId) {
 				const sid = kbSessionKey(sessionId);
@@ -6236,7 +6722,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			}
 			function persistKbTask(sessionId, slugs, entries, cwd, templateBindings) {
 				const sid = kbSessionKey(sessionId);
-				publishKbTask(sid, slugs, entries, templateBindings);
+				publishKbTask(sid, slugs, entries, templateBindings, sid === draftKey ? "" : "saving");
 				if (sid === draftKey) return Promise.resolve(slugs);
 				const published = kbTaskStore().bySession[sid];
 				const request = (pendingSelections.get(sid) || Promise.resolve()).catch(() => {}).then(() => api("/api/agent-pi/kb", cwd || "", {
@@ -6248,13 +6734,16 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 						templateBindings: published.templateBindings
 					})
 				})).then((body) => {
-					if (kbTaskStore().bySession[sid] === published && body && Array.isArray(body.selectedSlugs)) publishKbTask(sid, body.selectedSlugs.map(String), entries, Array.isArray(body.templateBindings) ? body.templateBindings : published.templateBindings);
+					if (!Array.isArray(body?.selectedSlugs)) throw new Error(tAp("kb.menuFailed"));
+					if (kbTaskStore().bySession[sid] === published) publishKbTask(sid, body.selectedSlugs.map(String), entries, Array.isArray(body.templateBindings) ? body.templateBindings : published.templateBindings);
 					return kbTaskOf(sid).slugs;
 				});
 				pendingSelections.set(sid, request);
 				request.then(() => {
 					if (pendingSelections.get(sid) === request) pendingSelections.delete(sid);
-				}, () => {});
+				}, () => {
+					if (pendingSelections.get(sid) === request) publishKbTask(sid, slugs, entries, published.templateBindings, "failed");
+				});
 				return request;
 			}
 			function resetDraftKbTask() {
@@ -6274,7 +6763,14 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			}
 			async function flushKbTaskSelection(sessionId) {
 				const sid = kbSessionKey(sessionId);
-				while (pendingSelections.has(sid)) await pendingSelections.get(sid);
+				while (pendingSelections.has(sid)) {
+					const request = pendingSelections.get(sid);
+					try {
+						await request;
+					} catch (error) {
+						if (pendingSelections.get(sid) === request) throw error;
+					}
+				}
 			}
 			function hasKbTaskSelectionSave(sessionId) {
 				return pendingSelections.has(kbSessionKey(sessionId));
@@ -6289,6 +6785,18 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 					"检索用 kb_search({ slugs }) / kb_find_clause / kb_find_table，再 kb_read_chunk。引用 [kb:slug:chunkId]。未列出的条目不要当成本次依据。",
 					"<!--/agent-pi-kb-task-->"
 				].join("\n");
+			}
+			async function loadKbTask(sessionId, cwd, isCurrent, preferredSlugs) {
+				const before = kbTaskStore().bySession[sessionId];
+				const body = await api("/api/agent-pi/kb?sessionId=" + encodeURIComponent(sessionId), cwd, { method: "GET" });
+				if (!isCurrent()) return;
+				const current = kbTaskStore().bySession[sessionId];
+				if (!current || current === before && !pendingSelections.has(sessionId) && sessionId !== draftKey) {
+					const slugs = Array.isArray(body.selectedSlugs) ? body.selectedSlugs.map(String) : preferredSlugs || readKbTaskSlugs(sessionId);
+					const bindings = Array.isArray(body.templateBindings) ? body.templateBindings : readTemplateBindings(sessionId, slugs);
+					publishKbTask(sessionId, slugs, body.entries, bindings);
+				}
+				return body;
 			}
 			function KnowledgeBasePanel(props) {
 				useApLang();
@@ -6313,15 +6821,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 				const [customCategory, setCustomCategory] = React.useState("");
 				const [addName, setAddName] = React.useState("");
 				const [pickedLabel, setPickedLabel] = React.useState("");
-				const [selection, setSelection] = React.useState(() => ({
-					sessionId,
-					slugs: readKbTaskSlugs(sessionId)
-				}));
-				const selectedSlugs = selection.sessionId === sessionId ? selection.slugs : kbTaskOf(sessionId).slugs;
-				const setSelectedSlugs = (slugs) => setSelection({
-					sessionId,
-					slugs
-				});
+				const selectedSlugs = useKbTask(sessionId).slugs;
 				const sessionRef = React.useRef(sessionId);
 				sessionRef.current = sessionId;
 				const loadVersion = React.useRef(0);
@@ -6355,9 +6855,8 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 				}, [cwd, sessionId]);
 				const load = React.useCallback((preferredSlugs) => {
 					const version = ++loadVersion.current;
-					const before = kbTaskStore().bySession[sessionId];
-					return api("/api/agent-pi/kb?sessionId=" + encodeURIComponent(sessionId), cwd, { method: "GET" }).then((body) => {
-						if (sessionRef.current !== sessionId || version !== loadVersion.current) return body;
+					return loadKbTask(sessionId, cwd, () => sessionRef.current === sessionId && version === loadVersion.current, preferredSlugs).then((body) => {
+						if (!body) return;
 						const merged = mergeKbEntries(body && body.entries || [], kbPickState.entries);
 						kbPickState.entries = merged.filter((entry) => String(entry && entry.slug || "").indexOf("local:") === 0);
 						if (!kbLandingCardVisible(kbPickState.pickedLabel, merged)) {
@@ -6372,15 +6871,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 							entryCount: merged.length
 						}));
 						setError(kbPickState.error || "");
-						const fromServer = Object.prototype.hasOwnProperty.call(body, "selectedSlugs") && Array.isArray(body.selectedSlugs) ? body.selectedSlugs.map(String) : null;
-						const local = readKbTaskSlugs(sessionId);
-						const current = kbTaskStore().bySession[sessionId];
-						const keepCurrent = current && (current !== before || pendingSelections.has(sessionId) || sessionId === draftKey);
-						const next = keepCurrent ? current.slugs : fromServer || preferredSlugs || local;
-						const bindings = keepCurrent ? current.templateBindings : Array.isArray(body?.templateBindings) ? body.templateBindings : readTemplateBindings(sessionId, next);
-						selectedRef.current = next;
-						setSelectedSlugs(next);
-						publishKbTask(sessionId, next, body && body.entries || [], bindings);
+						selectedRef.current = kbTaskOf(sessionId).slugs;
 						if (body && !Object.prototype.hasOwnProperty.call(body, "mineru")) setNotice(tAp("kb.oldHostMineru"));
 						return body;
 					}).catch((e) => {
@@ -6467,19 +6958,14 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 					const previousBindings = kbTaskOf(capturedSession).templateBindings;
 					const bindings = [binding];
 					selectedRef.current = slugs;
-					setSelectedSlugs(slugs);
 					try {
 						await persistKbTask(capturedSession, slugs, data?.entries || [], cwd, bindings);
 					} catch (error) {
 						const current = kbTaskOf(capturedSession).templateBindings[0];
-						if (current?.slug === binding.slug && current?.versionId === binding.versionId && current?.dnaId === binding.dnaId) publishKbTask(capturedSession, kbTaskOf(capturedSession).slugs, data?.entries || [], previousBindings);
-						if (sessionRef.current === capturedSession) {
-							setSelectedSlugs(kbTaskOf(capturedSession).slugs);
-							setError(error.message);
-						}
+						if (current?.slug === binding.slug && current?.versionId === binding.versionId && current?.dnaId === binding.dnaId) publishKbTask(capturedSession, kbTaskOf(capturedSession).slugs, data?.entries || [], previousBindings, "failed");
+						if (sessionRef.current === capturedSession) setError(error.message);
 						throw error;
 					}
-					if (sessionRef.current === capturedSession) setSelectedSlugs(kbTaskOf(capturedSession).slugs);
 				}
 				const mergeKbEntry = (entry) => {
 					if (!entry || !entry.slug) return;
@@ -6525,7 +7011,6 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 					}
 					const next = slug ? selectedRef.current.concat(slug).filter((item, index, all) => all.indexOf(item) === index) : selectedRef.current;
 					selectedRef.current = next;
-					setSelectedSlugs(next);
 					publishKbTask(sessionId, next, known);
 					setNotice(tAp(result.skipped ? "kb.skipUnchanged" : result.replaced ? "kb.replacedTask" : "kb.ingestedTask", { name: result.entry && kbTitle(result.entry) || slug }));
 					setAddPath("");
@@ -6797,9 +7282,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 								slug: entry.slug
 							}, "rm:" + entry.slug).then((result) => {
 								if (result) {
-									const next = selectedSlugs.filter((item) => item !== entry.slug);
-									setSelectedSlugs(next);
-									persistSelection(next, data && data.entries || []);
+									persistSelection(selectedSlugs.filter((item) => item !== entry.slug), data && data.entries || []);
 									setNotice(tAp("kb.deleted", { slug: entry.slug }));
 									load();
 								}
@@ -6930,9 +7413,7 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 					doMoveFolder(entry, value);
 				};
 				const toggleTaskSlug = (slug, selected) => {
-					const next = selected ? selectedSlugs.concat(slug).filter((item, index, all) => all.indexOf(item) === index) : selectedSlugs.filter((item) => item !== slug);
-					setSelectedSlugs(next);
-					persistSelection(next, data && data.entries || []);
+					persistSelection(selected ? selectedSlugs.concat(slug).filter((item, index, all) => all.indexOf(item) === index) : selectedSlugs.filter((item) => item !== slug), data && data.entries || []);
 				};
 				const doParse = (slugs, options) => {
 					const list = Array.isArray(slugs) ? slugs.filter(Boolean) : [];
@@ -6952,7 +7433,6 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 						if (requested.length) await persistKbTask(sessionId, next, data && data.entries || [], cwd);
 						if (sessionRef.current !== sessionId) return result;
 						selectedRef.current = next;
-						setSelectedSlugs(next);
 						if (started.length) setNotice(tAp("kb.parseStarted", { n: started.length }));
 						else setNotice(tAp("kb.parseNone"));
 						return load(next);
@@ -7444,6 +7924,9 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			}
 			return {
 				KnowledgeBasePanel,
+				useKbTask,
+				loadKbTask,
+				persistKbTask,
 				formatKbTaskBlock,
 				kbTaskOf,
 				kbTemplateSelectionKey,
@@ -7452,51 +7935,6 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 				hasKbTaskSelectionSave,
 				resetDraftKbTask,
 				kbDraftKey
-			};
-		}
-		//#endregion
-		//#region src/client/kb-session-bridge.js
-		const installed = /* @__PURE__ */ new WeakSet();
-		const workspacesInstalled = /* @__PURE__ */ new WeakSet();
-		/** Alpha.2 catalogs membership; the main view owns its own reference. */
-		function mainSessionId(snapshot) {
-			return Object.values(snapshot?.byId || {}).find((row) => (row.retainedBy?.mainView || 0) > 0)?.id || "";
-		}
-		/** Only main workspace navigation can claim choices from the no-session draft. */
-		function installKbWorkspaceBridge(sessions, uiWorkspace, kb) {
-			if (!sessions || !uiWorkspace || typeof uiWorkspace.connectWorkspace !== "function" || workspacesInstalled.has(uiWorkspace)) return () => {};
-			workspacesInstalled.add(uiWorkspace);
-			const connect = uiWorkspace.connectWorkspace;
-			let active = true;
-			const wrapped = async (...args) => {
-				const epoch = !mainSessionId(sessions.list.getSnapshot()) ? kb.kbDraftKey() : null;
-				const sessionId = await connect.apply(uiWorkspace, args);
-				if (active && epoch) kb.claimDraftKbTask(sessionId, true, epoch).catch(() => {});
-				return sessionId;
-			};
-			uiWorkspace.connectWorkspace = wrapped;
-			return () => {
-				active = false;
-				if (uiWorkspace.connectWorkspace === wrapped) uiWorkspace.connectWorkspace = connect;
-				workspacesInstalled.delete(uiWorkspace);
-			};
-		}
-		/** Observe main-view ownership without intercepting background/teammate creation. */
-		function installKbSessionBridge(sessions, kb, onSelection) {
-			if (!sessions || installed.has(sessions)) return () => {};
-			installed.add(sessions);
-			let current = mainSessionId(sessions.list.getSnapshot());
-			onSelection(current);
-			const stop = sessions.list.subscribe(() => {
-				const next = mainSessionId(sessions.list.getSnapshot());
-				if (next === current) return;
-				current = next;
-				kb.resetDraftKbTask();
-				onSelection(next);
-			});
-			return () => {
-				stop();
-				installed.delete(sessions);
 			};
 		}
 		//#endregion
@@ -7742,9 +8180,10 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			const moduleLabel = dependencies.moduleLabel;
 			const FilePickPanel = dependencies.FilePickPanel;
 			return function WorkbenchView(props) {
+				const projectKey = props.projectKey || ((project) => project.projectId);
 				const specialModule = props.module === "kb" || props.module === "modules" || props.module === "archive";
 				let body = props.specialContent;
-				if (!specialModule) body = props.projects.length === 0 && !props.error ? h("div", { className: "ap-landing" }, h("div", { className: "ap-landing-inner" }, moduleIconNode(props.current, 32), h("h1", null, props.current ? moduleLabel(props.current) : tAp("workbench.title")), h("p", null, tAp("wb.landing")), h("div", { className: "ap-landing-actions" }, h("button", {
+				if (!specialModule) body = props.projects.length === 0 && !props.error ? props.drawingModel || h("div", { className: "ap-landing" }, h("div", { className: "ap-landing-inner" }, moduleIconNode(props.current, 32), h("h1", null, props.current ? moduleLabel(props.current) : tAp("workbench.title")), h("p", null, tAp("wb.landing")), h("div", { className: "ap-landing-actions" }, h("button", {
 					type: "button",
 					className: "ap-btn",
 					disabled: !props.cwd || props.current?.available === false,
@@ -7755,11 +8194,11 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 					disabled: props.current?.available === false,
 					onClick: props.onCreate
 				}, Icon("plus", 16), tAp("wb.create"))))) : h("div", { className: "ap-ov" }, h("aside", { className: "ap-col" }, h("div", { className: "ap-col-hd" }, tAp("wb.projects")), props.projects.map((item) => h("button", {
-					key: item.project.projectId,
+					key: projectKey(item.project),
 					type: "button",
-					className: "ap-proj" + (item.project.projectId === props.selectedId ? " on" : ""),
-					onClick: () => props.onSelectProject(item.project.projectId)
-				}, h("strong", null, item.project.name), h("em", null, item.project.projectId)))), props.overview || h("div", { className: "ap-landing" }, h("p", { className: "ap-sub" }, tAp("wb.pickProject"))));
+					className: "ap-proj" + (projectKey(item.project) === props.selectedId ? " on" : ""),
+					onClick: () => props.onSelectProject(projectKey(item.project))
+				}, h("strong", null, item.project.name), h("em", null, item.project.projectId)))), props.overview || props.drawingModel || h("div", { className: "ap-landing" }, h("p", { className: "ap-sub" }, tAp("wb.pickProject"))));
 				return h("div", { className: "ap-wb" }, h("header", { className: "ap-hdr" }, h("h1", null, tAp("workbench.title")), h("div", {
 					className: "ap-path",
 					title: props.cwd
@@ -7833,6 +8272,203 @@ body[data-ds-dark-theme] .ap-plan-tick{border-color:#35414c}
 			};
 		}
 		//#endregion
+		//#region src/client/financial-controls.js
+		function amount(text) {
+			const value = String(text ?? "").trim();
+			return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value) ? Number(value) : NaN;
+		}
+		function earnedValue(input) {
+			const [bac, pv, ev, ac] = [
+				"bac",
+				"pv",
+				"ev",
+				"ac"
+			].map((key) => amount(input[key]));
+			if (![
+				bac,
+				pv,
+				ev,
+				ac
+			].every((n) => Number.isFinite(n) && n >= 0) || bac === 0 || pv > bac || ev > bac) return null;
+			const etc = String(input.etc ?? "").trim() ? amount(input.etc) : null;
+			if (etc !== null && (!Number.isFinite(etc) || etc < 0)) return null;
+			const cpi = ac > 0 ? ev / ac : null;
+			const eac = cpi > 0 ? bac / cpi : null;
+			return {
+				cv: ev - ac,
+				sv: ev - pv,
+				cpi,
+				spi: pv > 0 ? ev / pv : null,
+				eac,
+				vac: eac === null ? null : bac - eac,
+				remaining: bac - ev,
+				bottomUp: etc === null ? null : ac + etc
+			};
+		}
+		function npv(cash, rate) {
+			return cash.reduceRight((pv, flow) => flow + pv / (1 + rate), 0);
+		}
+		function conventionalIrr(cash) {
+			const firstInflow = cash.findIndex((value) => value > 0);
+			if (cash[0] >= 0 || firstInflow < 1 || cash.slice(firstInflow).some((value) => value < 0)) return null;
+			let low = -1;
+			let high = 1;
+			while (npv(cash, high) > 0 && Number.isFinite(high)) high *= 2;
+			if (!Number.isFinite(high)) return null;
+			for (let i = 0; i < 80; i++) {
+				const rate = (low + high) / 2;
+				if (npv(cash, rate) > 0) low = rate;
+				else high = rate;
+			}
+			return high > -1 ? high * 100 : null;
+		}
+		function valueScenarios(input) {
+			const rate = amount(input.rate) / 100;
+			if (!Number.isFinite(rate) || rate <= -1) return null;
+			const parse = (text) => String(text ?? "").trim().split(/[,，\n\t]/).map(amount);
+			const base = parse(input.base);
+			const other = String(input.other ?? "").trim() ? parse(input.other) : null;
+			if (base.length < 2 || other && base.length !== other.length) return null;
+			const values = [];
+			for (const cash of other ? [base, other] : [base]) {
+				if (!cash.every(Number.isFinite)) return null;
+				const value = npv(cash, rate);
+				if (!Number.isFinite(value)) return null;
+				let balance = cash[0];
+				let payback = null;
+				if (balance < 0) for (let year = 1; year < cash.length; year++) {
+					balance += cash[year];
+					if (balance >= 0) {
+						payback = year;
+						break;
+					}
+				}
+				values.push({
+					npv: value,
+					irr: conventionalIrr(cash),
+					payback
+				});
+			}
+			return {
+				years: base.length - 1,
+				base: values[0],
+				other: values[1],
+				delta: other ? values[1].npv - values[0].npv : null
+			};
+		}
+		function createFinancialControls(React) {
+			const h = React.createElement;
+			return function FinancialControls({ project, locale }) {
+				const [input, setInput] = React.useState({});
+				const [copied, setCopied] = React.useState("");
+				const t = (zh, en) => String(locale).startsWith("zh") ? zh : en;
+				const invest = project.module === "investment";
+				const title = invest ? t("年度现金流情景对比", "Annual cash flow scenarios") : t("挣值与完工成本预测", "Earned value and completion forecast");
+				const basis = invest ? t("从第 0 年开始逐年输入净现金流，逗号分隔。第 0 年不折现，其后按年末折现。两情景使用相同币种、税费与折现口径。", "Enter net cash flows from year 0, separated by commas. Discount subsequent year-end flows only. Use the same currency, tax basis and discount convention.") : t("输入同一基准、同一数据日期的累计金额。EAC 假设当前成本效率延续。进度偏差按金额计，工期影响需复核关键线路。", "Enter cumulative amounts for the same baseline and data date. EAC assumes current cost efficiency continues. SV is monetary. Check time impact on the critical path.");
+				const fields = [
+					[
+						"date",
+						invest ? t("估值日", "Valuation date") : t("数据日期", "Data date"),
+						"date"
+					],
+					["unit", t("币种与单位", "Currency and unit")],
+					["source", t("来源、版本与假设", "Source, version and assumptions")],
+					...invest ? [
+						["rate", t("年折现率 (%)", "Annual discount rate (%)")],
+						["base", t("基准净现金流", "Base net cash flows")],
+						["other", t("对比净现金流（可选）", "Alternative net cash flows (optional)")]
+					] : [
+						["bac", t("完工预算 BAC", "Budget at completion (BAC)")],
+						["pv", t("计划价值 PV", "Planned value (PV)")],
+						["ev", t("挣值 EV", "Earned value (EV)")],
+						["ac", t("实际成本 AC", "Actual cost (AC)")],
+						["etc", t("自下而上剩余估算 ETC（可选）", "Bottom-up ETC (optional)")]
+					]
+				];
+				const result = invest ? valueScenarios(input) : earnedValue(input);
+				const metrics = !result ? [] : invest ? [
+					[t("年数", "Years"), result.years],
+					[t("基准 NPV", "Base NPV"), result.base.npv],
+					[t("基准 IRR (%)", "Base IRR (%)"), result.base.irr],
+					[t("基准首次回收年", "Base payback year"), result.base.payback],
+					...result.other ? [
+						[t("对比 NPV", "Alternative NPV"), result.other.npv],
+						[t("对比 IRR (%)", "Alternative IRR (%)"), result.other.irr],
+						[t("对比首次回收年", "Alternative payback year"), result.other.payback],
+						["Δ NPV", result.delta]
+					] : []
+				] : [
+					["CV = EV − AC", result.cv],
+					["SV = EV − PV", result.sv],
+					["CPI = EV / AC", result.cpi],
+					["SPI = EV / PV", result.spi],
+					["EAC = BAC / CPI", result.eac],
+					["VAC = BAC − EAC", result.vac],
+					[t("未完工作预算", "Budget of remaining work"), result.remaining],
+					...result.bottomUp === null ? [] : [[t("自下而上 EAC = AC + ETC", "Bottom-up EAC = AC + ETC"), result.bottomUp]]
+				];
+				const format = (value) => Number.isFinite(value) ? value.toLocaleString("en-US", {
+					maximumFractionDigits: 4,
+					signDisplay: "negative"
+				}) : "—";
+				const note = invest ? t("仅对期初流出且仅一次由负转正的现金流显示 IRR。首次回收按未折现累计现金流首次非负的年末计，Δ NPV 为对比减基准。", "IRR is shown for conventional cash flows only. Payback is the first year end with nonnegative cumulative undiscounted cash flow. Δ NPV is alternative minus base.") : t("分母为零时显示 — 。负偏差需核查实际成本、计量进度与未入账应计。", "A zero denominator gives —. For adverse variances, check costs, measured progress and accruals.");
+				const missing = t("待核实", "Unverified");
+				const report = [
+					project.name,
+					title,
+					basis,
+					...fields.map(([key, label]) => label + "  " + (input[key]?.trim() || missing)),
+					...metrics.map(([label, value]) => label + "  " + format(value)),
+					note
+				].join("\n");
+				return h("section", {
+					className: "ap-sec",
+					"aria-label": title
+				}, h("h2", null, title), h("p", { className: "ap-sub" }, basis), h("div", { style: {
+					display: "grid",
+					gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,170px),1fr))",
+					gap: 8
+				} }, fields.map(([key, label, type]) => h("label", {
+					key,
+					style: {
+						fontSize: 12,
+						minWidth: 0
+					}
+				}, label, h("input", {
+					type: type || "text",
+					value: input[key] || "",
+					dir: "auto",
+					onChange: (event) => {
+						setCopied("");
+						setInput({
+							...input,
+							[key]: event.target.value
+						});
+					}
+				})))), !result ? h("p", { className: "ap-sub" }, invest ? t("请填年折现率（大于 −100%）及至少两期金额。对比情景期数须一致，金额不加千位符。", "Enter a rate above −100% and at least two amounts. Match periods and omit thousands separators.") : t("BAC、PV、EV、AC 必填，各项金额均非负，BAC 须大于零，PV 和 EV 不超过 BAC。", "Enter non-negative amounts for BAC, PV, EV and AC. BAC must be positive and at least as large as PV and EV.")) : h("div", {
+					"aria-live": "polite",
+					style: { marginTop: 12 }
+				}, h("div", { className: "ap-row" }, metrics.map(([label, value]) => h("div", {
+					key: label,
+					style: {
+						minWidth: 110,
+						overflowWrap: "anywhere"
+					}
+				}, h("div", { className: "ap-sub" }, label), h("strong", { dir: "ltr" }, format(value))))), h("p", { className: "ap-sub" }, note), h("div", { className: "ap-row" }, h("button", {
+					type: "button",
+					className: "ap-btn",
+					onClick: async () => {
+						try {
+							await navigator.clipboard.writeText(report);
+							setCopied(t("已复制", "Copied"));
+						} catch {
+							setCopied(t("无法写入剪贴板", "Clipboard unavailable"));
+						}
+					}
+				}, t("复制试算底稿", "Copy workpaper")), h("span", { className: "ap-sub" }, copied || t("仅本页试算，未填写的依据标为待核实。", "Local estimate only. Missing inputs are marked unverified.")))));
+			};
+		}
+		//#endregion
 		//#region src/client/styles.js
 		const clientCss = `
 :root, html{
@@ -7891,6 +8527,28 @@ body[data-ds-dark-theme]{
 .ap-bar{height:6px;border-radius:999px;background:color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);overflow:hidden;margin:8px 0 4px}
 .ap-bar>i{display:block;height:100%;background:var(--ap-accent);border-radius:999px;transition:width .3s ease}
 .ap-bar.fail>i{background:var(--ap-destructive)}
+.ap-kb-menu,.ap-kb-retry{position:absolute;inset-inline-start:0;bottom:calc(100% + 5px);z-index:100;box-sizing:border-box;width:min(440px,100%);padding:8px;background:var(--dsw-alias-bg-layer-1,Canvas);border:1px solid var(--dsw-alias-border-l1);border-radius:14px;color:var(--dsw-alias-label-primary);box-shadow:var(--dsw-elevation-prominent);font:inherit;font-size:13px}
+.ap-kb-menu{display:flex;flex-direction:column;gap:6px}
+.ap-kb-menu header,.ap-kb-menu h3,.ap-kb-folder-name,.ap-kb-option,.ap-kb-menu [role=alert]{display:flex;align-items:center;gap:7px;padding:4px 8px}
+.ap-kb-menu header{padding:0;padding-inline-start:6px;flex-wrap:wrap}
+.ap-kb-menu header span{margin-inline-end:auto;font-size:12px;color:var(--dsw-alias-label-secondary)}
+.ap-kb-menu button{display:inline-flex;align-items:center;color:var(--dsw-alias-label-secondary);background:none;border:0;border-radius:7px;font:inherit;font-size:12px;padding:6px;cursor:pointer}
+.ap-kb-menu button:disabled{opacity:.4;cursor:default}
+.ap-kb-menu input[type=search]{flex:none;min-width:0;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:transparent;padding:7px 10px;color:inherit;font:inherit}
+.ap-kb-menu :focus-visible{outline:2px solid var(--ap-accent);outline-offset:-2px}
+.ap-kb-options{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ap-kb-menu h3,.ap-kb-folder-name{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:18px;overflow-wrap:anywhere}
+.ap-kb-menu h3{position:sticky;top:0;z-index:1;font-weight:600;background:var(--dsw-alias-bg-layer-1,Canvas)}
+.ap-kb-menu small{font-weight:400;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.ap-kb-folder-name~.ap-kb-option{padding-inline-start:28px}
+.ap-kb-option{border-radius:8px;min-height:32px;cursor:pointer;box-sizing:border-box}
+.ap-kb-option span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.ap-kb-option input{appearance:auto;accent-color:var(--ap-accent);width:15px;height:15px;margin:0}
+.ap-kb-option:has(:checked){background:color-mix(in srgb,var(--ap-accent) 10%,transparent)}
+.ap-kb-option:has(:disabled){opacity:.6;cursor:default}
+.ap-kb-option:not(:has(:disabled)):hover,.ap-kb-menu button:enabled:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.ap-kb-menu [role=alert],.ap-kb-retry{color:var(--ap-destructive);font-size:12px}
+.ap-kb-retry{cursor:pointer;width:auto}
 .ap-kb-ok{padding:8px 12px;border-radius:8px;background:color-mix(in srgb, var(--ap-success) 14%, transparent);color:var(--ap-success);font-size:12px;margin:8px 0}
 .ap-kb-files{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .ap-kb-file{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-base)}
@@ -10925,6 +11583,551 @@ button[class*="toggle"]:has(> svg[viewBox="0 0 23.16 17.04"])::before{content:""
 			};
 		}
 		//#endregion
+		//#region src/client/engineering-drawing-model.js
+		const drawingModelCss = `
+.ap-dm{container-type:inline-size;min-width:0;overflow-wrap:anywhere;--dm-line:var(--dsw-alias-border-l2,#d4dbe3);--dm-muted:var(--dsw-alias-label-tertiary,#607184);--dm-tint:color-mix(in srgb,var(--ap-accent) 10%,transparent)}
+.ap-dm *{box-sizing:border-box}
+.ap-dm h2{font-size:15px}
+.ap-dm header,.ap-dm footer,.ap-dm .dm-row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ap-dm header{margin-bottom:12px}
+.ap-dm p{margin:6px 0}
+.ap-dm .dm-sub,.ap-dm label{font-size:12px;color:var(--dm-muted)}
+.ap-dm .dm-source{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.ap-dm .dm-source label{flex:1 1 104px;min-width:0}
+.ap-dm .dm-source label:first-child{flex:5 1 240px}
+.ap-dm label{display:grid;gap:4px;min-width:0}
+.ap-dm input,.ap-dm select,.ap-dm .dm-source button{height:34px;min-width:0;padding:5px 8px}
+.ap-dm .dm-stat{margin:14px 0 10px;align-items:baseline}
+.ap-dm strong{font-size:17px;font-variant-numeric:tabular-nums}
+.ap-dm .dm-work{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(242px,29%)}
+.ap-dm .dm-view{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ap-dm .dm-board{position:relative;flex:auto;min-height:268px;border-radius:8px;overflow:hidden;background:radial-gradient(#cfd8df .8px,transparent 1px) #f2f6f8 0 0/16px 16px;border:1px solid #dbe4e8}
+.ap-dm .dm-board>svg{display:block;position:absolute;inset:0;width:100%;height:100%}
+.ap-dm .dm-paper{overflow:auto;max-height:440px;background:#e7edf1;border:1px solid var(--dm-line);border-radius:8px}
+.ap-dm .dm-paper img{display:block;width:100%;height:auto;user-select:none}
+.ap-dm [data-shape]{cursor:pointer}
+.ap-dm [data-shape]:hover{stroke:#0a354a;stroke-width:2.2}
+.ap-dm .dm-edit{display:grid;gap:8px;align-content:start;min-width:0}
+.ap-dm .dm-fields{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ap-dm .dm-info{line-height:1.55;border-bottom:1px solid var(--dm-line);padding-bottom:8px}
+.ap-dm .dm-info p{margin:0 0 4px}
+.ap-dm .dm-table{max-height:234px;overflow:auto;margin-top:14px;border-block:1px solid var(--dm-line)}
+.ap-dm table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ap-dm th,.ap-dm td{padding:7px 10px;text-align:left}
+.ap-dm th{position:sticky;top:0;z-index:1;background:var(--dsw-alias-bg-base,#fff);color:var(--dm-muted);font-weight:500}
+.ap-dm tbody tr{cursor:pointer;border-top:1px solid var(--dm-line)}
+.ap-dm tbody tr[aria-selected=true],.ap-dm tbody tr:hover{background:var(--dm-tint)}
+.ap-dm tbody tr[aria-selected=true]{box-shadow:inset 3px 0 var(--ap-accent)}
+.ap-dm [data-state=confirmed]{color:var(--ap-success,#077d70)}
+.ap-dm [data-state=excluded]{color:var(--dm-muted)}
+.ap-dm .dm-name{display:block;padding:0;font:inherit;color:inherit;border:0;background:none;cursor:pointer;max-width:24em;text-overflow:ellipsis;overflow:hidden}
+.ap-dm [aria-pressed=true]{background:var(--dm-tint);border-color:var(--ap-accent);color:var(--ap-accent)}
+.ap-dm footer{margin-top:12px}
+.ap-dm details{margin-top:10px;color:var(--dm-muted);font-size:12px}
+.ap-dm summary{cursor:pointer}
+.ap-dm details ul{overflow:auto;max-height:150px}
+.ap-dm [role=alert]{color:var(--ap-destructive,#b74434)}
+@container(max-width:630px){.ap-dm .dm-work{grid-template-columns:minmax(0,1fr)}.ap-dm .dm-source label:first-child{flex-basis:100%}.ap-dm .dm-name{max-width:12em}.ap-dm .dm-board{min-height:246px}}
+`;
+		const types = {
+			IfcWall: "墙",
+			IfcColumn: "柱",
+			IfcSlab: "板",
+			IfcBeam: "梁",
+			IfcFooting: "基础",
+			IfcMember: "杆件",
+			IfcBuildingElementProxy: "未分类构件"
+		};
+		const inRange = (value) => Number.isFinite(value) && Math.abs(value) <= 1e5;
+		const positive = (value) => inRange(value) && value > 0;
+		function grossVolume(item) {
+			return [
+				item.length,
+				item.width,
+				item.height
+			].every(positive) ? Number((item.length * item.width * item.height).toFixed(9)) : null;
+		}
+		function drawingFaces(items, view) {
+			const plan = view === "plan", faces = [];
+			const project = (x, y, z) => plan ? [
+				x,
+				-y,
+				z
+			] : [
+				(x + y) * Math.sqrt(3) / 2,
+				(x - y) / 2 - z,
+				x - y + z
+			];
+			let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+			for (const row of items) {
+				if (!positive(row.length) || !positive(row.width) || !Number.isFinite(row.z)) continue;
+				const angle = row.angle * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+				const footprint = [
+					[0, 0],
+					[row.length, 0],
+					[row.length, row.width],
+					[0, row.width]
+				].map(([u, v]) => [row.x + u * c - v * s, row.y + u * s + v * c]);
+				const plane = (z) => footprint.map(([x, y]) => project(x, y, z));
+				const solid = positive(row.height);
+				const top = plane(row.z + (solid ? row.height : 0));
+				const face = (points, shade) => {
+					for (const [x, y] of points) {
+						minX = Math.min(minX, x);
+						maxX = Math.max(maxX, x);
+						minY = Math.min(minY, y);
+						maxY = Math.max(maxY, y);
+					}
+					faces.push({
+						row,
+						points,
+						shade,
+						depth: points.reduce((sum, p) => sum + p[2], 0) / 4
+					});
+				};
+				face(top, 0);
+				if (!plan && solid) {
+					const base = plane(row.z);
+					for (let i = 0; i < 4; i++) {
+						const j = (i + 1) % 4;
+						if (base[j][0] > base[i][0]) face([
+							base[i],
+							base[j],
+							top[j],
+							top[i]
+						], base[j][1] > base[i][1] ? 1 : 2);
+					}
+				}
+			}
+			if (!faces.length) return {
+				faces,
+				viewBox: "0 0 1 1"
+			};
+			const w = maxX - minX, h = maxY - minY, pad = Math.max(w, h) * .08;
+			return {
+				faces: faces.sort((a, b) => a.depth - b.depth),
+				viewBox: [
+					minX - pad,
+					minY - pad,
+					w + pad * 2,
+					h + pad * 2
+				].join(" ")
+			};
+		}
+		const colors = {
+			pending: [
+				"#acbfd0",
+				"#7794aa",
+				"#56768f"
+			],
+			confirmed: [
+				"#61c4ba",
+				"#238f8d",
+				"#176c72"
+			],
+			excluded: [
+				"#d5dadd",
+				"#c2c9cd",
+				"#adb7bb"
+			],
+			selected: [
+				"#ffd17a",
+				"#ec9a41",
+				"#d07225"
+			]
+		};
+		function createDrawingModel({ React, api, onOpenFile }) {
+			const h = React.createElement;
+			return function DrawingModel({ cwd, projectId, sessionId, locale }) {
+				const zh = !String(locale).startsWith("en"), t = (cn, en) => zh ? cn : en;
+				const [list, setList] = React.useState({ files: [] });
+				const [path, setPath] = React.useState("");
+				const [page, setPage] = React.useState("1"), [scale, setScale] = React.useState(""), [unit, setUnit] = React.useState("");
+				const [model, setModel] = React.useState(null), [receipt, setReceipt] = React.useState(null);
+				const [selected, setSelected] = React.useState(""), [view, setView] = React.useState("iso"), [focus, setFocus] = React.useState(false);
+				const [dirty, setDirty] = React.useState(false), [busy, setBusy] = React.useState(""), [error, setError] = React.useState("");
+				const table = React.useRef(null), paper = React.useRef(null);
+				const available = cwd && (projectId || sessionId);
+				const endpoint = "/api/agent-pi/engineering/drawing-model?" + (projectId ? "projectId=" + encodeURIComponent(projectId) : "sessionId=" + encodeURIComponent(sessionId));
+				const pdf = /\.pdf$/i.test(path);
+				const items = model?.items || [], source = model?.source;
+				const current = items.find((row) => row.id === selected);
+				const canConfirm = (row) => row.name.trim() && grossVolume(row) != null && inRange(row.z);
+				const invalid = items.some((row) => !row.name.trim() || !positive(row.length) || !positive(row.width) || !inRange(row.z) || row.height != null && !positive(row.height) || row.status === "confirmed" && !canConfirm(row));
+				const confirmed = items.filter((row) => row.status === "confirmed" && canConfirm(row));
+				const sum = confirmed.reduce((total, row) => total + grossVolume(row), 0);
+				const n = (value) => value == null ? "—" : String(Number(value.toFixed(9)));
+				const status = {
+					pending: t("待核实", "Pending"),
+					confirmed: t("已确认", "Confirmed"),
+					excluded: t("已排除", "Excluded")
+				};
+				const typeName = (type) => zh ? types[type] : type.replace(/^Ifc/, "");
+				const location = current && [
+					source.page && t("第 " + source.page + " 页", "Page " + source.page),
+					current.layer && t("图层 ", "Layer ") + current.layer,
+					(pdf ? "" : t("句柄/引用 ", "Handle/ref ")) + current.ref,
+					current.label && t("标注 ", "Label ") + current.label,
+					"X " + n(current.x) + " · Y " + n(current.y) + " m · " + n(current.angle) + "°"
+				].filter(Boolean).join(" · ");
+				const warnings = [...new Set([...model?.warnings || [], ...receipt?.warnings || []])];
+				const scene = React.useMemo(() => drawingFaces(focus && current ? [current] : items, view), [
+					model,
+					view,
+					focus,
+					focus && current
+				]);
+				const button = (text, click, props = {}) => h("button", {
+					type: "button",
+					className: "ap-btn",
+					onClick: click,
+					...props
+				}, text);
+				const open = (file, locator, page) => onOpenFile({
+					cwd,
+					path: file,
+					locator,
+					page,
+					sessionId
+				});
+				const request = async (action, signal) => {
+					if (!available || busy) return;
+					if (action === "extract" && dirty && !window.confirm(t("重新读取会放弃未保存的修改，继续吗？", "Discard unsaved edits and read again?"))) return;
+					setBusy(action);
+					setError("");
+					const post = (input) => api(endpoint, cwd, {
+						method: "POST",
+						signal,
+						body: JSON.stringify(input)
+					});
+					const payload = {
+						source,
+						items,
+						revision: model?.revision,
+						manualRois: model?.manualRois || []
+					};
+					const manual = action === "manual";
+					try {
+						if (manual && dirty) {
+							const saved = await post({
+								action: "save",
+								...payload
+							});
+							payload.revision = saved.revision;
+							setModel({
+								...model,
+								revision: saved.revision
+							});
+							setReceipt(saved);
+							setDirty(false);
+						}
+						const result = await post(action === "list" ? { action } : action === "extract" || manual ? {
+							action: "extract",
+							path,
+							...pdf ? {
+								page: Number(page),
+								scale: Number(scale)
+							} : unit ? { unit } : {},
+							...manual ? { manualRois: [...payload.manualRois, rect] } : {}
+						} : {
+							action,
+							...payload
+						});
+						if (signal?.aborted) return;
+						if (action === "list") {
+							setList(result);
+							if (!path && result.files.length) setPath(result.files[0]);
+						} else if (action === "extract" || manual) {
+							if (manual && (result.source.sha256 !== source.sha256 || result.revision !== payload.revision)) {
+								setError(t("原图或核量记录已变化，请重新读取再框选。", "The drawing or saved quantities changed. Read it again before selecting."));
+								return;
+							}
+							const previous = new Set(items.map((row) => row.id));
+							const added = manual && result.items.find((row) => !previous.has(row.id));
+							if (manual && !added) {
+								setError(t("未添加构件，请核对框选范围是否过小或重复。", "No new element. Check for a very small or duplicate selection."));
+								return;
+							}
+							setModel(result);
+							setSelected(added?.id || result.items[0]?.id || "");
+							setDirty(manual && !!added);
+							setReceipt(null);
+							setFocus(false);
+							setDrawing(false);
+							setRect(null);
+							setView(result.preview && (manual || !result.items.length) ? "paper" : "iso");
+						} else {
+							setReceipt(result);
+							setModel({
+								...model,
+								revision: result.revision
+							});
+							setDirty(false);
+						}
+					} catch (e) {
+						if (!signal?.aborted) setError(e.message);
+					} finally {
+						if (!signal?.aborted) setBusy("");
+					}
+				};
+				React.useEffect(() => {
+					const controller = new AbortController();
+					request("list", controller.signal);
+					return () => controller.abort();
+				}, [cwd, endpoint]);
+				React.useEffect(() => {
+					const panel = table.current, row = panel?.querySelector("tr[aria-selected=true]");
+					if (!row) return;
+					const outer = panel.getBoundingClientRect(), inner = row.getBoundingClientRect();
+					if (inner.top < outer.top + 32 || inner.bottom > outer.bottom) panel.scrollTop += inner.top - outer.top - outer.height / 2;
+				}, [selected]);
+				const locate = () => {
+					const panel = paper.current, roi = current?.roi;
+					if (!panel || !roi) return;
+					const top = roi[1] * panel.scrollHeight, height = roi[3] * panel.scrollHeight;
+					if (top < panel.scrollTop || top + height > panel.scrollTop + panel.clientHeight) panel.scrollTop = top + (height - panel.clientHeight) / 2;
+				};
+				React.useEffect(locate, [selected, view]);
+				const edit = (patch) => {
+					if (busy) return;
+					const next = {
+						...current,
+						...current.status === "confirmed" ? { status: "pending" } : {},
+						...patch
+					};
+					setModel({
+						...model,
+						items: items.map((row) => row.id === current.id ? next : row)
+					});
+					setDirty(true);
+					setReceipt(null);
+					setError("");
+				};
+				const field = (label, key) => h("label", { key }, label, h("input", {
+					type: "number",
+					step: "any",
+					min: key === "z" ? -1e5 : 0,
+					max: 1e5,
+					value: current[key] == null ? "" : Number(current[key].toPrecision(12)),
+					disabled: !!busy,
+					placeholder: t("待核实", "Unknown"),
+					onChange: (e) => edit({ [key]: e.target.value === "" ? null : Number(e.target.value) })
+				}));
+				const canRead = path && (!pdf || Number.isSafeInteger(Number(page)) && Number(page) > 0 && Number(scale) >= 1 && inRange(Number(scale)));
+				const preview = model?.preview?.startsWith("data:image/png") && model.preview;
+				const viewButton = (key, title) => button(title, () => setView(key), { "aria-pressed": view === key });
+				const selectShape = (row) => ({
+					onClick: () => setSelected(row.id),
+					"data-shape": row.id,
+					"vectorEffect": "non-scaling-stroke",
+					stroke: selected === row.id ? "#9b520d" : "#466277",
+					strokeWidth: selected === row.id ? 1.9 : .9,
+					strokeDasharray: row.status === "excluded" ? "4 3" : void 0
+				});
+				const [drawing, setDrawing] = React.useState(false), [rect, setRect] = React.useState(null);
+				const origin = React.useRef(null);
+				const point = (e) => {
+					const r = e.currentTarget.getBoundingClientRect();
+					return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((v) => Math.min(1, Math.max(0, v)));
+				};
+				const move = (e) => {
+					if (!origin.current) return;
+					const [x, y] = point(e), [a, b] = origin.current;
+					setRect([
+						Math.min(x, a),
+						Math.min(y, b),
+						Math.abs(x - a),
+						Math.abs(y - b)
+					]);
+				};
+				const previewPanel = preview && view === "paper" && h("div", {
+					className: "dm-paper",
+					ref: paper
+				}, h("div", { style: { position: "relative" } }, h("img", {
+					src: preview,
+					alt: t("原图第 " + source.page + " 页", "Original page " + source.page),
+					draggable: false,
+					onLoad: locate
+				}), h("svg", {
+					viewBox: "0 0 1 1",
+					preserveAspectRatio: "none",
+					"aria-label": t("原页定位与框选", "Page location and selection"),
+					style: {
+						position: "absolute",
+						inset: 0,
+						width: "100%",
+						height: "100%",
+						touchAction: drawing ? "none" : "auto",
+						cursor: drawing ? "crosshair" : "default"
+					},
+					onPointerDown: (e) => {
+						if (!drawing || busy || !e.isPrimary || e.button !== 0) return;
+						e.currentTarget.setPointerCapture(e.pointerId);
+						origin.current = point(e);
+						setRect(null);
+					},
+					onPointerMove: move,
+					onPointerUp: (e) => {
+						move(e);
+						origin.current = null;
+					},
+					onPointerCancel: () => {
+						origin.current = null;
+						setRect(null);
+					}
+				}, items.filter((row) => row.roi).map((row) => h("rect", {
+					key: row.id,
+					...selectShape(row),
+					x: row.roi[0],
+					y: row.roi[1],
+					width: row.roi[2],
+					height: row.roi[3],
+					pointerEvents: drawing ? "none" : "auto",
+					fill: row.id === selected ? "#fa9e2b" : "#51879a",
+					fillOpacity: row.id === selected ? .4 : .08
+				})), rect && h("rect", {
+					x: rect[0],
+					y: rect[1],
+					width: rect[2],
+					height: rect[3],
+					fill: "#0fbba4",
+					fillOpacity: .3,
+					stroke: "#087f78",
+					strokeWidth: 2,
+					vectorEffect: "non-scaling-stroke"
+				}))));
+				const choose = (setter) => (event) => {
+					if (dirty && !window.confirm(t("切换图纸或比例会放弃未保存的修改，继续吗？", "Discard unsaved edits to change the source or scale?"))) return;
+					setter(event.target.value);
+					setModel(null);
+					setDirty(false);
+					setReceipt(null);
+					setError("");
+					setRect(null);
+					setDrawing(false);
+				};
+				return h("section", {
+					className: "ap-sec ap-dm",
+					"aria-label": t("图纸建模与核量", "Drawing model and quantities")
+				}, h("header", null, h("h2", null, t("图纸建模与核量", "Drawing model and quantities")), available && button(t("刷新图纸", "Refresh drawings"), () => request("list"), {
+					className: "ap-btn link",
+					disabled: !!busy
+				})), !available ? h("p", null, t("请新建工程项目或打开工作区会话。", "Create an engineering project or open a workspace session.")) : h("div", { className: "dm-source" }, h("label", null, t("工作区图纸", "Workspace drawing"), h("select", {
+					value: path,
+					onChange: choose(setPath),
+					title: path,
+					disabled: !!busy
+				}, h("option", { value: "" }, t("选择 DWG、DXF 或 PDF", "Choose DWG, DXF or PDF")), list.files.map((file) => h("option", {
+					key: file,
+					value: file
+				}, file.startsWith(cwd) ? file.slice(cwd.length).replace(/^[\\/]/, "") : file)))), pdf ? h(React.Fragment, null, h("label", null, t("页码", "Page"), h("input", {
+					type: "number",
+					min: 1,
+					value: page,
+					disabled: !!busy,
+					onChange: choose(setPage)
+				})), h("label", null, t("比例尺 1 ∶", "Scale 1 ∶"), h("input", {
+					type: "number",
+					min: 1,
+					max: 1e5,
+					step: "any",
+					value: scale,
+					placeholder: t("如 100", "e.g. 100"),
+					disabled: !!busy,
+					onChange: choose(setScale)
+				}))) : h("label", null, t("图纸单位", "Drawing unit"), h("select", {
+					value: unit,
+					onChange: choose(setUnit),
+					disabled: !!busy
+				}, h("option", { value: "" }, t("按图纸识别", "From drawing")), [
+					"mm",
+					"cm",
+					"m",
+					"ft",
+					"in"
+				].map((key) => h("option", {
+					key,
+					value: key
+				}, key)))), button(busy === "extract" ? t("正在读取…", "Reading…") : t("生成候选构件", "Generate candidates"), () => request("extract"), {
+					className: "ap-btn primary",
+					disabled: !!busy || !canRead
+				})), available && !model && h("p", { className: "dm-sub" }, busy === "list" ? t("正在读取工作区…", "Reading workspace…") : list.files.length ? pdf ? t("请核实本页实际比例。扫描件可在原图上框选构件。", "Verify this page’s scale. Select rectangles on scanned pages manually.") : t("读取选中的图纸及已保存的核量记录。请核实图纸单位。", "Read the chosen drawing and saved edits. Check the drawing unit.") : t("请先把 DWG、DXF 或 PDF 添加到工作区，再刷新图纸。", "Add a DWG, DXF or PDF to the workspace and refresh the list.")), list.truncated && h("p", { className: "dm-sub" }, t("图纸列表过长，仅显示部分文件。", "Only part of the drawing list is shown.")), model && h(React.Fragment, null, h("div", { className: "dm-row dm-stat" }, h("span", null, t("已确认 ", "Confirmed ") + confirmed.length + " / " + items.length + t(" 件 · 毛体积 ", " · Gross volume "), h("strong", null, n(sum) + " m³")), h("span", { className: "dm-sub" }, t("待核实 ", "Pending ") + items.filter((row) => row.status === "pending").length + t(" · 已排除 ", " · Excluded ") + items.filter((row) => row.status === "excluded").length)), !items.length && h("p", null, preview ? t("未检出矩形，可在原页框选。", "No rectangles detected. Select one on the page.") : t("未检出可用构件，请核查图纸范围与单位。", "No candidates detected. Check scope and units.")), (items.length > 0 || preview) && h("div", { className: "dm-work" }, h("div", { className: "dm-view" }, h("div", { className: "dm-row" }, h("div", { className: "ap-actions" }, viewButton("iso", t("轴测", "Isometric")), viewButton("plan", t("俯视", "Plan")), preview && viewButton("paper", t("原图", "Original"))), view === "paper" ? button(drawing ? t("取消框选", "Cancel selection") : t("框选构件", "Draw rectangle"), () => {
+					setDrawing(!drawing);
+					setRect(null);
+				}, {
+					"aria-pressed": drawing,
+					disabled: !!busy
+				}) : current && button(focus ? t("显示全部", "Show all") : t("聚焦所选", "Focus selected"), () => setFocus(!focus), { "aria-pressed": focus })), previewPanel || h("div", { className: "dm-board" }, h("svg", {
+					viewBox: scene.viewBox,
+					"aria-label": t("构件几何预览", "Component geometry")
+				}, scene.faces.map(({ row, points, shade }, index) => h("polygon", {
+					key: index,
+					...selectShape(row),
+					points: points.map(([x, y]) => x + "," + y).join(" "),
+					fill: colors[row.id === selected ? "selected" : row.status][shade],
+					fillOpacity: row.status === "excluded" ? .35 : 1
+				}, h("title", null, row.name + " · " + status[row.status]))))), view === "paper" && drawing && h("div", { className: "dm-row" }, h("span", { className: "dm-sub" }, t("拖动框选一个矩形。", "Drag a rectangle over an element.")), button(dirty ? t("保存并添加框选", "Save and add rectangle") : t("添加框选构件", "Add selected rectangle"), () => request("manual"), {
+					className: "ap-btn primary",
+					disabled: !!busy || invalid || !rect || !rect[2] || !rect[3]
+				})), h("span", { className: "dm-sub" }, t("按矩形棱柱计算毛体积，未扣洞口和交叠。缺少高度时仅显示轮廓。", "Gross rectangular prisms. Openings and overlaps are not deducted. Unknown heights show only footprints."))), h("div", { className: "dm-edit" }, h("div", { className: "dm-info" }, h("p", {
+					className: "dm-sub",
+					title: source.sha256
+				}, source.path + " · " + (source.scale ? "1 ∶ " + source.scale : source.unit)), current && h("p", { className: "dm-sub" }, location), button(t("查看原图", "Open original"), () => open(source.path, location, source.page), { className: "ap-btn link" })), current && h(React.Fragment, null, h("div", { className: "dm-fields" }, h("label", null, t("构件名称", "Name"), h("input", {
+					value: current.name,
+					maxLength: 120,
+					disabled: !!busy,
+					onChange: (e) => edit({ name: e.target.value })
+				})), h("label", null, t("构件类型", "Type"), h("select", {
+					value: current.type,
+					disabled: !!busy,
+					onChange: (e) => edit({ type: e.target.value })
+				}, Object.keys(types).map((type) => h("option", {
+					key: type,
+					value: type
+				}, typeName(type))))), field(t("长度 / m", "Length / m"), "length"), field(t("宽度 / m", "Width / m"), "width"), field(t("高度或厚度 / m", "Height or depth / m"), "height"), field(t("底标高 / m", "Base elevation / m"), "z")), h("div", { className: "dm-row" }, h("span", { "data-state": current.status }, status[current.status]), h("span", null, n(current.length) + " × " + n(current.width) + " × " + n(current.height) + " = " + n(grossVolume(current)) + " m³")), h("div", { className: "ap-actions" }, button(t("确认构件", "Confirm"), () => edit({ status: "confirmed" }), {
+					className: "ap-btn primary",
+					disabled: !!busy || !canConfirm(current) || current.status === "confirmed"
+				}), button(current.status === "excluded" ? t("恢复待核实", "Restore") : t("排除", "Exclude"), () => edit({ status: current.status === "excluded" ? "pending" : "excluded" }), { disabled: !!busy })), h("span", { className: "dm-sub" }, t("底标高默认相对零点。修改后须重新确认。", "Base elevation defaults to a relative zero. Confirm again after editing."))))), items.length > 0 && h("div", {
+					className: "dm-table",
+					ref: table
+				}, h("table", { "aria-label": t("候选构件清单", "Candidate elements") }, h("thead", null, h("tr", null, [
+					t("构件", "Element"),
+					t("类型", "Type"),
+					t("长 × 宽 × 高 / m", "L × W × H / m"),
+					t("毛体积 / m³", "Gross m³"),
+					t("状态", "Status")
+				].map((text) => h("th", {
+					key: text,
+					scope: "col"
+				}, text)))), h("tbody", null, items.map((row) => h("tr", {
+					key: row.id,
+					"aria-selected": row.id === selected,
+					onClick: () => setSelected(row.id)
+				}, h("td", null, button(row.name || row.ref, () => setSelected(row.id), {
+					className: "dm-name",
+					title: row.name + " · " + row.ref
+				})), h("td", null, typeName(row.type)), h("td", null, [
+					row.length,
+					row.width,
+					row.height
+				].map(n).join(" × ")), h("td", null, row.status === "excluded" ? "—" : n(grossVolume(row))), h("td", { "data-state": row.status }, status[row.status])))))), warnings.length > 0 && h("details", { open: true }, h("summary", null, t("图纸核对提示", "Drawing checks") + " · " + warnings.length), h("ul", null, warnings.map((text, i) => h("li", { key: i }, text)))), invalid && h("p", { role: "alert" }, t("请核对名称、正数尺寸和底标高。未知高度可留空待核实。", "Check name, positive dimensions and base elevation. Leave unknown heights blank for review.")), h("footer", null, h("span", {
+					className: "dm-sub",
+					role: "status"
+				}, busy && busy !== "list" ? t("处理中…", "Working…") : dirty ? t("修改尚未保存", "Unsaved changes") : receipt ? t("已保存 · ", "Saved · ") + n(receipt.totalM3) + " m³" : ""), h("div", { className: "ap-actions" }, button(t("保存核量", "Save quantities"), () => request("save"), { disabled: !!busy || invalid || !items.length }), button(t("导出 IFC", "Export IFC"), () => request("export"), {
+					className: "ap-btn primary",
+					disabled: !!busy || invalid || !confirmed.length
+				}))), receipt && h("div", { className: "ap-actions" }, [
+					receipt.ifcPath,
+					receipt.csvPath,
+					receipt.modelPath
+				].filter(Boolean).map((file) => button(file.split(/[\\/]/).pop(), () => open(file), {
+					key: file,
+					className: "ap-btn link",
+					title: file
+				})))), error && h("p", { role: "alert" }, error));
+			};
+		}
+		//#endregion
 		//#region src/client/skill-lifecycle.js
 		const statuses = {
 			candidate: ["候选，尚未加载", "Candidate, not loaded"],
@@ -11592,7 +12795,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		});
 		const MARKUP_RE = /[`*!\[]/;
 		const HTML_SPECIAL_RE = /[&<>"]/;
-		const css = clientCss + professionalDepthCss + taskProcessCss + nativeWorkFilePreviewCss + taskGuideCss + professionalTaskSummaryCss + engineeringPanelCss + tenderResponseCss;
+		const css = clientCss + professionalDepthCss + taskProcessCss + nativeWorkFilePreviewCss + taskGuideCss + professionalTaskSummaryCss + engineeringPanelCss + drawingModelCss + tenderResponseCss;
 		if (typeof document !== "undefined") {
 			const existing = document.querySelector("style[data-plugin-css=\"dsh-tender-web\"]");
 			if (existing) existing.remove();
@@ -12057,7 +13260,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		const MODULES = {
 			tender: {
 				id: "tender",
-				labelZh: "投标工作台",
+				labelZh: "通用投标",
 				icon: "clipboardCheck",
 				builtin: true,
 				disabled: false
@@ -14257,7 +15460,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			} catch {
 				token.prepareSettled = true;
 				abortAttachmentTurn(key, controller);
-				showToast("知识库选项尚未保存，请重试选择后再发送。");
+				showToast(tAp("kb.menuFailed"));
 				return;
 			}
 			if (!preparingAttachmentTurn(key, token)) return;
@@ -14336,7 +15539,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				if (hasKbTaskSelectionSave(key)) await flushKbTaskSelection(key);
 			} catch {
 				abortAttachmentTurn(key, controller);
-				showToast("知识库选项尚未保存，请重试选择后再发送。");
+				showToast(tAp("kb.menuFailed"));
 				return;
 			}
 			prepared = preparingAttachmentTurn(key, token);
@@ -14959,7 +16162,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				onClick: () => props.onToggle(path)
 			}, "移除")))) : h("p", { className: "ap-sub" }, "可暂不添加，进入项目后继续上传。"));
 		}
-		const { KnowledgeBasePanel, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey } = createKnowledgeBasePanel({
+		const knowledgeBase = createKnowledgeBasePanel({
 			Icon,
 			KB_PRESET_CATEGORIES,
 			React: react,
@@ -14998,6 +16201,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			uploadKbBytes,
 			useApLang
 		});
+		const { KnowledgeBasePanel, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey } = knowledgeBase;
 		function joinSlugs(value) {
 			return Array.isArray(value) ? value.filter(Boolean).join(", ") : "";
 		}
@@ -15724,6 +16928,12 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				path
 			} }))
 		});
+		const DrawingModel = createDrawingModel({
+			React: react,
+			api,
+			onOpenFile: (detail) => window.dispatchEvent(new CustomEvent("agent-pi-open-file", { detail }))
+		});
+		const FinancialControls = createFinancialControls(react);
 		const WorkbenchView = createWorkbenchView({
 			h,
 			Icon,
@@ -15733,6 +16943,8 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			moduleLabel,
 			FilePickPanel
 		});
+		const workbenchModule = (id) => id === "china-tender" ? "tender" : id;
+		const workbenchProjectKey = (project) => project.module === "china-tender" ? project.module + ":" + project.projectId : project.projectId;
 		function Workbench(props) {
 			useApLang();
 			const capabilities = productCapabilities.use();
@@ -15741,7 +16953,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			const [error, setError] = react.useState("");
 			const [module, setModule] = react.useState(() => {
 				try {
-					return sessionStorage.getItem("ap-wb-module") || "tender";
+					return workbenchModule(sessionStorage.getItem("ap-wb-module")) || "tender";
 				} catch {
 					return "tender";
 				}
@@ -15751,7 +16963,11 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 			const [busy, setBusy] = react.useState("");
 			const [selectedId, setSelectedId] = react.useState(() => {
 				try {
-					return sessionStorage.getItem("ap-wb-project") || "";
+					const id = sessionStorage.getItem("ap-wb-project");
+					return id ? workbenchProjectKey({
+						module: sessionStorage.getItem("ap-wb-module"),
+						projectId: id
+					}) : "";
 				} catch {
 					return "";
 				}
@@ -15774,6 +16990,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				icon: "clipboardCheck"
 			};
 			const selectModule = (id) => {
+				id = workbenchModule(id);
 				setModule(id);
 				if (id !== "kb" && id !== "modules" && id !== "archive") setSelectedId("");
 				try {
@@ -15873,10 +17090,10 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					window.removeEventListener("agent-pi-project-state-changed", changed);
 				};
 			}, [refresh, cwd]);
-			const projects = (data && data.projects ? data.projects : []).filter((row) => row.project.module === module);
+			const projects = (data && data.projects ? data.projects : []).filter((row) => workbenchModule(row.project.module) === module);
 			react.useEffect(() => {
 				if (!projects.length) return;
-				if (!selectedId || !projects.some((row) => row.project.projectId === selectedId)) setSelectedId(projects[0].project.projectId);
+				if (!selectedId || !projects.some((row) => workbenchProjectKey(row.project) === selectedId)) setSelectedId(workbenchProjectKey(projects[0].project));
 			}, [projects, selectedId]);
 			react.useEffect(() => {
 				if (module === "kb" || module === "modules" || module === "archive") return;
@@ -15887,8 +17104,19 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				module,
 				catalog.map((item) => item.id).join(",")
 			]);
-			const row = projects.find((item) => item.project.projectId === selectedId) || null;
+			const row = projects.find((item) => workbenchProjectKey(item.project) === selectedId) || null;
 			const monitorParent = pinParentSessionId(props);
+			const drawingModel = module === "engineering" && current.available !== false && (row || !projects.length) ? h(DrawingModel, {
+				key: JSON.stringify([
+					cwd,
+					row?.project.projectId,
+					row ? null : monitorParent
+				]),
+				cwd,
+				projectId: row?.project.projectId,
+				sessionId: monitorParent,
+				locale: langState.lang
+			}) : null;
 			const runtimeBudgetBinding = JSON.stringify([
 				cwd,
 				row?.project?.module,
@@ -16147,6 +17375,36 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					});
 				}).catch((e) => setError(String(e.message || e))).finally(() => setBusy(""));
 			};
+			const acceptGaps = async (project, stage) => {
+				const request = (action, approvalFingerprint) => api("/api/agent-pi/stage", cwd, {
+					method: "POST",
+					body: JSON.stringify({
+						action,
+						module: project.module,
+						projectId: project.projectId,
+						stageId: stage.id,
+						approvalFingerprint
+					})
+				});
+				setBusy("accept_stage_gaps:" + stage.id);
+				setError("");
+				try {
+					const review = await request("review_stage_gaps");
+					const heading = workbenchText("验收现有范围并带缺口继续？");
+					if (!window.confirm([
+						stageLabel(stage, langState.lang) + " · " + heading,
+						...review.gaps,
+						workbenchText("缺口将保留在阶段记录中。本次确认不代表资料齐备、报价冻结或合规，不授权联网、外发、签章或递交。")
+					].join("\n"))) return;
+					await request("accept_stage_gaps", review.fingerprint);
+					await runStage(project, "", "resume", true);
+				} catch (error) {
+					setError(String(error.message || error));
+					await refresh(true);
+				} finally {
+					setBusy("");
+				}
+			};
 			const decideStage = (project, stage, decision) => {
 				if (!project || !stage || !stage.approvalGate) return Promise.resolve();
 				if (decision === "rejected" && !window.confirm("确认暂停本项目，不进入下一阶段？已生成成果和项目状态都会保留。")) return Promise.resolve();
@@ -16283,11 +17541,6 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					stale: workbenchText("心跳过期"),
 					"waiting-human": workbenchText("等待人工")
 				}[activeControl.alignment] || activeControl.alignment : workbenchText("待核验");
-				const forceTarget = stages.find((stage) => {
-					if (setupId && stage.id === setupId) return false;
-					const slice = stageSlice(item, stage.id);
-					return slice && (slice.status === "blocked" || evidence && evidence.blocking);
-				});
 				setupId && stageSlice(item, setupId);
 				return h("div", { className: "ap-ov-main" }, h("header", { className: "ap-ov-hd" }, h("div", { style: { minWidth: 0 } }, h("h1", null, project.name), h("div", { className: "ap-path" }, Icon("folder", 14), h("span", { title: project.rootPath }, project.rootPath || cwd))), h("div", { className: "ap-actions" }, h("button", {
 					type: "button",
@@ -16316,7 +17569,15 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					type: "button",
 					className: "ap-btn ghost",
 					onClick: removeProject
-				}, Icon("trash", 14), workbenchText("移除项目")))), requirements.length ? h("section", {
+				}, Icon("trash", 14), workbenchText("移除项目")))), drawingModel, project.module === "investment" || project.module === "delivery" ? h(FinancialControls, {
+					key: JSON.stringify([
+						cwd,
+						project.module,
+						project.projectId
+					]),
+					project,
+					locale: langState.lang
+				}) : null, requirements.length ? h("section", {
 					className: "ap-sec ap-user-reqs",
 					"aria-label": workbenchText("用户要求（最高优先级）")
 				}, h("div", { className: "ap-user-req-head" }, h("div", null, h("h2", null, workbenchText("用户要求（最高优先级）")), h("p", { className: "ap-sub" }, workbenchText("主会话的新要求与工作台共用这份账本；只改受影响成果，不再让旧软门禁触发整阶段返工。"))), h("span", { className: "ap-chip" }, requirements.filter((requirement) => requirement.status === "active").length + workbenchText(" 条待落实"))), requirements.slice(0, 6).map((requirement) => {
@@ -16359,16 +17620,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					disabled: busy === "check:",
 					title: workbenchText("对每个阶段做盘面对账：任务与产物、阶段总控、投标分析底稿、实际工程量清单、测算表、引用孤儿和人工门禁"),
 					onClick: () => runCheck(project)
-				}, Icon("search", 14), busy === "check:" ? workbenchText("体检中…") : workbenchText("检查")), h("button", {
-					type: "button",
-					className: "ap-btn",
-					disabled: !forceTarget && !(evidence && evidence.blocking),
-					title: forceTarget || evidence && evidence.blocking ? workbenchText("解除缺件门槛：缺口保持为缺口，不授权联网尽调。") : workbenchText("当前没有缺件门槛可放行"),
-					onClick: () => {
-						if (!window.confirm(workbenchText("解除缺件门槛：缺口保持为缺口、继续使用已有资料，不授权联网尽调（联网需在对话中授权）。不会删除已完成批次。"))) return;
-						runStage(project, forceTarget && forceTarget.id || item.currentStageId || stages[0] && stages[0].id || "", "force_pass", false);
-					}
-				}, Icon("unlock", 14), workbenchText("强制放行")), monitoringHere && !monitorState.paused ? h("button", {
+				}, Icon("search", 14), busy === "check:" ? workbenchText("体检中…") : workbenchText("检查")), monitoringHere && !monitorState.paused ? h("button", {
 					type: "button",
 					className: "ap-btn ghost",
 					title: workbenchText("暂停当前会话事务，不中断当前对话"),
@@ -16448,19 +17700,19 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					const percent = tasks.length ? Math.round(done / tasks.length * 100) : slice && slice.status === "done" ? 100 : 0;
 					const setupDone = slice && slice.status === "done";
 					const checkRow = reality && reality.stages ? reality.stages.find((st) => st.stageId === stage.id) : null;
-					const closedClean = setupDone && stageMemory && stageMemory.status === "current" && !stageRowDirty(slice, tasks, checkRow);
+					const closedClean = setupDone && stageMemory && stageMemory.status === "current" && (slice.gapAcceptance || !stageRowDirty(slice, tasks, checkRow));
 					const outFolder = checkRow && checkRow.outputFolder || officialFolder(stage.id);
-					const stageHint$1 = closedClean ? workbenchText("阶段已收口。成果在 Agent Pi Outputs/") + project.projectId + "/" + outFolder + workbenchText("/。询价、开工确认、submission_audit 未通过是投标可提交门禁，不表示本阶段没做完。") : stageHint(stage, langState.lang);
+					const stageHint$1 = slice?.gapAcceptance ? slice.gapAcceptance.gaps.join(" · ") : closedClean ? workbenchText("阶段已收口。成果在 Agent Pi Outputs/") + project.projectId + "/" + outFolder + workbenchText("/。询价、开工确认、submission_audit 未通过是投标可提交门禁，不表示本阶段没做完。") : stageHint(stage, langState.lang);
 					return h("div", {
 						className: "ap-stage-row",
 						key: stage.id
-					}, h("span", { className: "ap-stage-num" }, index + 1), h("div", { className: "ap-stage-body" }, h("div", { className: "ap-row" }, h("strong", null, stageLabel(stage, langState.lang)), statusChip(slice && slice.status), stageMemory && stageMemory.status === "current" ? h("span", {
+					}, h("span", { className: "ap-stage-num" }, index + 1), h("div", { className: "ap-stage-body" }, h("div", { className: "ap-row" }, h("strong", null, stageLabel(stage, langState.lang)), slice?.gapAcceptance ? h("span", { className: "ap-chip warn" }, workbenchText("已验收，缺口保留")) : statusChip(slice && slice.status), stageMemory && stageMemory.status === "current" ? h("span", {
 						className: "ap-chip ok",
 						title: stageMemory.path
 					}, workbenchText("基线 v") + stageMemory.revision) : stageMemory && stageMemory.status === "stale" ? h("span", {
 						className: "ap-chip warn",
 						title: stageMemory.staleReason || ""
-					}, workbenchText("记忆已失效")) : slice && slice.status === "done" ? h("span", { className: "ap-chip warn" }, workbenchText("待生成记忆")) : null, slice && slice.forcePassedAt ? h("span", { className: "ap-chip" }, workbenchText("已强制放行")) : null, slice && slice.approval && slice.approval.decision === "approved" ? h("span", { className: "ap-chip ok" }, workbenchText("用户已确认")) : slice && slice.approval && slice.approval.decision === "rejected" ? h("span", { className: "ap-chip warn" }, workbenchText("用户已暂停")) : stage.approvalGate && slice ? h("span", { className: "ap-chip warn" }, availability?.canApprove === false ? workbenchText("尚未具备审批条件") : workbenchText("待用户决策")) : null), h("p", { className: "ap-stage-hint" }, stageHint$1), stageMemory && stageMemory.inputs && stageMemory.inputs.length ? h("p", { className: "ap-sub" }, workbenchText("前序基线：") + stageMemory.inputs.map((input) => {
+					}, workbenchText("记忆已失效")) : slice && slice.status === "done" ? h("span", { className: "ap-chip warn" }, workbenchText("待生成记忆")) : null, slice && slice.forcePassedAt ? h("span", { className: "ap-chip" }, workbenchText("已强制放行")) : null, slice && slice.approval && slice.approval.decision === "approved" ? h("span", { className: "ap-chip ok" }, workbenchText("用户已确认")) : slice && slice.approval && slice.approval.decision === "rejected" ? h("span", { className: "ap-chip warn" }, workbenchText("用户已暂停")) : stage.approvalGate && slice && !slice.gapAcceptance ? h("span", { className: "ap-chip warn" }, availability?.canApprove === false ? workbenchText("尚未具备审批条件") : workbenchText("待用户决策")) : null), h("p", { className: "ap-stage-hint" }, stageHint$1), stageMemory && stageMemory.inputs && stageMemory.inputs.length ? h("p", { className: "ap-sub" }, workbenchText("前序基线：") + stageMemory.inputs.map((input) => {
 						const upstream = stages.find((item) => item.id === input.ref);
 						return (input.kind === "handoff" ? stageLabel(upstream, langState.lang) || input.ref : workbenchText("能力包 ") + input.ref) + (input.revision ? " v" + input.revision : "") + (input.status === "current" ? "" : (langState.lang === "zh" ? "（" : " (") + input.status + (langState.lang === "zh" ? "）" : ")"));
 					}).join(" · ")) : null, slice && slice.blockedReason ? h("div", { className: "ap-err" }, slice.blockedReason) : null, availability?.reason && availability.reason !== slice?.blockedReason && slice?.status !== "done" ? h("p", { className: "ap-sub" }, availability.reason) : null, evidence && stage.id !== setupId && evidence.gaps && evidence.gaps.length && (stage.id === item.currentStageId || slice && slice.status === "blocked" || stage.id === "tender-document-analysis") ? evidence.gaps.slice(0, 4).map((gap) => h("div", {
@@ -16485,7 +17737,12 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 							className: "ap-chip ok",
 							title: restore.manuscriptPath
 						}, workbenchText("已对齐")) : alignable ? h("span", { className: "ap-chip" }, workbenchText("待对齐")) : h("span", { className: "ap-chip" + (task.status === "done" ? " ok" : task.status === "error" ? " warn" : "") }, taskStatusLabel(task.status)));
-					})) : null), h("div", { className: "ap-stage-acts" }, stage.approvalGate && slice && slice.status !== "done" ? h(react.Fragment, null, h("button", {
+					})) : null), h("div", { className: "ap-stage-acts" }, availability?.canReviewGaps && !availability.canApprove ? h("button", {
+						type: "button",
+						className: "ap-btn",
+						disabled: !!busy,
+						onClick: () => acceptGaps(project, stage)
+					}, workbenchText("核对缺口并继续")) : null, stage.approvalGate && slice && slice.status !== "done" ? h(react.Fragment, null, h("button", {
 						type: "button",
 						className: "ap-btn primary",
 						disabled: !!busy || availability?.canApprove === false,
@@ -16506,7 +17763,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 						type: "button",
 						className: "ap-btn",
 						onClick: () => setWorkbenchOpen(false)
-					}, workbenchText("资料已齐套")) : h("button", {
+					}, workbenchText(slice.gapAcceptance ? "已验收，缺口保留" : "资料已齐套")) : h("button", {
 						type: "button",
 						className: "ap-btn",
 						disabled: !!busy,
@@ -16544,7 +17801,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 						disabled: !!busy || availability?.canPrepare === false,
 						title: availability?.canPrepare === false ? availability.reason : workbenchText("跳到这一阶段。若它已是当前未完阶段，走恢复稿而不是再灌全文。"),
 						onClick: () => {
-							const currentUnfinished = item.currentStageId === stage.id && slice && slice.status !== "done" && tasks.length > 0;
+							const currentUnfinished = item.currentStageId === stage.id && slice && slice.status !== "done" && (tasks.length > 0 || stage.id === "bid-risk-decision");
 							runStage(project, currentUnfinished ? "" : stage.id, currentUnfinished ? "resume" : "prepare", true);
 						}
 					}, workbenchText("进入此阶段")), h("button", {
@@ -16634,7 +17891,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				},
 				onDesign: (kind) => {
 					const known = (data && data.modules ? data.modules : catalog).map((item) => item.id);
-					const sourceRow = data && data.projects ? data.projects.find((item) => item && item.project && item.project.projectId === selectedId) : null;
+					const sourceRow = data && data.projects ? data.projects.find((item) => item && item.project && workbenchProjectKey(item.project) === selectedId) : null;
 					try {
 						sessionStorage.setItem("ap-wb-known-modules", JSON.stringify(known));
 						sessionStorage.setItem("ap-wb-await-module", "1");
@@ -16680,7 +17937,9 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				specialContent,
 				projects,
 				selectedId,
+				projectKey: workbenchProjectKey,
 				onSelectProject: selectProject,
+				drawingModel,
 				overview: row ? renderOverview(row) : null,
 				picking,
 				pickSelected,
@@ -16855,8 +18114,11 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 				tender: [
 					"项目资料登记",
 					"招标文件解析",
-					"BOQ 逐页组价与资源汇总",
-					"施工策划、进度、成本与出稿"
+					"投标决策与重大风险",
+					"报价范围与基准确认",
+					"报价编制与资源核对",
+					"技术响应与履约方案",
+					"合规检查与最终提交冻结"
 				],
 				delivery: ["实施工作区建立", "合同范围 / 进度 / 成本 / 风险"],
 				investment: ["授权与工作区", "尽调与决策包"]
@@ -17111,8 +18373,11 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 		};
 		const openTaskWorkbench = (binding, id) => {
 			try {
-				if (binding?.moduleId) sessionStorage.setItem("ap-wb-module", binding.moduleId);
-				if (binding?.projectId) sessionStorage.setItem("ap-wb-project", binding.projectId);
+				if (binding?.moduleId) sessionStorage.setItem("ap-wb-module", workbenchModule(binding.moduleId));
+				if (binding?.projectId) sessionStorage.setItem("ap-wb-project", workbenchProjectKey({
+					module: binding.moduleId,
+					projectId: binding.projectId
+				}));
 			} catch {}
 			openTaskView(id, "workbench");
 		};
@@ -17531,7 +18796,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					onOpen();
 					setStack((prev) => {
 						const top = prev.length > 0 ? prev[prev.length - 1] : null;
-						if (top && top.type === "file" && top.file && top.file.path === path && (!detail.kbSlug || top.file.kbSlug === detail.kbSlug) && top.file.locator === detail.locator && top.context?.cwd === context?.cwd && top.context?.sessionId === context?.sessionId) return prev;
+						if (top && top.type === "file" && top.file && top.file.path === path && (!detail.kbSlug || top.file.kbSlug === detail.kbSlug) && top.file.locator === detail.locator && top.file.page === detail.page && top.context?.cwd === context?.cwd && top.context?.sessionId === context?.sessionId) return prev;
 						return prev.concat([{
 							type: "file",
 							context,
@@ -17540,6 +18805,7 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 								name: detail.name || fileName(path),
 								type: "file",
 								locator: detail.locator,
+								page: Number.isSafeInteger(detail.page) && detail.page > 0 ? detail.page : void 0,
 								kbSlug: detail.kbSlug || "",
 								kbHasSource: !!detail.kbHasSource
 							}
@@ -18718,6 +19984,17 @@ ${selected.length > 8e3 ? `${selected.slice(0, 8e3)}\n…(选区已截断)` : se
 					unsubscribe();
 					runtime.layout = null;
 				});
+			});
+			installKbComposer(ctx, knowledgeBase, {
+				React: react,
+				Icon,
+				productCapabilities,
+				tAp,
+				useApLang,
+				kbTitle,
+				kbCategoryLabel,
+				sortKbCategories,
+				groupKbEntries
 			});
 			installAttachmentMessageView(ctx, react);
 			installProfessionalConversationView(ctx, react, ProfessionalSummary);

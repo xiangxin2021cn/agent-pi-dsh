@@ -1,7 +1,9 @@
 export interface BimComponent {
   id: string
-  type: 'IfcBeam' | 'IfcSlab' | 'IfcBuildingElementProxy'
+  type: 'IfcBeam' | 'IfcSlab' | 'IfcWall' | 'IfcColumn' | 'IfcFooting' | 'IfcMember' | 'IfcBuildingElementProxy'
   name: string
+  /** Single-line reference to the confirmed source, stored in IFC Description. */
+  sourceEvidence?: string
   /** Rectangular prism extents in metres along local X, Y, Z. */
   sizeMeters: [number, number, number]
   /** Minimum local corner in the project's engineering coordinate system, metres. */

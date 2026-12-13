@@ -1,5 +1,40 @@
 # Third-party notices
 
+## 3.9.6 mainline
+
+DeepSeek Harness 0.3.0-rc.1 is pinned at `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`
+from https://github.com/deepseek-ai/deepseek-harness. Its own license and notices
+remain in the upstream source. Office continues to be installed on demand.
+
+DSH Market 1.88.1, AnySearch 0.1.9 and Router Standard 0.3.0 retain their
+upstream license files. See vendor/core-plugins.pin.json, the per-plugin
+adaptation receipts and vendor/dsh-router-standard.pin for provenance.
+The optional Office plugin uses dsh-univer-office 0.7.0.
+
+The public Windows hotfix.1 installer uses the clean CAD viewer and the
+3.9.6 LibreDWG host decoder, with corresponding source archives provided
+in the release. Lightweight IFC4 export runs in the application. The
+installer does not bundle the native CAD candidate, IfcOpenShell, CGAL,
+the Univer Office distribution or the Univer Pro SDK.
+
+## 3.9.6 local Windows CAD candidate
+
+The optional Windows x64 DWG reader uses ACadSharp 3.8.67 under MIT.
+Its NuGet package records upstream commit `66e5ca98e93ee7de7a68ef661d64d8acc01a16e7`.
+The self-contained helper includes Microsoft .NET Runtime 10.0.16.
+The ACadSharp and .NET licenses and runtime third-party notices are
+installed beside `AgentPiCadNative.exe` in this candidate.
+
+## 3.9.4 local Windows CAD candidate
+
+The native DWG candidate uses ACadSharp 3.8.60 under MIT. The exact NuGet
+package identifies upstream commit `3a6bc59164f23529a4367a204c22710e821ea4df`.
+The self-contained Windows x64 helper includes Microsoft .NET Runtime 10.0.15.
+In this candidate, the original ACadSharp license, .NET license and runtime
+third-party notices are installed beside `AgentPiCadNative.exe`. The helper
+reads the source drawing directly. Technical evaluation and software license
+provenance are recorded separately in [the migration record](docs/mainline-license-migration.md).
+
 ## 3.9.3 public release
 
 Univer Office integration remains available as an optional plugin installed
@@ -238,13 +273,16 @@ Name `Source`. Its complete SIL Open Font License 1.1 text is included as
 ## Patched CAD host decoder
 
 The agent's DWG-to-DXF conversion uses a separately rebuilt LibreDWG Web
-0.7.10 host decoder with a minimal bit-position arithmetic patch. It is
+0.9.11 host decoder with a minimal bit-position arithmetic patch. It is
 distributed under GPL-3.0-only, with its license, exact build receipt and
 matching corresponding source under `bundles/tender-host/lib/cad-decoder`.
 The original clean-built CAD viewer files and their source identity are retained.
 The default `cad-viewer/host-decoder/` HTTP namespace reuses those front-end
-files and serves only its fixed WASM request from this patched host decoder;
+files and serves a matched parser worker and WASM from this patched decoder.
 `scripts/cad-browser-decoder-release.json` binds both builds and sources.
+The 3.9.6 host also uses @mlightcad/data-model and common 1.16.21 (MIT),
+geometry-engine and graphic-interface 3.16.21 (MIT), @mlightcad/libredwg-converter
+3.16.21 (GPL-3.0) and emf-converter 5.0.15 (Apache-2.0).
 The original viewer receipt does not authorize the patched binary, which retains
 its independent host receipt, GPL license and corresponding source. See `docs/cad-dwg-conversion.md` and
 `scripts/build-cad-host-clean.sh` for the patch and rebuild instructions.

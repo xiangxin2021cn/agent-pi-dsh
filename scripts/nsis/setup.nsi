@@ -250,7 +250,11 @@ Function PrepareUniverCleanup
     MessageBox MB_OK|MB_ICONSTOP "无法从安装包准备安全清理程序，安装尚未修改旧应用。请重新下载安装包后重试。 Failed to prepare safe cleanup from the installer payload. The old application has not been changed. Download the installer again and retry."
     Abort
   cleanup_runtime_ready:
+  !ifdef INCLUDE_NATIVE_CAD
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" check --native-cad'
+  !else
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" check'
+  !endif
   Pop $0
   StrCmp $0 "0" cleanup_paths_ready
   StrCmp $0 "20" cleanup_resume_commit
@@ -264,7 +268,11 @@ FunctionEnd
 
 Function StageManagedRuntime
   DetailPrint "Staging previous installer-owned runtime dependencies..."
+  !ifdef INCLUDE_NATIVE_CAD
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" stage --native-cad'
+  !else
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" stage'
+  !endif
   Pop $0
   StrCmp $0 "0" stage_managed_done
     Call RollbackUniverVendor
@@ -276,7 +284,11 @@ Function StageManagedRuntime
 FunctionEnd
 
 Function RollbackManagedRuntime
+  !ifdef INCLUDE_NATIVE_CAD
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" rollback --native-cad'
+  !else
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" rollback'
+  !endif
   Pop $0
   StrCmp $0 "0" rollback_managed_done
     Call RollbackAppAsar
@@ -288,7 +300,11 @@ FunctionEnd
 
 Function CommitManagedRuntime
   DetailPrint "Removing verified previous runtime dependencies..."
+  !ifdef INCLUDE_NATIVE_CAD
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" commit --native-cad'
+  !else
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" commit'
+  !endif
   Pop $0
   StrCmp $0 "0" commit_managed_done
     SetErrorLevel 11
@@ -307,7 +323,11 @@ Function CompleteVerifiedRuntime
   Delete "$INSTDIR\resources\app.asar.old"
   IfErrors finish_verified_failed
   finish_verified_archive_done:
+  !ifdef INCLUDE_NATIVE_CAD
+  nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" finish --native-cad'
+  !else
   nsExec::ExecToLog '"$PLUGINSDIR\node.exe" "$PLUGINSDIR\installer-stage-runtime.mjs" "$INSTDIR" finish'
+  !endif
   Pop $0
   StrCmp $0 "0" finish_verified_done
   finish_verified_failed:
@@ -434,13 +454,17 @@ Section "Install"
   Call StageManagedRuntime
   SetOutPath "$INSTDIR"
   DetailPrint "Extracting Agent Pi DSH..."
-  nsExec::ExecToLog '"$PLUGINSDIR\7za.exe" x -y -aoa -bd "$PLUGINSDIR\payload.7z" "-o$INSTDIR"'
+  StrCpy $6 "压缩包解压失败 / Archive extraction failed."
+  nsExec::ExecToStack '"$PLUGINSDIR\7za.exe" x -y -aoa -bd -bso0 -bsp0 -bse1 "$PLUGINSDIR\payload.7z" "-o$INSTDIR"'
   Pop $0
+  Pop $8
   ${If} $0 != 0
+    DetailPrint "7-Zip extraction result: $0. $8"
     DetailPrint "Retrying extract..."
     Sleep 1000
-    nsExec::ExecToLog '"$PLUGINSDIR\7za.exe" x -y -aoa -bd "$PLUGINSDIR\payload.7z" "-o$INSTDIR"'
+    nsExec::ExecToStack '"$PLUGINSDIR\7za.exe" x -y -aoa -bd -bso0 -bsp0 -bse1 "$PLUGINSDIR\payload.7z" "-o$INSTDIR"'
     Pop $0
+    Pop $8
   ${EndIf}
   ${If} $0 != 0
     Goto extract_fail
@@ -452,6 +476,9 @@ Section "Install"
   Delete "$PLUGINSDIR\app.asar"
   nsExec::ExecToLog '"$PLUGINSDIR\7za.exe" e -y -aoa -bd "$PLUGINSDIR\payload.7z" "-o$PLUGINSDIR" "resources\app.asar"'
   Pop $1
+  ${If} $1 != 0
+    DetailPrint "Separate app.asar extraction result: $1"
+  ${EndIf}
   ClearErrors
   Delete "$INSTDIR\resources\app.asar"
   IfFileExists "$PLUGINSDIR\app.asar" 0 asar_restore
@@ -467,21 +494,37 @@ Section "Install"
     Abort
 
   asar_ok:
+  StrCpy $6 "缺少必需文件 / Missing file: ${PRODUCT_EXE}.exe"
   IfFileExists "$INSTDIR\${PRODUCT_EXE}.exe" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\node\node.exe"
   IfFileExists "$INSTDIR\resources\runtime\node\node.exe" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\node\msvcp140.dll"
   IfFileExists "$INSTDIR\resources\runtime\node\msvcp140.dll" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\node\vcruntime140.dll"
   IfFileExists "$INSTDIR\resources\runtime\node\vcruntime140.dll" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\node\vcruntime140_1.dll"
   IfFileExists "$INSTDIR\resources\runtime\node\vcruntime140_1.dll" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\deepseek-harness\apps\cli\lib\bin.js"
   IfFileExists "$INSTDIR\resources\runtime\deepseek-harness\apps\cli\lib\bin.js" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\product\scripts\repair-dsh-links.mjs"
   IfFileExists "$INSTDIR\resources\runtime\product\scripts\repair-dsh-links.mjs" 0 extract_fail
+  StrCpy $6 "缺少必需文件 / Missing file: resources\runtime\product\scripts\installer-univer-lifecycle.mjs"
   IfFileExists "$INSTDIR\resources\runtime\product\scripts\installer-univer-lifecycle.mjs" 0 extract_fail
   Goto extract_ok
 
   extract_fail:
+    DetailPrint "Extraction check failed ($0): $6 $8"
+    Push $0
+    Push $6
+    Push $8
     Call RollbackUniverVendor
     Call RollbackAppAsar
+    Pop $8
+    Pop $6
+    Pop $7
+    StrCpy $8 "$8" 384
     SetErrorLevel 3
-    MessageBox MB_OK|MB_ICONSTOP "解压失败 ($0)。请完全退出 Agent Pi DSH（含托盘）后重试。$\r$\n$\r$\nFailed to extract the application ($0). Quit Agent Pi DSH fully and retry."
+    MessageBox MB_OK|MB_ICONSTOP "安装文件检查未通过。$\r$\n7-Zip 退出结果：$7$\r$\n$6$\r$\n$8$\r$\n$\r$\n请点「显示详情」保留错误信息，并完全退出应用后重试。$\r$\n$\r$\nApplication file verification failed (7-Zip: $7). See Show details."
     Abort
 
   extract_ok:
@@ -525,6 +568,25 @@ Section "Install"
     DetailPrint "Checking installed workspace interfaces..."
     StrCpy $6 "Workspace Typert"
     nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "product\scripts\verify-dsh-runtime.mjs" "deepseek-harness" "product" --workspace-typert'
+    Pop $0
+    Pop $1
+    StrCmp $0 "0" installed_native_checks
+    Goto installed_runtime_failed
+  !else
+    Goto installed_native_checks
+  !endif
+  installed_native_checks:
+  !ifdef INCLUDE_NATIVE_CAD
+    DetailPrint "Verifying installed native CAD and BIM runtimes..."
+    StrCpy $6 "Native CAD runtime"
+    nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "product\scripts\cad-native-candidate.mjs" verify --product "product"'
+    Pop $0
+    Pop $1
+    StrCmp $0 "0" installed_native_cad_verified
+    Goto installed_runtime_failed
+    installed_native_cad_verified:
+    StrCpy $6 "Packaged BIM runtime"
+    nsExec::ExecToStack '"$PLUGINSDIR\node.exe" "product\scripts\verify-bim-runtime.mjs" --product "product"'
     Pop $0
     Pop $1
     StrCmp $0 "0" installed_runtime_verified

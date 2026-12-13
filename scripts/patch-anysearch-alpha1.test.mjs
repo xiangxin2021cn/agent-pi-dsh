@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { mkdtempSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { test } from 'node:test'
 import { patchAnySearchDirectory, patchAnySearchManifest, verifyAnySearchDirectory } from './patch-anysearch-alpha1.mjs'
 import { AnySearchClient, AnySearchClientError } from '../vendor/anysearch-dsh/lib/client.js'
@@ -18,20 +18,23 @@ const requestId = '5a3f8c27-1e64-4b90-a752-6d9e2f41c083'
 const searchResponse = { code: 0, message: 'success', request_id: requestId, data: { results: [{ title: 'Official source', url: 'https://example.com/tender', snippet: 'Source', content: 'Original text' }], metadata: { total_results: 1, search_time_ms: 2 } } }
 const client = resolveApiKey => new AnySearchClient({ baseURL: 'https://api.anysearch.com', resolveApiKey: resolveApiKey || (async () => undefined) })
 
-test('the exact reviewed peers retain upstream ranges and reject unknown versions/ranges', () => {
+test('search plugin accepts only the reviewed host and protocol peers', () => {
   const source = readFileSync(new URL('package.json', vendor), 'utf8')
   const result = patchAnySearchManifest(source)
   assert.equal(patchAnySearchManifest(result), result)
   const manifest = JSON.parse(result)
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.2.3-alpha.3')
-  assert.equal(manifest.engines.dsh, '0.2.3-alpha.3')
-  assert.equal(patchAnySearchManifest(JSON.stringify({ ...manifest, engines: { ...manifest.engines, dsh: '0.2.2-alpha.3' } })), result)
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.3.0-rc.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '0.3.0-rc.1')
+  assert.equal(manifest.engines.dsh, '0.3.0-rc.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '4.2.0')
+  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '3.20.0')
+  assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, version: '0.1.10' })), /Unreviewed/)
+  for (const [reviewed, unreviewed] of [['0.3.0-rc.1', '0.3.0-rc.2'], ['4.2.0', '4.3.0'], ['3.20.0', '3.21.0']]) {
+    assert.throws(() => patchAnySearchManifest(source.replaceAll(reviewed, unreviewed)), /Unexpected/)
+  }
   assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, engines: { ...manifest.engines, dsh: '0.2.2-rc.2' } })), /Unexpected AnySearch DSH engine/)
-  assert.match(manifest.peerDependencies['@deepseek-ai/cordis'], /4\.2\.0-alpha\.2$/)
-  assert.match(manifest.dependencies['@deepseek-ai/schemastery'], /3\.20\.0-alpha\.2$/)
-  assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, version: '0.1.9' })), /Unreviewed/)
-  manifest.peerDependencies['@deepseek-ai/dsh-tools'] = '>=0.1.0'
-  assert.throws(() => patchAnySearchManifest(JSON.stringify(manifest)), /Unexpected/)
+  const receipt = verifyAnySearchDirectory(fileURLToPath(vendor))
+  assert.deepEqual([receipt.dsh, receipt.cordis, receipt.schemastery], ['0.3.0-rc.1', '4.2.0', '3.20.0'])
 })
 
 test('source hashes make adaptation idempotent and reject partial or edited code', () => {
@@ -39,7 +42,7 @@ test('source hashes make adaptation idempotent and reject partial or edited code
   cpSync(vendor, root, { recursive: true, filter: path => !path.includes('node_modules') })
   const first = patchAnySearchDirectory(root)
   assert.deepEqual(patchAnySearchDirectory(root), first)
-  assert.equal(verifyAnySearchDirectory(root).version, '0.1.8')
+  assert.equal(verifyAnySearchDirectory(root).version, '0.1.9')
   writeFileSync(join(root, 'lib/client.js'), readFileSync(join(root, 'lib/client.js'), 'utf8') + '\n// unreviewed change\n')
   assert.throws(() => patchAnySearchDirectory(root), /Unreviewed AnySearch source/)
   assert.throws(() => verifyAnySearchDirectory(root), /hash mismatch/)
@@ -135,6 +138,10 @@ test('pinned DSH exposes the shared AnySearch client and owns web_fetch visibili
   const ToolWeb = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-tool-web')).href)
   const ctx = new Context()
   try {
+    if (SessionProjections.inject?.includes('sessionData')) {
+      const { default: SessionData } = await import(pathToFileURL(requireSystemPrompt.resolve('@deepseek-ai/dsh-session-data-persisted')).href)
+      await ctx.plugin(SessionData)
+    }
     await ctx.plugin(SessionProjections)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)

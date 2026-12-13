@@ -20,10 +20,15 @@
 <!-- sponsors:start -->
 ## 赞助商
 
+> [想出现在这里？](mailto:fkysly@gmail.com?subject=dsh-market%20Sponsorship)
+
+<details open>
+<summary>点击折叠</summary>
+
 <table>
 <tr>
 <td width="180" align="center"><a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/modelgo-dark.svg"><img src="assets/partners/modelgo.svg" alt="ModelGo" width="150" height="150"></picture></a></td>
-<td>感谢 <strong>ModelGo</strong> 赞助本项目！<br>ModelGo 提供企业级 AI 大模型 API 服务，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek 等最新主流 AI 模型。<strong>当前注册即享 6 折 DeepSeek V4.1 Flash，首充赠最高 $10！</strong>立即体验：<a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo 官网</a></td>
+<td>感谢 <strong>ModelGo</strong> 赞助本项目！<br>ModelGo 提供企业级 AI 大模型 API 服务，一个 API Key 即可调用 Claude、GPT、Gemini、DeepSeek 等最新主流 AI 模型。<strong>当前注册即享 6 折 DeepSeek V4.1 Flash，首充赠最高 $25！</strong>立即体验：<a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo 官网</a></td>
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme"><img src="assets/partners/qiniu.png" alt="七牛云" width="150"></a></td>
@@ -34,10 +39,16 @@
 <td>感谢 <strong>Fenno.ai</strong> 赞助了本项目！<br>Fenno.ai 是面向编程场景的 API 中转服务商，主营 Codex 中转，把 GPT、Claude、Grok 等编程模型统一到一个 API Key 下，兼容 OpenAI 与 Anthropic 双协议，可直连 Codex、Claude Code、Cline、OpenCode 等主流编程工具，支持国内及海外主体公对公结算与开票。<strong>新用户<a href="https://api.fenno.ai/?utm_source=dsh-market&utm_medium=oss&utm_campaign=fenno_202611&utm_content=readme">1.99 美元体验 50 美元额度</a>；邀请好友最高 20% 返佣，多邀多得。</strong></td>
 </tr>
 <tr>
+<td width="180" align="center"><a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/cheso-dark.png"><img src="assets/partners/cheso.png" alt="Cheso" width="150"></picture></a></td>
+<td>感谢 <a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme"><strong>腾讯Cheso</strong></a> 赞助本项目！<br><strong>Cheso</strong> 是一款 AI 创意伙伴，致力于帮助用户将想法、文件和研究资料快速转化为精彩的演示文稿、海报、视频等创意内容。通过 AI 创作与编辑能力，让内容创作更加简单高效，轻松实现从创意构思到作品呈现。无论是工作汇报、视觉设计还是视频创作，Cheso 都能助你突破创意边界，打造令人眼前一亮的作品。<br><strong><a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme">新用户注册即可免费领取 2,000 AI 积分，首月订阅享 90% OFF！</a></strong></td>
+</tr>
+<tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="华龙算力" width="150"></a></td>
 <td>感谢 <strong>华龙算力（HuaLongAI）</strong> 赞助本项目！<br>HuaLongAI（华龙算力） 是一家稳定、高效的 API 中转服务商，主营 Codex 、Deepseek与 Claude 系列模型，100% 官方源直供、不掺假、高可用，平均SLA高于99.2%；计费透明，Token 级账单可逐笔核验，支持企业合同与发票，<a href="https://dsh-market.hualong-ai.com/">点击此处注册赠送2$专属使用额度</a></td>
 </tr>
 </table>
+
+</details>
 <!-- sponsors:end -->
 
 ## 安装
@@ -244,18 +255,12 @@ DSHM_REGISTRY_URL=https://your-mirror.example/plugins.json dsh web
 
 </details>
 
-## 企业
+## 开发与企业私有化接入
 
-适合想在公共目录之外加上自己的插件、或需要统一管控市场的团队。全部可选，什么都不配置时市场和以前一样。
+如果你在魔改版 DSH / 自研客户端中接入 `dsh-market`，或在企业内部搭建私有插件市场（在公共源上叠加或完全替换企业插件源、按黑名单隐藏插件、关闭赞助模块、接私有 npm/Git 与离线包，以及本地二次开发），无需 Fork，只需一份 `policy.json`；未配置时对普通用户完全无感。
 
-- **私有目录**：用 URL 或本地文件加上你们自己的 `plugins.json`，插件出现在「发现」页并标出来源，AI 搜索和推荐也会算进去
-- **私有 npm**：通过 profile 的 `.npmrc` 支持 Verdaccio、Nexus、Artifactory、GitHub Packages，私有包同样能查更新、看更新日志
-- **内网 Git**：从 GitLab、Gitea 等通过 https 或 ssh 安装
-- **离线包**：把目录和插件文件打成一个包，在访问不了 npm 的机器上导入安装
-- **策略文件**：管理员决定加载哪些目录、允许装什么、固定哪些版本，以及关闭遥测、评论或外部图片
-- **安全边界不变**：只能安装已加载目录里的插件，token 不会离开服务端
-
-配置方法、`policy.json` 完整说明和示例见 [ENTERPRISE.zh.md](ENTERPRISE.zh.md)。
+- 开发者接入、零 Fork 配置模板与本地开发指南：[DEVELOPMENT.zh.md](DEVELOPMENT.zh.md)
+- `policy.json`、私有 npm、内网 Git 与离线包完整手册：[ENTERPRISE.zh.md](ENTERPRISE.zh.md)
 
 <details>
 <summary>给市场面板做主题（主题作者）</summary>
@@ -301,10 +306,6 @@ DSHM_REGISTRY_URL=https://your-mirror.example/plugins.json dsh web
 ```sh
 dsh plugin --profile web add @liustack/modlens
 ```
-
-## 商务合作
-
-合作、赞助或其他商业事宜，请发邮件到 [fkysly@gmail.com](mailto:fkysly@gmail.com)。Bug 和功能建议请走 issue，不要发邮件。
 
 ## 许可
 

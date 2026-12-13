@@ -55,10 +55,14 @@ export interface RegistryPlugin {
   githubReleaseDownloads?: number | null
   githubReleaseDownloadsCheckedAt?: string | null
   /**
-   * npm downloads in the last 30 days, when the entry has a published
-   * package. Absent means "no npm package" — a coverage gap, not a zero.
+   * Registry downloads in the last 30 days (npm + npmmirror when available),
+   * when the entry has a published package. Absent means "no npm package" —
+   * a coverage gap, not a zero.
    */
   downloads?: number | null
+  /** Optional 30-day breakdown between npmjs.org and registry.npmmirror.com. */
+  downloadsNpm?: number | null
+  downloadsNpmmirror?: number | null
   /** Source-reported download window; absent dates must not be inferred. */
   downloadsStart?: string | null
   downloadsEnd?: string | null
@@ -371,6 +375,8 @@ export interface DrainHistoryWire {
 
 /** Poll payload from /dsh-market/status. */
 export interface MarketStatus {
+  /** Policy switches turned off or overridden by the organization; omitted when open. */
+  policy?: Parameters<typeof import('./org-policy.ts').setOrgPolicy>[0]
   /** The official Desktop host's repair of updates interrupted before this start. */
   startupRepair?: StartupRepairSnapshot
   /** The market's own recovery of local links disconnected by a source switch. */
@@ -488,6 +494,8 @@ export interface ActivationInfo {
   hot: boolean
   /** Set when this package is a library another installed plugin pulled in (#634). */
   dependencyOf?: string
+  /** The bundle that mounts this package by name — host-provided, not the profile's call (#1367). */
+  hostProvided?: string
   /** Loaded by the user's own setup, which the market cannot see (#813). */
   loadedByProfile?: true
   /** Explicit dsh.kind library, without a plugin surface. */
@@ -2251,10 +2259,15 @@ export function hostUpdateBlockedText(blocked: NonNullable<UpdateStatus['hostUpd
     : t('hostUpdateBlockedRequirement').replace('{0}', blocked.version).replace('{1}', blocked.requirement)
 }
 
+/** Whether the blocked update has a known safety-wait end for display. */
+export function profileBlockedEndKnown(blocked: { readyAt: string | null }): boolean {
+  return blocked.readyAt !== null && Number.isFinite(Date.parse(blocked.readyAt))
+}
+
 /**
  * The one plain sentence for "another release in this profile is still inside
- * the safety wait" (#1252): what to wait for, and until when. Says the time is
- * unknown when it is, instead of inventing one.
+ * the safety wait" (#1252): what to wait for, and until when. When no end can
+ * be verified, explain the uncertainty instead of promising that waiting helps (#1363).
  * @param blocked - the blocker the server named.
  * @param t - the locale lookup; `{0}` package, `{1}` version, `{2}` time.
  * @param now - injectable for tests.

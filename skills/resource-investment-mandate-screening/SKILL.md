@@ -5,7 +5,7 @@ description: Use when screening a resource, mining, quarry, energy, or infrastru
 
 # Resource Investment Mandate Screening
 
-Use `investment_capability` with `mandate_screening` after the Investment Workspace core is ready.
+Read `investment_audit` with action=schema and capability `mandate_screening` after the Investment Workspace core is ready.
 
 ## Guardrails
 
@@ -18,10 +18,10 @@ Use `investment_capability` with `mandate_screening` after the Investment Worksp
 
 ## Workflow
 
-1. Read `investment_workspace` status and confirm mandate, opportunity identity, stage, currency, valuation date, and source revisions.
+1. Read the workspace audit and confirm mandate, opportunity identity, stage, currency, valuation date, and source revisions.
 2. Record verified findings for `mandate`, `opportunity`, and `stage_gate`, with exact source locators.
 3. Record approved assumptions, screening metrics, and material risks without converting scenarios into facts.
-4. Call `investment_capability` with `init` or revision-safe `replace`.
-5. Call `validate`; resolve missing categories, direct evidence, and blocked findings.
+4. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
+5. Resolve missing categories, direct evidence, and blocked findings.
 
 Report readiness, failed gates, unresolved user decisions, and audit path. Do not claim investment approval.

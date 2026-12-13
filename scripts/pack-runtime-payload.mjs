@@ -44,6 +44,9 @@ import { isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 import { isSelectedMainline, stageDistributionManifests } from './dsh-distribution-policy.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+if (process.argv.some(arg => arg.startsWith('--cad-native')) || existsSync(join(root, 'bundles/tender-host/lib/cad-native'))) {
+  throw new Error('The Windows-only native CAD local candidate cannot enter a portable runtime payload')
+}
 const desktop = join(root, 'apps', 'desktop')
 const version = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).version
 const outDirArgIndex = process.argv.indexOf('--out')
@@ -168,7 +171,7 @@ for (const sourcePath of [cadSourceArchive, cadSourceChecksum]) {
 // 1. desktop shell (whitelist: only what electron-builder needs)
 const desktopDest = join(stage, 'desktop')
 mkdirSync(join(desktopDest, 'build'), { recursive: true })
-for (const file of ['main.mjs', 'dsh-web-url.mjs', 'compaction-preferences.mjs', 'agent-team-preferences.mjs', 'startup-diagnostics.mjs', 'product-identity.mjs', 'edition-data-import.mjs', 'preload.cjs', 'boot.html', 'after-pack.cjs', 'package.json', 'package-lock.json']) {
+for (const file of ['main.mjs', 'dsh-web-url.mjs', 'compaction-preferences.mjs', 'agent-team-preferences.mjs', 'startup-diagnostics.mjs', 'product-identity.mjs', 'update-download.mjs', 'edition-data-import.mjs', 'preload.cjs', 'boot.html', 'after-pack.cjs', 'package.json', 'package-lock.json']) {
   cpSync(join(desktop, file), join(desktopDest, file))
 }
 cpSync(join(desktop, 'brand'), join(desktopDest, 'brand'), { recursive: true })

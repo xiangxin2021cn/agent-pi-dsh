@@ -336,7 +336,7 @@ export class DrainCoordinator {
         operation.cancelRequested = true;
         this.notifyActivity();
         if (operation.state === 'running' || operation.state === 'verifying') {
-            this.abortMutation?.();
+            this.abortMutation?.('cancel');
             this.notify(operation);
             return true;
         }
@@ -395,7 +395,7 @@ export class DrainCoordinator {
             // holds and the Agent subscription in place until the drain loop's
             // finally runs: releasing or detaching now would leave a live command
             // changing files with nobody watching the Agents.
-            this.abortMutation?.();
+            this.abortMutation?.('dispose');
             return;
         }
         if (active !== null && !active.settled) {
@@ -773,7 +773,7 @@ export class DrainCoordinator {
             // The package command is already replacing files. Stop it rather than
             // leaving a turn running against them; the operation reports failure.
             this.barrierBroken = true;
-            this.abortMutation?.();
+            this.abortMutation?.('barrier');
             this.log('error', 'drain', 'maintenance hold was lost during the package operation; aborting it');
         }
         this.notifyActivity();
@@ -794,7 +794,7 @@ export class DrainCoordinator {
             if (active !== null && !active.settled) {
                 this.barrierBroken = true;
                 if (active.state === 'running' || active.state === 'verifying')
-                    this.abortMutation?.();
+                    this.abortMutation?.('barrier');
             }
             this.notifyActivity();
             return;
@@ -805,7 +805,7 @@ export class DrainCoordinator {
             if (!claimed && (active.state === 'running' || active.state === 'verifying')) {
                 if (drainable.status === 'running') {
                     this.barrierBroken = true;
-                    this.abortMutation?.();
+                    this.abortMutation?.('barrier');
                 }
                 else {
                     this.claimAfterFactory(drainable);
@@ -857,7 +857,7 @@ export class DrainCoordinator {
     }
     loseNewAgent(why) {
         this.barrierBroken = true;
-        this.abortMutation?.();
+        this.abortMutation?.('barrier');
         this.log('error', 'drain', `${why}; aborting the package operation`);
     }
     onAgentDisposed(agent) {

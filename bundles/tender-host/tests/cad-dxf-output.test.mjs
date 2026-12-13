@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { constants } from 'node:buffer'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, existsSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -63,13 +65,48 @@ function assertMethodsRestored(original) {
 
 test('streamed real database DXF preserves native formatting, blocks, MTEXT and Unicode', () => withWorkspace(directory => {
   // Export independent identical databases: the native exporter allocates fresh BLOCK handles on every call.
-  const expected = databaseFixture().dxfOut()
+  const expected = databaseFixture().dxfOut(undefined, undefined, 'AC1032')
   const original = originalMethods(), output = join(directory, 'drawing.dxf')
-  writeDatabaseDxf(databaseFixture(), output)
+  writeDatabaseDxf(databaseFixture(), output, 'AC1032')
   // Compare the bytes the original writeFileSync(string, 'utf8') would have written.
   assert.deepEqual(readFileSync(output), Buffer.from(expected, 'utf8'))
   for (const marker of ['MTEXT', 'INSERT', 'ENDBLK', 'OBJECTS', '钢筋', '😀', '0.123456789']) assert.ok(expected.includes(marker), marker)
   assertMethodsRestored(original)
+}))
+
+test('large streamed DXF preserves the final next handle after the header has flushed', () => withWorkspace(directory => {
+  const database = syntheticDatabase('a'.repeat(700_000), 2)
+  database.dxfOut = () => {
+    const filer = new AcDbDxfFiler({ database })
+    filer.startSection('HEADER').writeHandseedPlaceholder()
+    filer.endSection().startSection('ENTITIES')
+    filer.writeGroup(999, 'a'.repeat(700_000)).writeGroup(999, 'b'.repeat(700_000))
+    filer.registerHandle('100')
+    filer.endSection().writeStart('EOF')
+    filer.finalizeHandseed()
+    return filer.toString()
+  }
+  const output = join(directory, 'multi.dxf')
+  const expected = database.dxfOut()
+  writeDatabaseDxf(database, output)
+  const seed = text => parseInt(text.match(/\$HANDSEED\n5\n(\w+)/)[1],16)
+  assert.ok(seed(expected) > 1)
+  assert.equal(seed(readFileSync(output,'utf8')), seed(expected))
+}))
+
+test('bundled DWG decoder keeps the ACIS region of the upstream 2018 fixture', () => withWorkspace(async directory => {
+  const folder = fileURLToPath(new URL('../lib/cad-decoder/sources/', import.meta.url))
+  const archive = readdirSync(folder).find(name => name.endsWith('-CAD-host-corresponding-source.tar.gz'))
+  const dwg = execFileSync('tar', ['-xOzf', join(folder, archive), './libredwg-web/test/test-data/example_2018.dwg'], { maxBuffer: 16 * 1024 * 1024 })
+  const file = join(directory, 'sample.dwg')
+  writeFileSync(file, dwg)
+  const result = await convertDwgToDxf(directory, file)
+  const text = readFileSync(result.path,'utf8')
+  assert.match(text, /\nAC1032\n/)
+  assert.match(text, /\nREGION\n/)
+  assert.match(text, /\nACDSDATA\n/)
+  assert.equal(result.bundledModelQuality.valid, true)
+  assert.deepEqual(readFileSync(file), dwg)
 }))
 
 test('chunk boundaries keep complete Unicode group values and native newline sanitization', () => withWorkspace(directory => {

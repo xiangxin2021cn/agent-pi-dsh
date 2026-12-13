@@ -1,8 +1,11 @@
-import type { RepairFailureCause, RepairReport } from './pending-updates.ts';
+import { type RepairFailureCause, type RepairReport } from './pending-updates.ts';
 export type StartupRepairEntry = {
     name: string;
 } & ({
-    state: 'reinstalled' | 'verified' | 'abandoned';
+    state: 'reinstalled' | 'verified';
+} | {
+    state: 'abandoned';
+    repairId?: string | undefined;
 } | {
     state: 'pending';
     cause: RepairFailureCause;
@@ -22,5 +25,6 @@ export declare function clearStartupRepairEntry(profile: string, directory: stri
 /** Track what the existing startup repair found, without owning any package writes. */
 export declare function observeStartupRepair(profile: string, directory: string): {
     read: () => StartupRepairSnapshot;
+    dismiss: (name: string, repairId: string) => void;
     finish: (report?: RepairReport) => void;
 };

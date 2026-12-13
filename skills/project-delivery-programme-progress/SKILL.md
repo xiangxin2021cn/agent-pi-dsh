@@ -5,7 +5,7 @@ description: Build and validate the approved implementation programme, calendars
 
 # Project Delivery Programme and Progress
 
-Use `delivery_capability` as the programme and progress system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -25,15 +25,15 @@ Use `delivery_capability` as the programme and progress system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace` status and the ready `contract_scope` capability.
+1. Read the workspace audit and the ready `contract_scope` capability.
 2. Confirm the approved local schedule baseline, calendars, scope-to-activity mapping, and data date.
 3. Pause for user confirmation when the baseline revision, data date, progress cut, activity status,
    milestone date, logic, or recovery assumption is ambiguous.
-4. Call `delivery_capability` with `configure` for `programme_progress`.
+4. Call `delivery_audit` with action=schema and capability `programme_progress`.
 5. Register activities against reviewed scope items, preserving baseline and forecast fields.
 6. Record actuals, percent complete, remaining duration, and exact direct progress evidence.
 7. Register milestones and bounded recovery scenarios without overwriting the approved baseline.
-8. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+8. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 9. Resolve all schedule-baseline, scope-coverage, evidence, status-consistency, calendar, predecessor,
    and cycle findings before claiming readiness.
 

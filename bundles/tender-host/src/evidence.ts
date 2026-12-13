@@ -76,9 +76,9 @@ export const PROJECT_CHARACTERISTICS_EVIDENCE_POLICY_RULE = [
   'Do not fill gaps from model memory.',
   'Generated reports and stage summaries are not original factual evidence. Parse manuscripts count only when linked to a registered original and its current hash. Citation existence proves location, not semantic support.',
   'Verify key rates (fuel, wages, plant hire, cement, aggregates, asphalt, subcontract) against applicable current sources. The current professional task webDiligence policy governs all web research, including rates: ask requires authorization and forbidden prohibits browsing. Record permitted hits in itemBuildUps[].costComponents[].rateBasis.webEvidence with url + accessedAt; retain unsupported rates as provisional. South African wage rules apply only to supported South African jurisdiction. Use available native web tools when AnySearch is unavailable; choose country and language from project evidence.',
-  'If webDiligenceAuthorized is false: do not use the web to invent missing specs, geology, or other characteristic facts; mark them unverified and ask for an upload or force-pass.',
+  'If webDiligenceAuthorized is false: do not use the web to invent missing specs, geology, or other characteristic facts; mark them unverified and ask for an upload or user review.',
   'If webDiligenceAuthorized is true: diligence only the listed gaps and record url + accessedAt; still never fabricate.',
-  'Supplier RFQs and the local productivity memo are a separate pricing hard gate. If they cannot be completed, tender_evidence waive_pricing (or tender_stage force_pass on boq-five-step-pricing) plus 《组价依据说明.md》 lets planning use web quotes and derived outputs; that note must stay visible. Characteristic waive/force_pass does not unlock the pricing pack.',
+  'If local supplier or productivity evidence is missing, record coverage and assumptions in 组价依据说明.md. The user may accept a limited scope in the workbench. Retain provisional rates and unresolved facts. No sending or research permission follows.',
 ].join(' ')
 
 export function ledgerPath(cwd: string, projectId: string): string {

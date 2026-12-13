@@ -480,6 +480,8 @@ test('official OAR is the single external delegation tool with explicit safe nat
   const externalTool = await import('../vendor/deepseek-harness/packages/experimental/tool-subagent-oar/lib/index.js')
   const ctx = new Context()
   t.after(() => ctx.fiber.dispose())
+  const { default: SessionData } = await import('../vendor/deepseek-harness/packages/session/session-data-persisted/lib/index.js')
+  await ctx.plugin(SessionData)
   await ctx.plugin(SessionProjections)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(Tools)
@@ -558,6 +560,18 @@ test('alpha.1 managed overlay reuses the built-in web fetch provider id', (t) =>
   const patch = readFileSync(fixture.patchPath, 'utf8')
   assert.doesNotMatch(patch, /- insert:\r?\n[\s\S]*?- id: web-fetch-http/)
   assert.match(patch, /- id: web\r?\n  config:\r?\n[\s\S]*?fetchProvider: http/)
+})
+
+test('mainline keeps Office on demand when a previous local adapter exists in the checkout', t => {
+  const fixture = createFixture(t)
+  writeFileSync(join(fixture.root, 'package.json'), JSON.stringify({ agentPiProduct: { edition: 'mainline' } }))
+  const bundled = join(fixture.root, 'vendor/dsh-univer-office')
+  mkdirSync(bundled, { recursive: true })
+  writeFileSync(join(bundled, 'package.json'), JSON.stringify({ name: 'dsh-univer-office', version: '0.6.2' }))
+  runInitializer(fixture)
+  const profile = JSON.parse(readFileSync(join(fixture.home, 'profiles/tender/package.json'), 'utf8'))
+  assert.equal(profile.dependencies['dsh-univer-office'], undefined)
+  assert.ok(!profile.dsh.profile.bundles.includes('dsh-univer-office'))
 })
 
 test('managed overlay omits the Univer target when Office is not active', (t) => {

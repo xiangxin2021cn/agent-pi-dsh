@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, pluginCategories } from "./registry.js";
-import { hotMount, hotMountFailure, hotUnmount, listHotMounts, writeDisabled } from "./hot.js";
+import { hotMount, hotMountFailure, hotUnmount, isLiveFiber, listHotMounts, writeDisabled } from "./hot.js";
 import { logEvent } from "./log.js";
 import { loaderEntryId } from "./patch.js";
 import { LifecyclePendingError, LifecycleWaitError, waitForLifecycle } from "./lifecycle.js";
@@ -240,7 +240,7 @@ export function createThemeManager(host, profile, disabledThemes, explicitDir) {
                     throw new LifecycleWaitError('loader entry: runtime state is uncertain; retry disabling before enabling');
                 }
                 if (requireLive)
-                    previous.push({ entry, disabled: entry.options.disabled, live: entry.fiber !== undefined });
+                    previous.push({ entry, disabled: entry.options.disabled, live: isLiveFiber(entry.fiber) });
                 // Whether THIS entry's update landed, so the "-> off/on" line below is
                 // only written for a change that happened. It used to be written after
                 // a thrown update too, reading "off: fiber=true" for an entry that was
@@ -271,16 +271,16 @@ export function createThemeManager(host, profile, disabledThemes, explicitDir) {
                         }
                         break;
                     }
-                    const live = entry.fiber !== undefined;
+                    const live = isLiveFiber(entry.fiber);
                     if (live !== disabledFlag)
                         break;
                     await new Promise(resolvePromise => setTimeout(resolvePromise, 200));
                 }
-                if (requireLive && (entry.fiber !== undefined) === disabledFlag) {
+                if (requireLive && isLiveFiber(entry.fiber) === disabledFlag) {
                     throw new Error(`${name}: loader entry ${disabledFlag ? 'did not stop' : 'did not become live'}`);
                 }
                 if (landed) {
-                    logEvent('info', 'toggle', `${name} -> ${disabledFlag ? 'off' : 'on'}: fiber=${String(entry.fiber !== undefined)}`);
+                    logEvent('info', 'toggle', `${name} -> ${disabledFlag ? 'off' : 'on'}: fiber=${String(isLiveFiber(entry.fiber))}`);
                 }
             }
             if (!matched)
@@ -297,7 +297,7 @@ export function createThemeManager(host, profile, disabledThemes, explicitDir) {
                     await updateEntry(entry, disabled ?? null, true);
                     if (disabled === undefined)
                         delete entry.options.disabled;
-                    if ((entry.fiber !== undefined) !== live)
+                    if (isLiveFiber(entry.fiber) !== live)
                         throw new Error(`${name}: loader entry did not restore its previous live state`);
                 }
                 catch (rollbackError) {

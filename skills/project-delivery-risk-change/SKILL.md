@@ -5,7 +5,7 @@ description: Build and validate implementation risks, issues, contractual notice
 
 # Project Delivery Risk, Change, and Decision
 
-Use `delivery_capability` as the risk, change, and decision system of record.
+Keep a versioned project workpaper. `delivery_audit` checks supplied JSON only.
 
 ## Guardrails
 
@@ -25,15 +25,15 @@ Use `delivery_capability` as the risk, change, and decision system of record.
 
 ## Workflow
 
-1. Read `delivery_workspace` and ready `contract_scope` status.
+1. Read the workspace audit and ready `contract_scope` status.
 2. Confirm currency, data date, risk register, issue log, notice register, change register, claim
    register, and decision log.
 3. Pause for user confirmation when contractual deadline, notice status, entitlement, approval,
    cost or time impact, claim status, decision authority, or record linkage is ambiguous.
-4. Call `delivery_capability` with `configure` for `risk_change`.
+4. Call `delivery_audit` with action=schema and capability `risk_change`.
 5. Register risks and opportunities with cause, effect, rating, owner, response, evidence, and confidence.
 6. Register issues and resolutions, contractual notices, changes, claims, and decisions with exact links.
-7. Call `init`, or `replace` with `expectedRevision`, then call `validate`.
+7. Use `delivery_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 8. Resolve broken links, unsupported approvals, risk-rating differences, overdue notices, overdue
    issues or decisions, and blocked controls before claiming readiness.
 

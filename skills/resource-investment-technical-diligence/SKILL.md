@@ -5,7 +5,7 @@ description: Use when evaluating resource statements, extraction or production p
 
 # Resource Investment Technical Diligence
 
-Use `investment_capability` with `resource_technical` only after `mandate_screening` is ready.
+Read `investment_audit` with action=schema and capability `resource_technical` only after `mandate_screening` is ready.
 
 ## Guardrails
 
@@ -21,6 +21,6 @@ Use `investment_capability` with `resource_technical` only after `mandate_screen
 2. Record verified findings for `resource_statement`, `technical_plan`, and `infrastructure`.
 3. Register assumptions and metrics with units, evidence locators, confidence, and scenario ownership.
 4. Record material technical risks, mitigation owners, and blocked data requests.
-5. Call `investment_capability` with `init` or revision-safe `replace`, then call `validate`.
+5. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 
 Report readiness, unsupported quantities, material technical risks, and audit path. Do not claim bankability or feasibility approval.

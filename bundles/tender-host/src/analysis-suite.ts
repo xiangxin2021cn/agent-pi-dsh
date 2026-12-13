@@ -20,7 +20,7 @@ export interface AnalysisSuiteFileSpec {
 export const ANALYSIS_SUITE: AnalysisSuiteFileSpec[] = [
   {
     fileName: '投标分析底稿.md',
-    mustHave: ['来源|索引', '边界|项目特征', '资格|评分', '合同|保函|保险', '规范|技术', 'BOQ|清单', '提交|Form', '风险|缺口'],
+    mustHave: ['来源|索引|source', '边界|项目特征|scope', '资格|评分|eligibility|evaluation', '合同|保函|保险|contract|insurance', '规范|技术|technical|specification', 'BOQ|清单|pricing', '提交|递交|Form|submission', '风险|缺口|risk|gap'],
     outlineZh: [
       '来源索引及卷册/文件关系',
       '项目边界、项目特征和资料缺口',
@@ -62,7 +62,7 @@ function fileText(path: string): string {
 }
 
 function termHits(text: string, term: string): boolean {
-  return term.split('|').some((part) => part && text.includes(part))
+  return term.split('|').some((part) => part && text.toLowerCase().includes(part.toLowerCase()))
 }
 
 export function assessAnalysisFile(dir: string, spec: AnalysisSuiteFileSpec): AnalysisSuiteFileStatus {
@@ -78,15 +78,15 @@ export function assessAnalysisFile(dir: string, spec: AnalysisSuiteFileSpec): An
     chars,
     longEnough,
     missingTerms,
-    ok: exists && longEnough && missingTerms.length === 0,
+    ok: exists && missingTerms.length === 0,
   }
 }
 
 function describeGaps(status: AnalysisSuiteStatus): string {
   const bits: string[] = []
   for (const file of status.files) {
+    if (file.ok) continue
     if (!file.exists) bits.push(`缺《${file.fileName}》`)
-    else if (!file.longEnough) bits.push(`《${file.fileName}》过短（${file.chars} 字，至少 ${ANALYSIS_SUITE_MIN_CHARS}）`)
     else if (file.missingTerms.length > 0) bits.push(`《${file.fileName}》缺章节：${file.missingTerms.join('、')}`)
   }
   return bits.join('；')
@@ -104,7 +104,7 @@ export function assessAnalysisSuite(dir: string): AnalysisSuiteStatus {
     .filter((file) => file.exists && file.longEnough && file.missingTerms.length > 0)
     .map((file) => file.fileName)
   const digest = files
-    .map((file) => `${file.fileName}:${file.exists ? 1 : 0}:${file.longEnough ? 1 : 0}:${file.missingTerms.length}`)
+    .map((file) => `${file.fileName}:${file.exists ? 1 : 0}:${file.missingTerms.join('/')}`)
     .join(',')
   const status: AnalysisSuiteStatus = {
     ok: files.every((file) => file.ok),
@@ -130,7 +130,6 @@ export function analysisSuiteRejectReason(status: AnalysisSuiteStatus): string {
 export function renderAnalysisSuiteBlock(status: AnalysisSuiteStatus, folder = 'document-analysis'): string {
   const rows = status.files.map((file) => {
     if (!file.exists) return `- 《${file.fileName}》：缺`
-    if (!file.longEnough) return `- 《${file.fileName}》：过短（${file.chars} 字）`
     if (file.missingTerms.length > 0) return `- 《${file.fileName}》：缺章节 ${file.missingTerms.join('、')}`
     return `- 《${file.fileName}》：已就位`
   })

@@ -54,6 +54,7 @@ export interface LlmLike {
     stream(options: {
         provider: string;
         model: string;
+        sessionId?: string;
         messages: unknown[];
         system?: string;
         maxTokens?: number;

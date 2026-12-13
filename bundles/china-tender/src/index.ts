@@ -1,7 +1,6 @@
 import { analyzeChinaTender, createChinaBoqBaseline, verifyChinaBoqBaseline } from '../../../packages/china-tender/index.ts'
 import type { BoqBaselineRow, BoqBaselineSource, ChinaBoqBaseline, ChinaTenderInput } from '../../../packages/china-tender/index.ts'
 import type { EngineeringExecutionContext, EngineeringIssue, EngineeringProvider } from '../../../packages/engineering-core/index.ts'
-import { chinaTenderWorkflow } from './workflow.ts'
 import { syncChinaResponseWorkspace } from './response-workspace.ts'
 
 export const name = 'agent-pi-china-tender'
@@ -63,7 +62,7 @@ export const chinaTenderProvider: EngineeringProvider = {
     '清单快照登记不构成招标人批准或最终报价；本插件不进行交易提交或签章。',
   ],
   inputDescription: [
-    'Input {action:"analyze"|"create_baseline",data:{...},syncWorkspace?:boolean}. For a bound China workbench, analyze with syncWorkspace=true also registers the same requirement IDs and source versions in the shared tender_workspace; then call tender_workspace schema/upsert_criteria/upsert_responses to plan chapters. This never invents scores or marks responses reviewed.',
+    'Input {action:"analyze"|"create_baseline",data:{...},syncWorkspace?:boolean}. For a bound tender workbench (including existing China projects), analyze with syncWorkspace=true also registers the same requirement IDs and source versions in the shared tender_workspace; then call tender_workspace schema/upsert_criteria/upsert_responses to plan chapters. This never invents scores or marks responses reviewed.',
     'analyze data={profile:{context:"government_procurement"|"enterprise_procurement"|"unknown",subject:"construction"|"engineering_goods"|"engineering_services"|"goods"|"services"|"unknown",method:"tender"|"non_tender"|"unknown",mandatoryTender?:"yes"|"no"|"unknown",province?,industry?,projectDate?},requirements?,evidence?,responses?,rules?,boq?:{baseline,comparedRows,kind:"recalculation"|"submission"}}.',
     'Dates are YYYY-MM-DD. province uses matching province codes (e.g. CN-44); built-in highway industry is "highway". Context and engineering relation require actual project evidence.',
     'requirement={id,title,category:"qualification"|"mandatory"|"scored"|"technical"|"pricing"|"format"|"other",source,ruleId?,evaluationDate?}; source={documentId,status:"active"|"superseded"|"withdrawn",sha256?,page?,clause?,excerpt?}.',
@@ -120,9 +119,6 @@ export const chinaTenderProvider: EngineeringProvider = {
 
 export function apply(ctx: any) {
   ctx.effect(() => ctx.engineering.providers.register(chinaTenderProvider))
-  ctx.inject?.(['workbench'], (scope: any) => {
-    scope.effect(() => scope.workbench.registerModule({ owner: 'dsh-agent-pi-china-tender', workflow: chinaTenderWorkflow }))
-  })
   ctx.inject?.(['professionalCapabilities'], (scope: any) => {
     scope.effect(() => scope.professionalCapabilities.register({
       id: 'china-tender:response-review', owner: 'dsh-agent-pi-china-tender', version: '3.8.2',

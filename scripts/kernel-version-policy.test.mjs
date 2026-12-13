@@ -146,3 +146,12 @@ test('history CLI validates the actual checked-out product manifests and history
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /kernel release history verified:/)
 })
+
+test('same-version RC1 only permits the reviewed mainline hotfix', () => {
+  const revision = { baseVersion: '3.9.6', currentVersion: '3.9.6', edition: 'mainline', buildRevision: 'hotfix.1',
+    basePin: '8d5a8f0d760f4f799db2c823c334bed8444dcf05', currentPin: 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87' }
+  assertKernelVersionBump(revision)
+  for (const diff of [{ edition: 'tender' }, { currentPin: 'other' }, { buildRevision: undefined }]) {
+    assert.throws(() => assertKernelVersionBump({ ...revision, ...diff }), /version did not increase/)
+  }
+})

@@ -35,7 +35,7 @@ import { connect } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJsonBody, sameOrigin, sendJson } from "./http.js";
-import { redactHomePaths } from "./log-redaction.js";
+import { redactCredentials, redactHomePaths } from "./log-redaction.js";
 import { disableRow, enableRow } from "./patch.js";
 import { addProfileBundle, removeProfileBundle } from "./profile.js";
 /** How long the replacement gets to bind the port before it is a failure. */
@@ -465,12 +465,7 @@ async function waitForPortFree(port, timeoutMs) {
  * one unreadable line, which is the opposite of what the export is for.
  */
 function redactLog(text) {
-    return redactHomePaths(text)
-        .replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-***')
-        .replace(/gh[pousr]_[A-Za-z0-9]{16,}/g, 'gh*_***')
-        .replace(/npm_[A-Za-z0-9]{16,}/g, 'npm_***')
-        .replace(/bearer\s+\S+/giu, 'Bearer ***')
-        .replace(/(authorization|token|apikey|api-key|password)(["':=\s]+)\S+/giu, '$1$2***');
+    return redactCredentials(redactHomePaths(text));
 }
 /** Read the replacement's log; a missing or unreadable file reads as empty. */
 function readLog(path) {

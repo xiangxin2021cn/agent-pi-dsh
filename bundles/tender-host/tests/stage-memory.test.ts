@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createBusinessProject, listBusinessProjects, type BusinessProjectRecord } from '../../../packages/business-projects/index.ts'
-import { bindProjectSession, inspectBoard, projectMemoryContextForSession, saveBoard, type StageSlice } from '../src/orchestration.ts'
+import { bindProjectSession, decideApprovalStage, inspectBoard, projectMemoryContextForSession, resumeUnfinished, saveBoard, type StageSlice } from '../src/orchestration.ts'
 import { officialStageDir } from '../src/outputs.ts'
 import { registerWorkbenchPrompt } from '../src/prompt.ts'
 import { saveWorkspaceText } from '../src/preview-export.ts'
@@ -48,6 +48,7 @@ function doneSlice(stageId: string): StageSlice {
     tasks: [],
     updatedAt: now,
     completedAt: now,
+    gapAcceptance: stageId === 'tender-document-analysis' ? { acceptedAt: now, gaps: ['仅核实本轮范围'], fingerprint: 'fixture' } : undefined,
     approval: stage?.approvalGate ? { decision: 'approved', decidedAt: now } : undefined,
   }
 }
@@ -121,10 +122,11 @@ test('stage completion writes a validated immutable handoff and reuses an identi
 
 test('a required upstream handoff blocks a downstream memory commit', () => {
   const { cwd, project } = projectFixture('missing-input')
+  commitStageHandoff(cwd, project, 'project-setup', doneSlice('project-setup'))
   writeStageSummary(cwd, project, 'bid-risk-decision')
   assert.throws(
     () => commitStageHandoff(cwd, project, 'bid-risk-decision', doneSlice('bid-risk-decision')),
-    /handoff:project-setup=missing/,
+    /handoff:tender-document-analysis=missing/,
   )
 })
 
@@ -172,9 +174,46 @@ test('out-of-band Official Output drift is detected after restart', () => {
 
   const reloadedProject = listBusinessProjects(cwd)[0]!
   const after = refreshStageMemorySnapshot(cwd, reloadedProject)
-  assert.equal(after.stages['bid-risk-decision']?.status, 'current')
+  assert.equal(after.stages['bid-risk-decision']?.status, 'stale')
   assert.equal(after.stages['tender-document-analysis']?.status, 'stale')
   assert.equal(after.stages['submission-compliance-freeze']?.status, 'stale')
+})
+
+test('a pre-analysis bid approval is retired without losing the existing analysis or invalidating it again', () => {
+  const { cwd, project } = projectFixture('legacy-order')
+  // Write genuine immutable handoffs using the old dependency graph.
+  const old = structuredClone(WORKFLOWS.tender)
+  const [, analysis, bid, pricing] = old.stages
+  old.stages.splice(1, 2, bid, analysis)
+  bid.consumes = [{ kind: 'handoff', stageId: 'project-setup' }]
+  analysis.consumes!.push({ kind: 'handoff', stageId: bid.id })
+  pricing.consumes = [{ kind: 'handoff', stageId: analysis.id }]
+  const legacyWriter = { ...project, workflowSnapshot: { ...old, module: 'fixture', controlProfile: undefined } }
+  const stages: Record<string, StageSlice> = {}
+  for (const stage of old.stages.slice(0, 4)) {
+    writeStageSummary(cwd, project, stage.id)
+    stages[stage.id] = doneSlice(stage.id)
+    commitStageHandoff(cwd, legacyWriter, stage.id, stages[stage.id])
+  }
+  project.workflowSnapshot = old
+  saveBoard(cwd, { schemaVersion: 2, projectId: project.projectId, module: project.module,
+    updatedAt: new Date().toISOString(), currentStageId: pricing.id, stages })
+  const board = inspectBoard(cwd, project)
+  assert.equal(board.currentStageId, bid.id)
+  assert.equal(board.stages[analysis.id].status, 'done')
+  assert.equal(board.stages[bid.id].approval, undefined)
+  assert.equal(board.stages[pricing.id].approval, undefined)
+  assert.throws(() => decideApprovalStage(cwd, project, bid.id, 'approved'), /本轮招标文件解析/)
+  assert.match(resumeUnfinished(cwd, project).draft || '', /本轮招标文件解析交接/)
+  assert.equal(resumeUnfinished(cwd, project).alreadyDispatched, true)
+  writeStageSummary(cwd, project, bid.id, '按本轮解析补充重大风险依据')
+  decideApprovalStage(cwd, project, bid.id, 'approved')
+  const snapshot = refreshStageMemorySnapshot(cwd, project)
+  assert.equal(snapshot.stages[analysis.id].status, 'current')
+  assert.equal(snapshot.stages[analysis.id].revision, 1)
+  assert.equal(snapshot.stages[bid.id].status, 'current')
+  assert.equal(snapshot.stages[bid.id].revision, 2)
+  assert.equal(snapshot.stages[pricing.id].status, 'stale')
 })
 
 test('a capability pack edited without an index revision still invalidates its consuming chain', () => {
@@ -183,9 +222,21 @@ test('a capability pack edited without an index revision still invalidates its c
   commitTenderChain(cwd, project)
   writeFileSync(packPath, JSON.stringify({ schemaVersion: 1, capability: 'document_analysis', revision: 1, data: { clauses: 21 } }))
   const snapshot = refreshStageMemorySnapshot(cwd, project)
-  assert.equal(snapshot.stages['bid-risk-decision']?.status, 'current')
+  assert.equal(snapshot.stages['bid-risk-decision']?.status, 'stale')
   assert.equal(snapshot.stages['tender-document-analysis']?.status, 'stale')
   assert.equal(snapshot.stages['submission-compliance-freeze']?.status, 'stale')
+})
+
+test('new structured results after a partial analysis reopen its decision and pricing', () => {
+  const { cwd, project } = projectFixture('analysis-gap-filled')
+  commitTenderChain(cwd, project)
+  writeReadyDocumentCapability(cwd, project.projectId)
+  const snapshot = refreshStageMemorySnapshot(cwd, project)
+  assert.equal(snapshot.stages['project-setup'].status, 'current')
+  for (const stage of ['tender-document-analysis', 'bid-risk-decision', 'pricing-basis-freeze']) {
+    assert.equal(snapshot.stages[stage].status, 'stale')
+    assert.match(snapshot.stages[stage].staleReason || '', /补充分析底稿或能力包/)
+  }
 })
 
 test('workbench inspection reopens the first stale stage and clears frozen approvals', () => {
@@ -215,6 +266,8 @@ test('N3-scale source volume stays out of the dynamic prompt and survives compac
   const fourMiB = Buffer.alloc(4 * 1024 * 1024, 120)
   for (let index = 0; index < 6; index += 1) writeFileSync(join(setupDir, `n3-volume-${index + 1}.bin`), fourMiB)
   commitStageHandoff(cwd, project, 'project-setup', doneSlice('project-setup'))
+  writeStageSummary(cwd, project, 'tender-document-analysis', '履约保函需覆盖缺陷责任期')
+  commitStageHandoff(cwd, project, 'tender-document-analysis', doneSlice('tender-document-analysis'))
   writeStageSummary(cwd, project, 'bid-risk-decision')
 
   saveBoard(cwd, {
@@ -225,6 +278,7 @@ test('N3-scale source volume stays out of the dynamic prompt and survives compac
     updatedAt: new Date().toISOString(),
     stages: {
       'project-setup': doneSlice('project-setup'),
+      'tender-document-analysis': doneSlice('tender-document-analysis'),
       'bid-risk-decision': { ...doneSlice('bid-risk-decision'), status: 'running', completedAt: undefined, approval: undefined },
     },
   })
@@ -244,6 +298,8 @@ test('N3-scale source volume stays out of the dynamic prompt and survives compac
   })
   assert.ok(text.length > 0 && text.length <= 12_000)
   assert.match(text, /前序基线 project-setup@1/)
+  assert.match(text, /前序基线 tender-document-analysis@1/)
+  assert.match(text, /履约保函需覆盖缺陷责任期/)
   assert.match(text, /orchestration[\\/]handoffs[\\/]project-setup/)
   assert.doesNotMatch(text, /x{1000}/)
   assert.equal(projectMemoryContextForSession(cwd, 'session-after-compaction'), text)

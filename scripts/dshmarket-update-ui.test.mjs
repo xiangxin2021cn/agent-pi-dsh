@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, resolve, sep } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 import { AP_I18N, AP_LANGUAGE_DEFINITIONS } from '../bundles/tender-web/src/client/locales/catalog.js'
 
 const root = resolve(import.meta.dirname, '..'), market = join(root, 'vendor/dshmarket/src/client')
@@ -15,9 +15,10 @@ function dependency(name, entry = '') {
 }
 
 test('real MarketSection keeps explicit checks available and preserves update/source-confirmation requests', { timeout: 90000 }, async () => {
+  // Use the React peer selected by this renderer, including its JSX runtime.
+  const renderer = createRequire(dependency('react-dom', 'package.json'))
   const { build, stop } = require(dependency('esbuild', 'lib/main.js'))
-  const { JSDOM } = require(dependency('jsdom')), React = require(dependency('react'))
-  const react = dependency('react', 'index.js'), reactDom = dependency('react-dom', 'index.js')
+  const { JSDOM } = require(dependency('jsdom')), React = renderer('react')
   const scratch = mkdtempSync(join(tmpdir(), 'ap-market-ui-388-'))
   const primitiveNames = new Set()
   for (const file of readdirSync(market).filter(name => /\.(?:ts|tsx)$/.test(name))) {
@@ -26,6 +27,7 @@ test('real MarketSection keeps explicit checks available and preserves update/so
       for (const item of match[1].split(',').map(value => value.trim()).filter(value => value && !value.startsWith('type '))) primitiveNames.add(item.split(/\s+as\s+/)[0])
     }
   }
+  for (const [, name] of readFileSync(join(market, 'icons.ts'), 'utf8').matchAll(/'(Icon\w+Regular)'/g)) primitiveNames.add(name)
   // Presentation primitives are simple DOM seats; all MarketSection hooks,
   // request handlers, source-matching logic and translations remain actual source.
   const primitiveStub = `import React from 'react';const h=React.createElement;
@@ -89,13 +91,10 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
       bundler.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: primitiveStub, loader: 'js' }))
       bundler.onResolve({ filter: /\.css$/ }, () => ({ path: 'css', namespace: 'fixture-css' }))
       bundler.onLoad({ filter: /.*/, namespace: 'fixture-css' }, () => ({ contents: 'export default new Proxy({}, {get:(_target,key)=>String(key)})', loader: 'js' }))
-      bundler.onResolve({ filter: /^(?:react|react-dom)(?:\/.*)?$/ }, args => {
-        const domPackage = args.path.startsWith('react-dom'), prefix = domPackage ? 'react-dom' : 'react', directory = dirname(domPackage ? reactDom : react)
-        return { path: join(directory, args.path === prefix ? 'index.js' : args.path.slice(prefix.length + 1) + '.js'), external: true }
-      })
+      bundler.onResolve({ filter: /^(?:react|react-dom)(?:\/.*)?$/ }, args => ({ path: renderer.resolve(args.path), external: true }))
     } }] }); stop()
     loaded = require(join(scratch, 'market.cjs'))
-    const { createRoot } = require(dependency('react-dom', 'client.js')), { act } = React
+    const { createRoot } = renderer('react-dom/client'), { act } = React
     let localeSnapshot = { active: 'zh' }
     const localeListeners = new Set(), locale = { subscribe: fn => { localeListeners.add(fn); return () => localeListeners.delete(fn) }, getSnapshot: () => localeSnapshot }
     const dictionaries = { zh: loaded.zh, en: loaded.en, ja: loaded.ja, ...loaded.maintenanceLocales }
@@ -132,7 +131,12 @@ ${[...primitiveNames].map(name => `export const ${name}=components.${name}||(({c
     await act(async () => pendingInstalled.splice(0).forEach(resolveInstalled => resolveInstalled())); await tick()
     assert.ok(dom.window.document.body.textContent.includes(loaded.zh.opCurrentInstalled.replace('{0}', '1.73.6')), 'A fresh present inventory entry is shown separately from the retained historical failure')
     assert.ok(dom.window.document.body.textContent.includes(historicalFailure.reason))
-    assert.deepEqual(JSON.parse(dom.window.localStorage.getItem('dshm-settled-v1')), [historicalFailure], 'Restored failure evidence is not cleared or rewritten as success')
+    const [stored, ...extra] = JSON.parse(dom.window.localStorage.getItem('dshm-settled-v1'))
+    const { boot, settledAt, ...evidence } = stored
+    assert.deepEqual(extra, [])
+    assert.equal(boot, 'isolated-388')
+    assert.ok(Number.isFinite(settledAt) && settledAt > 0)
+    assert.deepEqual(evidence, historicalFailure, 'Restored failure evidence must survive the settlement metadata upgrade')
     checkReply = resolveReply => resolveReply(response({}, 503)); await click(button(loaded.zh.marketCheck))
     assert.equal(button(loaded.zh.marketCheck).disabled, false); assert.ok(dom.window.document.body.textContent.includes(loaded.zh.marketCheckFailed))
     checkReply = resolveReply => resolveReply(response({ updates: { dshmarket: { updateAvailable: false } } })); await click(button(loaded.zh.marketCheck))

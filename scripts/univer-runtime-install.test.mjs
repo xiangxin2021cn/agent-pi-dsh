@@ -51,12 +51,12 @@ test('profile startup uses preinstalled Office while platform builds prepare and
   assert.match(workflow, /univer-public-release\.mjs assert-tree/)
 })
 
-test('tracked Univer production lock matches Office 0.6.2 without the retired libsql driver', () => {
+test('tracked Univer production lock matches Office 0.7.0 without the retired libsql driver', () => {
   assert.deepEqual(pinnedDependencies, {
     '@puppeteer/browsers': '^3.2.0',
     '@univerjs-pro/cli-assets': '0.1.0',
-    '@univerjs-pro/engine-formula-rust-binding': '1.3.1',
-    '@univerjs-pro/exchange-node-binding': '1.3.1',
+    '@univerjs-pro/engine-formula-rust-binding': '1.4.0-alpha.1',
+    '@univerjs-pro/exchange-node-binding': '1.4.0-alpha.1',
     'puppeteer-core': '^25.7.0',
   })
   assert.equal(validateUniverRuntimeLock({ dependencies: pinnedDependencies }, lock), lock)
@@ -74,14 +74,15 @@ test('tracked Univer production lock matches Office 0.6.2 without the retired li
 
 })
 
-test('Windows package requires complete official Office by default and verifies the shipped runtime', () => {
-  assert.match(windowsRuntime, /\[switch\]\$IncludeLicensedUniver\s*=\s*\$true/)
+test('Windows mainline verifies on-demand Office by default and checks any explicitly included runtime', () => {
+  assert.match(windowsRuntime, /\[switch\]\$IncludeLicensedUniver,/)
   assert.match(windowsRuntime, /if \(\$IncludeLicensedUniver\)/)
   assert.match(windowsRuntime, /vendor\\dsh-univer-office/)
   assert.doesNotMatch(windowsRuntime, /univer-public-release\.mjs[^\r\n]*sanitize/)
   const windowsPack = readFileSync(join(scripts, 'pack-win.ps1'), 'utf8')
   assert.match(windowsPack, /resources\\runtime\\node\\node\.exe/)
-  assert.match(windowsPack, /\[switch\]\$IncludeLicensedUniver\s*=\s*\$true/)
+  assert.match(windowsPack, /\[switch\]\$IncludeLicensedUniver,/)
+  assert.match(windowsPack, /verify-unbundled-office\.mjs/)
   assert.match(windowsPack, /install-univer-runtime-deps\.mjs/)
   assert.match(windowsPack, /verify-product[^\r\n]*--required/)
   assert.match(windowsPack, /univer-public-release\.mjs[\s\S]+assert-tree/)

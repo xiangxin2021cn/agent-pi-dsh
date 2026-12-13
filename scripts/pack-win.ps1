@@ -4,7 +4,9 @@ param(
   [switch]$ReuseUnpacked,
   [switch]$ToolchainOnly,
   [switch]$IncludeLicensedUniver,
-  [string]$CadCleanOutput = $env:AGENT_PI_CAD_CLEAN_OUTPUT
+  [string]$CadCleanOutput = $env:AGENT_PI_CAD_CLEAN_OUTPUT,
+  [string]$CadNativeCandidateSource,
+  [switch]$UseVerifiedDshBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,6 +16,8 @@ $DesktopConfig = Get-Content (Join-Path $Desktop "package.json") -Raw | ConvertF
 $ProductConfig = Get-Content (Join-Path $Root "package.json") -Raw | ConvertFrom-Json
 $AppVersion = $DesktopConfig.version
 $ProductEdition = if ($ProductConfig.agentPiProduct.edition) { $ProductConfig.agentPiProduct.edition } else { "mainline" }
+if ($CadNativeCandidateSource -and $ProductEdition -ne "mainline") { throw "Native CAD local acceptance is restricted to the mainline Windows product" }
+if ($UseVerifiedDshBuild -and -not $CadNativeCandidateSource) { throw "Reusing a verified DSH build is restricted to a local native CAD candidate" }
 $ArtifactStem = if ($ProductConfig.agentPiProduct.artifactStem) { $ProductConfig.agentPiProduct.artifactStem } else { "Agent-Pi-DSH" }
 $BuildRevision = $ProductConfig.agentPiProduct.buildRevision
 $DesktopBuildRevision = $DesktopConfig.agentPiProduct.buildRevision
@@ -36,6 +40,7 @@ if ($IncludeLicensedUniver -and ($SkipPrepare -or $ReuseUnpacked)) {
 }
 $ArtifactVersion = if ($HasBuildRevision) { "$AppVersion-$BuildRevision" } else { $AppVersion }
 $InstallerName = "$ArtifactStem-$ArtifactVersion-x64.exe"
+if ($CadNativeCandidateSource) { $InstallerName = "$ArtifactStem-$ArtifactVersion-cad-native-candidate-x64.exe" }
 $Dsh = Join-Path $Root "vendor\deepseek-harness"
 $WebDist = Join-Path $Dsh "apps\web\dist\index.html"
 $Biz = Join-Path $Root "packages\business-core"
@@ -251,17 +256,23 @@ function Test-UnpackedApp([string]$dir) {
     (Join-Path $dir "resources\runtime\product\packages\business-core\node_modules\zod\package.json")
   )
   $cadViewer = Join-Path $dir "resources\runtime\product\bundles\tender-web\lib\cad-viewer"
-  if (($need | Where-Object { -not (Test-Path $_) }).Count -ne 0 -or -not (Test-CadViewerAssets $cadViewer)) {
+  if (($need | Where-Object { -not (Test-Path $_) }).Count -ne 0) {
     return $false
   }
   $product = Join-Path $dir "resources\runtime\product"
+  if ($CadNativeCandidateSource) {
+    & node (Join-Path $Root "scripts\cad-native-candidate.mjs") verify --root $Root --product $product *> $null
+    if ($LASTEXITCODE -ne 0) { return $false }
+  } elseif (-not (Test-CadViewerAssets $cadViewer)) {
+    return $false
+  }
   & node (Join-Path $product "scripts\patch-anysearch-alpha1.mjs") --verify (Join-Path $product "vendor\anysearch-dsh") *> $null
   if ($LASTEXITCODE -ne 0) { return $false }
   if ($IncludeLicensedUniver) {
     & node (Join-Path $Root "scripts\installer-univer-lifecycle.mjs") verify-product $product --required *> $null
     return $LASTEXITCODE -eq 0
   }
-  & node (Join-Path $Root "scripts\univer-public-release.mjs") assert-tree $product *> $null
+  & node (Join-Path $Root "scripts\verify-unbundled-office.mjs") $product *> $null
   return $LASTEXITCODE -eq 0
 }
 
@@ -291,19 +302,25 @@ if ($IncludeLicensedUniver) {
   if ($LASTEXITCODE -ne 0) { throw "official Univer source verification failed" }
 }
 
-if (-not $CadCleanOutput) { $CadCleanOutput = Join-Path $Root ".codex-temp\cad-clean-output" }
-$CadCleanOutput = (Resolve-Path -LiteralPath $CadCleanOutput -ErrorAction Stop).Path
-$CadViewer = Join-Path $CadCleanOutput "cad-viewer"
-$CadSourceName = (Get-Content (Join-Path $Root "scripts\cad-clean-pins.json") -Raw | ConvertFrom-Json).sourceArchive
-$CadSourceArchive = Join-Path $CadCleanOutput $CadSourceName
-$CadSourceChecksum = "$CadSourceArchive.sha256"
-Assert-CadCleanRelease $CadViewer "clean build input"
 $ReleaseDir = Join-Path $Root "release"
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
-foreach ($sourcePath in @($CadSourceArchive, $CadSourceChecksum)) {
-  $target = Join-Path $ReleaseDir (Split-Path -Leaf $sourcePath)
-  if ([System.IO.Path]::GetFullPath($sourcePath) -ne [System.IO.Path]::GetFullPath($target)) {
-    Copy-Item -LiteralPath $sourcePath -Destination $target -Force
+if ($CadNativeCandidateSource) {
+  $CadNativeCandidateSource = (Resolve-Path -LiteralPath $CadNativeCandidateSource -ErrorAction Stop).Path
+  & node (Join-Path $Root "scripts\cad-native-candidate.mjs") verify-source --root $Root --source $CadNativeCandidateSource
+  if ($LASTEXITCODE -ne 0) { throw "Native CAD candidate source verification failed" }
+} else {
+  if (-not $CadCleanOutput) { $CadCleanOutput = Join-Path $Root ".codex-temp\cad-clean-output" }
+  $CadCleanOutput = (Resolve-Path -LiteralPath $CadCleanOutput -ErrorAction Stop).Path
+  $CadViewer = Join-Path $CadCleanOutput "cad-viewer"
+  $CadSourceName = (Get-Content (Join-Path $Root "scripts\cad-clean-pins.json") -Raw | ConvertFrom-Json).sourceArchive
+  $CadSourceArchive = Join-Path $CadCleanOutput $CadSourceName
+  $CadSourceChecksum = "$CadSourceArchive.sha256"
+  Assert-CadCleanRelease $CadViewer "clean build input"
+  foreach ($sourcePath in @($CadSourceArchive, $CadSourceChecksum)) {
+    $target = Join-Path $ReleaseDir (Split-Path -Leaf $sourcePath)
+    if ([System.IO.Path]::GetFullPath($sourcePath) -ne [System.IO.Path]::GetFullPath($target)) {
+      Copy-Item -LiteralPath $sourcePath -Destination $target -Force
+    }
   }
 }
 
@@ -311,9 +328,11 @@ foreach ($sourcePath in @($CadSourceArchive, $CadSourceChecksum)) {
 if ($LASTEXITCODE -ne 0) { throw "kernel version policy failed: $LASTEXITCODE" }
 & node (Join-Path $Root "scripts\apply-dsh-patches.mjs") $Dsh
 if ($LASTEXITCODE -ne 0) { throw "Agent Pi DSH clean-kernel guard failed" }
-& node (Join-Path $Root "scripts\dsh-build-receipt.mjs") build `
-  --dsh $Dsh --product $Root --receipt $DshBuildReceipt
-if ($LASTEXITCODE -ne 0) { throw "official DSH build and receipt generation failed: $LASTEXITCODE" }
+if (-not $UseVerifiedDshBuild) {
+  & node (Join-Path $Root "scripts\dsh-build-receipt.mjs") build `
+    --dsh $Dsh --product $Root --receipt $DshBuildReceipt
+  if ($LASTEXITCODE -ne 0) { throw "official DSH build and receipt generation failed: $LASTEXITCODE" }
+}
 & node (Join-Path $Root "scripts\dsh-build-receipt.mjs") verify `
   --dsh $Dsh --product $Root --receipt $DshBuildReceipt --source
 if ($LASTEXITCODE -ne 0) { throw "DSH source build receipt verification failed: $LASTEXITCODE" }
@@ -361,7 +380,11 @@ foreach ($marker in @((Join-Path $Biz "node_modules\zod\package.json"), (Join-Pa
 }
 Write-Host "Source build dependencies verified; locked production dependencies are installed only in staging."
 
-Write-Host "Using verified clean MLightCAD viewer from $CadCleanOutput"
+if ($CadNativeCandidateSource) {
+  Write-Host "Using verified Windows native CAD local candidate from $CadNativeCandidateSource"
+} else {
+  Write-Host "Using verified clean MLightCAD viewer from $CadCleanOutput"
+}
 
 Write-Host "Building tender-web client from source modules..."
 node (Join-Path $Root "scripts\build-tender-client.mjs")
@@ -373,19 +396,26 @@ $brandPython = Find-BrandPython
 & $brandPython (Join-Path $Root "scripts\make-installer-brand.py") $IconSrc $InstallerIcon $InstallerHeader
 if ($LASTEXITCODE -ne 0) { throw "installer brand generation failed: $LASTEXITCODE" }
 
-Install-CadCleanRuntime (Join-Path $Root "bundles\tender-web\lib\cad-viewer") "source runtime before preparation"
+if (-not $CadNativeCandidateSource) {
+  Install-CadCleanRuntime (Join-Path $Root "bundles\tender-web\lib\cad-viewer") "source runtime before preparation"
+}
 
 if (-not $SkipPrepare) {
   if ($IncludeLicensedUniver) {
-    & (Join-Path $Root "scripts\prepare-win-runtime.ps1") -FullCopy -IncludeLicensedUniver -DshBuildReceipt $DshBuildReceipt
+    & (Join-Path $Root "scripts\prepare-win-runtime.ps1") -FullCopy -IncludeLicensedUniver -DshBuildReceipt $DshBuildReceipt -CadNativeCandidateSource $CadNativeCandidateSource
   } else {
-    & (Join-Path $Root "scripts\prepare-win-runtime.ps1") -FullCopy -DshBuildReceipt $DshBuildReceipt
+    & (Join-Path $Root "scripts\prepare-win-runtime.ps1") -FullCopy -DshBuildReceipt $DshBuildReceipt -CadNativeCandidateSource $CadNativeCandidateSource
   }
 }
 $runtimeCadViewer = Join-Path $Desktop "runtime\product\bundles\tender-web\lib\cad-viewer"
-Install-CadCleanRuntime $runtimeCadViewer "staged Windows runtime"
-& node (Join-Path $Root "scripts\cad-browser-decoder-release.mjs") (Join-Path $Desktop "runtime\product")
-if ($LASTEXITCODE -ne 0) { throw "Staged CAD browser decoder binding verification failed" }
+if ($CadNativeCandidateSource) {
+  & node (Join-Path $Root "scripts\cad-native-candidate.mjs") verify --root $Root --product (Join-Path $Desktop "runtime\product")
+  if ($LASTEXITCODE -ne 0) { throw "Staged native CAD candidate verification failed" }
+} else {
+  Install-CadCleanRuntime $runtimeCadViewer "staged Windows runtime"
+  & node (Join-Path $Root "scripts\cad-browser-decoder-release.mjs") (Join-Path $Desktop "runtime\product")
+  if ($LASTEXITCODE -ne 0) { throw "Staged CAD browser decoder binding verification failed" }
+}
 
 Invoke-DesktopToolchain
 
@@ -508,11 +538,16 @@ if ($IncludeLicensedUniver) {
   if ($LASTEXITCODE -ne 0) { throw "unpacked Windows package contains an unexpected Office bundle" }
 }
 $unpackedCadViewer = Join-Path $unpackedProduct "bundles\tender-web\lib\cad-viewer"
-Install-CadCleanRuntime $unpackedCadViewer "unpacked runtime"
-& node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $unpackedProduct
-if ($LASTEXITCODE -ne 0) { throw "Unpacked CAD host decoder or its corresponding source differs from the reviewed build" }
-& node (Join-Path $Root "scripts\cad-browser-decoder-release.mjs") $unpackedProduct
-if ($LASTEXITCODE -ne 0) { throw "Unpacked CAD browser decoder binding verification failed" }
+if ($CadNativeCandidateSource) {
+  & node (Join-Path $Root "scripts\cad-native-candidate.mjs") verify --root $Root --product $unpackedProduct
+  if ($LASTEXITCODE -ne 0) { throw "Unpacked native CAD candidate verification failed" }
+} else {
+  Install-CadCleanRuntime $unpackedCadViewer "unpacked runtime"
+  & node (Join-Path $Root "scripts\cad-host-clean-release.mjs") $unpackedProduct
+  if ($LASTEXITCODE -ne 0) { throw "Unpacked CAD host decoder or its corresponding source differs from the reviewed build" }
+  & node (Join-Path $Root "scripts\cad-browser-decoder-release.mjs") $unpackedProduct
+  if ($LASTEXITCODE -ne 0) { throw "Unpacked CAD browser decoder binding verification failed" }
+}
 # ReuseUnpacked keeps the previous electron-builder asar. The NSIS filename
 # and DisplayVersion come from this tree's package.json; app.getVersion()
 # reads the asar. If those diverge, startup update check prompts for the
@@ -646,6 +681,7 @@ $nsisArgs = @('/V2', "/DAPP_VERSION=$AppVersion", "/DINSTALLER_NAME=$InstallerNa
   "/DPRODUCT_USER_DATA=$ProductUserData", "/DPRODUCT_EDITION=$ProductEdition",
   "/DUNINST_KEY=Software\Microsoft\Windows\CurrentVersion\Uninstall\$ProductUninstallKey")
 if ($IncludeLicensedUniver) { $nsisArgs += '/DINCLUDE_LICENSED_UNIVER=1' }
+if ($CadNativeCandidateSource) { $nsisArgs += '/DINCLUDE_NATIVE_CAD=1' }
 & $makensis @nsisArgs "setup.nsi"
 $nsisExit = $LASTEXITCODE
 Pop-Location
@@ -677,21 +713,26 @@ $installerHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $published).Hash
 )
 
 $windowsBuildReceipt = Join-Path $releaseDir "$InstallerName.build.json"
-& node (Join-Path $Root "scripts\windows-build-receipt.mjs") create `
+$windowsReceiptScript = Join-Path $Root "scripts\windows-build-receipt.mjs"
+$cadReceiptArgs = @("--cad-runtime", $unpackedCadViewer, "--cad-source", $CadSourceArchive)
+if ($CadNativeCandidateSource) {
+  $windowsBuildReceipt = Join-Path $releaseDir "$InstallerName.candidate.json"
+  $windowsReceiptScript = Join-Path $Root "scripts\windows-cad-candidate-receipt.mjs"
+  $cadReceiptArgs = @("--cad-native-product", $unpackedProduct)
+}
+& node $windowsReceiptScript create `
   --root $Root `
   --installer $published `
   --payload $payload `
-  --cad-runtime $unpackedCadViewer `
-  --cad-source $CadSourceArchive `
+  @cadReceiptArgs `
   --dsh-receipt (Join-Path $unpackedDsh $DshReceiptName) `
   --receipt $windowsBuildReceipt
 if ($LASTEXITCODE -ne 0) { throw "Windows build receipt generation failed: $LASTEXITCODE" }
-& node (Join-Path $Root "scripts\windows-build-receipt.mjs") verify `
+& node $windowsReceiptScript verify `
   --root $Root `
   --installer $published `
   --payload $payload `
-  --cad-runtime $unpackedCadViewer `
-  --cad-source $CadSourceArchive `
+  @cadReceiptArgs `
   --dsh-receipt (Join-Path $unpackedDsh $DshReceiptName) `
   --receipt $windowsBuildReceipt
 if ($LASTEXITCODE -ne 0) { throw "Windows build receipt verification failed: $LASTEXITCODE" }

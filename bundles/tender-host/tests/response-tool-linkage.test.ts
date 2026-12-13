@@ -19,7 +19,7 @@ test('shared workbench tool writes chapter plans, exposes schema and rejects inv
   writeFileSync(join(cwd, 'source.md'), '# 招标文件\n施工方法必须说明交通组织。')
   const tools = new Map<string, any>()
   registerTools({ tools: { register: (value: any) => tools.set(value.name, value) } }, value => value, 'workbench')
-  assert.equal(toolOwner('tender_workspace'), 'workbench', 'China workbench does not depend on South Africa plugin for response records')
+  assert.equal(toolOwner('tender_workspace'), 'workbench', 'Historical workbench does not depend on general tender plugin for response records')
   const call = (args: any) => tools.get('tender_workspace').execute({ projectId: 'road', ...args }, { agent: { session: { id: 'main', header: { cwd } } } })
   assert.ok(await call({ action: 'schema' }))
   const before = loadWorkspace(cwd, 'road').revision
@@ -36,7 +36,25 @@ test('shared workbench tool writes chapter plans, exposes schema and rejects inv
   assert.equal(loadWorkspace(cwd, 'road').responses[0].chapter?.id, 'ch1')
 })
 
-test('a bound China project uses its own response ledger and cannot call South Africa capability tools', async t => {
+test('model tools cannot approve stages, waive evidence or grant web access', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'tender-decision-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const project = createBusinessProject({ workspaceRootPath: cwd, rootPath: cwd, createDirectory: false, module: 'tender', projectId: 'road', name: '道路项目', workflowId: 'tender-main' })
+  initTenderWorkspace(cwd, 'road', { id: 'road', title: '道路项目' })
+  bindProjectSession(cwd, project, 'main')
+  const tools = new Map<string, any>()
+  registerTools({ tools: { register: (value: any) => tools.set(value.name, value) } }, value => value)
+  const call = (name: string, action: string) => tools.get(name).execute({ projectId: 'road', action, authorizeWeb: true }, { agent: { session: { id: 'main', header: { cwd } } } })
+  for (const action of ['force_pass', 'accept_stage_gaps', 'review_stage_gaps', 'approve_gate', 'reject_gate']) {
+    assert.throws(() => call('tender_stage', action), /模型不能代替用户/)
+  }
+  for (const action of ['waive', 'force_pass', 'waive_pricing', 'force_pass_pricing']) {
+    await assert.rejects(() => call('tender_evidence', action), /模型无权/)
+  }
+  assert.equal(JSON.parse(await call('tender_evidence', 'status')).webDiligenceAuthorized, false)
+})
+
+test('a bound legacy China project uses its own response ledger and cannot call general tender capability tools', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'response-tool-module-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const project = createBusinessProject({ workspaceRootPath: cwd, rootPath: cwd, createDirectory: false, module: 'china-tender', projectId: 'road', name: '中国道路', workflowId: chinaTenderWorkflow.id, workflowSnapshot: chinaTenderWorkflow })
@@ -57,7 +75,7 @@ test('a bound China project uses its own response ledger and cannot call South A
   assert.ok(projection && !('error' in projection))
   assert.equal(projection.module, 'china-tender')
   for (const name of ['tender_capability', 'tender_knowledge', 'tender_evidence', 'tender_pricing_workbook']) {
-    assert.throws(() => call(name, { action: 'status', capability: 'document_analysis' }), /南非投标工作流/)
+    assert.throws(() => call(name, { action: 'status', capability: 'document_analysis' }), /通用投标工作流/)
   }
   assert.throws(() => call('tender_workspace', { action: 'status', module: 'tender' }), /已绑定/)
 })

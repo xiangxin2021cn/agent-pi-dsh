@@ -13,16 +13,19 @@ import * as ReactDOM from 'react-dom'
 import { createAgentPiApiClient } from './api-client.js'
 import { createFilePreviewOverlay } from './file-preview-overlay.js'
 import { resolveCadPreviewContext } from './cad-preview-context.js'
+import { installKbComposer } from './kb-composer.js'
 import { createKnowledgeBasePanel } from './knowledge-base-panel.js'
 import { installKbSessionBridge, installKbWorkspaceBridge, mainSessionId } from './kb-session-bridge.js'
 import { addNativeComposerFiles } from './native-attachment-adapter.js'
 import { createWorkbenchSessionMonitor } from './session-monitor.js'
 import { createWorkbenchView } from './workbench-view.js'
+import { createFinancialControls } from './financial-controls.js'
 import { clientCss } from './styles.js'
 import { createProfessionalDepth, professionalDepthCss, prepareDepthSubmission } from './professional-depth.js'
 import { createTaskProcess, taskProcessCss } from './task-process.js'
 import { createTaskGuide, taskGuideCss } from './task-guide.js'
 import { createEngineeringPanel, engineeringPanelCss } from './engineering-panel.js'
+import { createDrawingModel, drawingModelCss } from './engineering-drawing-model.js'
 import { createSkillLifecycle, skillLifecycleCss } from './skill-lifecycle.js'
 import { createProfessionalTaskSummary, nativeTaskQuestion, openNativeTaskQuestion, professionalTaskSummaryCss } from './professional-task-summary.js'
 import { renderTenderResponseCoverage, tenderResponseCss } from './tender-response-panel.js'
@@ -66,7 +69,7 @@ const SearchSettings = createSearchSettings(React)
     const MARKUP_RE = /[`*!\[]/
     const HTML_SPECIAL_RE = /[&<>"]/
 
-    const css = clientCss + professionalDepthCss + taskProcessCss + nativeWorkFilePreviewCss + taskGuideCss + professionalTaskSummaryCss + engineeringPanelCss + tenderResponseCss
+    const css = clientCss + professionalDepthCss + taskProcessCss + nativeWorkFilePreviewCss + taskGuideCss + professionalTaskSummaryCss + engineeringPanelCss + drawingModelCss + tenderResponseCss
     if (typeof document !== 'undefined') {
       const existing = document.querySelector('style[data-plugin-css="dsh-tender-web"]')
       if (existing) existing.remove()
@@ -340,7 +343,7 @@ const SearchSettings = createSearchSettings(React)
     // Built-in fallback only: the live module list (built-ins + user-created domains)
     // comes from the workbench snapshot / GET /api/agent-pi/modules.
     const MODULES = {
-      tender: { id: 'tender', labelZh: '投标工作台', icon: 'clipboardCheck', builtin: true, disabled: false },
+      tender: { id: 'tender', labelZh: '通用投标', icon: 'clipboardCheck', builtin: true, disabled: false },
       delivery: { id: 'delivery', labelZh: '项目实施控制', icon: 'clipboardList', builtin: true, disabled: false },
       investment: { id: 'investment', labelZh: '资源投资研究', icon: 'landmark', builtin: true, disabled: false },
     }
@@ -2947,7 +2950,7 @@ const SearchSettings = createSearchSettings(React)
       } catch {
         token.prepareSettled = true
         abortAttachmentTurn(key, controller)
-        showToast('知识库选项尚未保存，请重试选择后再发送。')
+        showToast(tAp('kb.menuFailed'))
         return
       }
       if (!preparingAttachmentTurn(key, token)) return
@@ -3035,7 +3038,7 @@ const SearchSettings = createSearchSettings(React)
         if (hasKbTaskSelectionSave(key)) await flushKbTaskSelection(key)
       } catch {
         abortAttachmentTurn(key, controller)
-        showToast('知识库选项尚未保存，请重试选择后再发送。')
+        showToast(tAp('kb.menuFailed'))
         return
       }
       prepared = preparingAttachmentTurn(key, token)
@@ -3193,7 +3196,7 @@ const SearchSettings = createSearchSettings(React)
       try {
         await flushKbTaskSelection(key)
       } catch {
-        failCodexPreparation(key, token, '知识库选项尚未保存，请重试选择后再发送。')
+        failCodexPreparation(key, token, tAp('kb.menuFailed'))
         return
       }
       try {
@@ -3298,7 +3301,7 @@ const SearchSettings = createSearchSettings(React)
       try {
         if (hasKbTaskSelectionSave(key)) await flushKbTaskSelection(key)
       } catch {
-        failCodexPreparation(key, token, '知识库选项尚未保存，请重试选择后再发送。')
+        failCodexPreparation(key, token, tAp('kb.menuFailed'))
         return
       }
       prepared = preparingCodexTurn(key, token)
@@ -3958,7 +3961,7 @@ const SearchSettings = createSearchSettings(React)
       )
     }
 
-    const { KnowledgeBasePanel, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey } = createKnowledgeBasePanel({
+    const knowledgeBase = createKnowledgeBasePanel({
       Icon,
       KB_PRESET_CATEGORIES,
       React,
@@ -3997,6 +4000,7 @@ const SearchSettings = createSearchSettings(React)
       uploadKbBytes,
       useApLang,
     })
+    const { KnowledgeBasePanel, formatKbTaskBlock, kbTaskOf, kbTemplateSelectionKey, claimDraftKbTask, flushKbTaskSelection, hasKbTaskSelectionSave, resetDraftKbTask, kbDraftKey } = knowledgeBase
 
 
     function joinSlugs(value) {
@@ -4607,6 +4611,10 @@ const SearchSettings = createSearchSettings(React)
     const EngineeringPanel = createEngineeringPanel({ React, api, language: () => langState.lang,
       onOpenFile: (path, cwd) => window.dispatchEvent(new CustomEvent('agent-pi-open-file', { detail: { cwd, path } })),
     })
+    const DrawingModel = createDrawingModel({ React, api,
+      onOpenFile: detail => window.dispatchEvent(new CustomEvent('agent-pi-open-file', { detail })),
+    })
+    const FinancialControls = createFinancialControls(React)
     const WorkbenchView = createWorkbenchView({
       h,
       Icon,
@@ -4617,6 +4625,9 @@ const SearchSettings = createSearchSettings(React)
       FilePickPanel,
     })
 
+    const workbenchModule = id => id === 'china-tender' ? 'tender' : id
+    const workbenchProjectKey = project => project.module === 'china-tender' ? project.module + ':' + project.projectId : project.projectId
+
     function Workbench(props) {
       useApLang()
       const capabilities = productCapabilities.use()
@@ -4624,13 +4635,16 @@ const SearchSettings = createSearchSettings(React)
       const [data, setData] = React.useState(null)
       const [error, setError] = React.useState('')
       const [module, setModule] = React.useState(() => {
-        try { return sessionStorage.getItem('ap-wb-module') || 'tender' } catch { return 'tender' }
+        try { return workbenchModule(sessionStorage.getItem('ap-wb-module')) || 'tender' } catch { return 'tender' }
       })
       const [draft, setDraft] = React.useState('')
       const [refreshing, setRefreshing] = React.useState(false)
       const [busy, setBusy] = React.useState('')
       const [selectedId, setSelectedId] = React.useState(() => {
-        try { return sessionStorage.getItem('ap-wb-project') || '' } catch { return '' }
+        try {
+          const id = sessionStorage.getItem('ap-wb-project')
+          return id ? workbenchProjectKey({ module: sessionStorage.getItem('ap-wb-module'), projectId: id }) : ''
+        } catch { return '' }
       })
       const [monitorState, setMonitorState] = React.useState(() => Object.assign({}, monitorEngine.state))
       const [runtimeLimitDraft, setRuntimeLimitDraft] = React.useState({ binding: '', edits: {} })
@@ -4644,6 +4658,7 @@ const SearchSettings = createSearchSettings(React)
       const current = catalog.find((item) => item.id === module) || MODULES[module] || { id: module, labelZh: module, icon: 'clipboardCheck' }
 
       const selectModule = (id) => {
+        id = workbenchModule(id)
         setModule(id)
         if (id !== 'kb' && id !== 'modules' && id !== 'archive') setSelectedId('')
         try {
@@ -4735,11 +4750,11 @@ const SearchSettings = createSearchSettings(React)
         }
       }, [refresh,cwd])
 
-      const projects = (data && data.projects ? data.projects : []).filter((row) => row.project.module === module)
+      const projects = (data && data.projects ? data.projects : []).filter((row) => workbenchModule(row.project.module) === module)
       React.useEffect(() => {
         if (!projects.length) return
-        if (!selectedId || !projects.some((row) => row.project.projectId === selectedId)) {
-          setSelectedId(projects[0].project.projectId)
+        if (!selectedId || !projects.some((row) => workbenchProjectKey(row.project) === selectedId)) {
+          setSelectedId(workbenchProjectKey(projects[0].project))
         }
       }, [projects, selectedId])
       // A disabled/removed module falls back to the first visible one.
@@ -4751,8 +4766,13 @@ const SearchSettings = createSearchSettings(React)
         }
       }, [data, module, catalog.map((item) => item.id).join(',')])
 
-      const row = projects.find((item) => item.project.projectId === selectedId) || null
+      const row = projects.find((item) => workbenchProjectKey(item.project) === selectedId) || null
       const monitorParent = pinParentSessionId(props)
+      const drawingModel = module === 'engineering' && current.available !== false && (row || !projects.length)
+        ? h(DrawingModel, {
+          key: JSON.stringify([cwd, row?.project.projectId, row ? null : monitorParent]),
+          cwd, projectId: row?.project.projectId, sessionId: monitorParent, locale: langState.lang,
+        }) : null
       const runtimeBudgetBinding = JSON.stringify([cwd, row?.project?.module, row?.project?.projectId, monitorParent])
       const runtimeBudgetRun = row?.project && monitorState.projectId === row.project.projectId
         && monitorState.module === row.project.module && sameFilePath(monitorState.cwd, cwd)
@@ -4962,6 +4982,26 @@ const SearchSettings = createSearchSettings(React)
           .finally(() => setBusy(''))
       }
 
+      const acceptGaps = async (project, stage) => {
+        const request = (action, approvalFingerprint) => api('/api/agent-pi/stage', cwd, {
+          method: 'POST',
+          body: JSON.stringify({ action, module: project.module, projectId: project.projectId, stageId: stage.id, approvalFingerprint }),
+        })
+        setBusy('accept_stage_gaps:' + stage.id)
+        setError('')
+        try {
+          const review = await request('review_stage_gaps')
+          const heading = workbenchText('验收现有范围并带缺口继续？')
+          if (!window.confirm([stageLabel(stage, langState.lang) + ' · ' + heading, ...review.gaps,
+            workbenchText('缺口将保留在阶段记录中。本次确认不代表资料齐备、报价冻结或合规，不授权联网、外发、签章或递交。')].join('\n'))) return
+          await request('accept_stage_gaps', review.fingerprint)
+          await runStage(project, '', 'resume', true)
+        } catch (error) {
+          setError(String(error.message || error))
+          await refresh(true)
+        } finally { setBusy('') }
+      }
+
       const decideStage = (project, stage, decision) => {
         if (!project || !stage || !stage.approvalGate) return Promise.resolve()
         if (decision === 'rejected' && !window.confirm('确认暂停本项目，不进入下一阶段？已生成成果和项目状态都会保留。')) {
@@ -5109,11 +5149,6 @@ const SearchSettings = createSearchSettings(React)
         const alignmentLabel = activeControl
           ? ({ aligned: workbenchText('已对齐'), missing: workbenchText('缺执行账本'), drifted: workbenchText('存在差异'), stale: workbenchText('心跳过期'), 'waiting-human': workbenchText('等待人工') }[activeControl.alignment] || activeControl.alignment)
           : workbenchText('待核验')
-        const forceTarget = stages.find((stage) => {
-          if (setupId && stage.id === setupId) return false
-          const slice = stageSlice(item, stage.id)
-          return slice && (slice.status === 'blocked' || (evidence && evidence.blocking))
-        })
         const setup = setupId ? stageSlice(item, setupId) : null
         return h('div', { className: 'ap-ov-main' },
           h('header', { className: 'ap-ov-hd' },
@@ -5146,6 +5181,10 @@ const SearchSettings = createSearchSettings(React)
               h('button', { type: 'button', className: 'ap-btn ghost', onClick: removeProject }, Icon('trash', 14), workbenchText('移除项目')),
             ),
           ),
+          drawingModel,
+          project.module === 'investment' || project.module === 'delivery'
+            ? h(FinancialControls, { key: JSON.stringify([cwd, project.module, project.projectId]), project, locale: langState.lang })
+            : null,
           requirements.length
             ? h('section', { className: 'ap-sec ap-user-reqs', 'aria-label': workbenchText('用户要求（最高优先级）') },
               h('div', { className: 'ap-user-req-head' },
@@ -5231,16 +5270,6 @@ const SearchSettings = createSearchSettings(React)
                   title: workbenchText('对每个阶段做盘面对账：任务与产物、阶段总控、投标分析底稿、实际工程量清单、测算表、引用孤儿和人工门禁'),
                   onClick: () => runCheck(project),
                 }, Icon('search', 14), busy === 'check:' ? workbenchText('体检中…') : workbenchText('检查')),
-                h('button', {
-                  type: 'button',
-                  className: 'ap-btn',
-                  disabled: !forceTarget && !(evidence && evidence.blocking),
-                  title: forceTarget || (evidence && evidence.blocking) ? workbenchText('解除缺件门槛：缺口保持为缺口，不授权联网尽调。') : workbenchText('当前没有缺件门槛可放行'),
-                  onClick: () => {
-                    if (!window.confirm(workbenchText('解除缺件门槛：缺口保持为缺口、继续使用已有资料，不授权联网尽调（联网需在对话中授权）。不会删除已完成批次。'))) return
-                    runStage(project, (forceTarget && forceTarget.id) || item.currentStageId || (stages[0] && stages[0].id) || '', 'force_pass', false)
-                  },
-                }, Icon('unlock', 14), workbenchText('强制放行')),
                 monitoringHere && !monitorState.paused
                   ? h('button', { type: 'button', className: 'ap-btn ghost', title: workbenchText('暂停当前会话事务，不中断当前对话'), onClick: () => monitorEngine.pause() }, Icon('square', 14), workbenchText('暂停事务'))
                   : monitoringHere && monitorState.paused
@@ -5410,9 +5439,11 @@ const SearchSettings = createSearchSettings(React)
               const percent = tasks.length ? Math.round((done / tasks.length) * 100) : (slice && slice.status === 'done' ? 100 : 0)
               const setupDone = slice && slice.status === 'done'
               const checkRow = reality && reality.stages ? reality.stages.find((st) => st.stageId === stage.id) : null
-              const closedClean = setupDone && stageMemory && stageMemory.status === 'current' && !stageRowDirty(slice, tasks, checkRow)
+              const closedClean = setupDone && stageMemory && stageMemory.status === 'current' && (slice.gapAcceptance || !stageRowDirty(slice, tasks, checkRow))
               const outFolder = (checkRow && checkRow.outputFolder) || officialFolder(stage.id)
-              const stageHint = closedClean
+              const stageHint = slice?.gapAcceptance
+                ? slice.gapAcceptance.gaps.join(' · ')
+                : closedClean
                 ? (workbenchText('阶段已收口。成果在 Agent Pi Outputs/') + project.projectId + '/' + outFolder + workbenchText('/。询价、开工确认、submission_audit 未通过是投标可提交门禁，不表示本阶段没做完。'))
                 : localizedStageHint(stage, langState.lang)
               return h('div', { className: 'ap-stage-row', key: stage.id },
@@ -5420,7 +5451,7 @@ const SearchSettings = createSearchSettings(React)
                 h('div', { className: 'ap-stage-body' },
                   h('div', { className: 'ap-row' },
                     h('strong', null, stageLabel(stage, langState.lang)),
-                    statusChip(slice && slice.status),
+                    slice?.gapAcceptance ? h('span', { className: 'ap-chip warn' }, workbenchText('已验收，缺口保留')) : statusChip(slice && slice.status),
                     stageMemory && stageMemory.status === 'current'
                       ? h('span', { className: 'ap-chip ok', title: stageMemory.path }, workbenchText('基线 v') + stageMemory.revision)
                       : stageMemory && stageMemory.status === 'stale'
@@ -5433,7 +5464,7 @@ const SearchSettings = createSearchSettings(React)
                       ? h('span', { className: 'ap-chip ok' }, workbenchText('用户已确认'))
                       : slice && slice.approval && slice.approval.decision === 'rejected'
                         ? h('span', { className: 'ap-chip warn' }, workbenchText('用户已暂停'))
-                        : stage.approvalGate && slice
+                        : stage.approvalGate && slice && !slice.gapAcceptance
                           ? h('span', { className: 'ap-chip warn' }, availability?.canApprove === false ? workbenchText('尚未具备审批条件') : workbenchText('待用户决策'))
                           : null,
                   ),
@@ -5482,6 +5513,14 @@ const SearchSettings = createSearchSettings(React)
                     : null,
                 ),
                 h('div', { className: 'ap-stage-acts' },
+                  availability?.canReviewGaps && !availability.canApprove
+                    ? h('button', {
+                      type: 'button',
+                      className: 'ap-btn',
+                      disabled: !!busy,
+                      onClick: () => acceptGaps(project, stage),
+                    }, workbenchText('核对缺口并继续'))
+                    : null,
                   stage.approvalGate && slice && slice.status !== 'done'
                     ? h(React.Fragment, null,
                       h('button', {
@@ -5511,7 +5550,7 @@ const SearchSettings = createSearchSettings(React)
                         onClick: () => restoreSources(project, { force: true }).catch((e) => setError(String(e.message || e))).finally(() => setBusy('')),
                       }, busy === 'restore' ? workbenchText('对齐中…') : workbenchText('对齐原稿')),
                       setupDone
-                      ? h('button', { type: 'button', className: 'ap-btn', onClick: () => setWorkbenchOpen(false) }, workbenchText('资料已齐套'))
+                      ? h('button', { type: 'button', className: 'ap-btn', onClick: () => setWorkbenchOpen(false) }, workbenchText(slice.gapAcceptance ? '已验收，缺口保留' : '资料已齐套'))
                       : h('button', {
                         type: 'button',
                         className: 'ap-btn',
@@ -5555,7 +5594,7 @@ const SearchSettings = createSearchSettings(React)
                           disabled: !!busy || availability?.canPrepare === false,
                           title: availability?.canPrepare === false ? availability.reason : workbenchText('跳到这一阶段。若它已是当前未完阶段，走恢复稿而不是再灌全文。'),
                           onClick: () => {
-                            const currentUnfinished = item.currentStageId === stage.id && slice && slice.status !== 'done' && tasks.length > 0
+                          const currentUnfinished = item.currentStageId === stage.id && slice && slice.status !== 'done' && (tasks.length > 0 || stage.id === 'bid-risk-decision')
                             runStage(project, currentUnfinished ? '' : stage.id, currentUnfinished ? 'resume' : 'prepare', true)
                           },
                         }, workbenchText('进入此阶段')),
@@ -5685,7 +5724,7 @@ const SearchSettings = createSearchSettings(React)
               onDesign: (kind) => {
                 const known = (data && data.modules ? data.modules : catalog).map((item) => item.id)
                 const sourceRow = data && data.projects
-                  ? data.projects.find((item) => item && item.project && item.project.projectId === selectedId)
+                  ? data.projects.find((item) => item && item.project && workbenchProjectKey(item.project) === selectedId)
                   : null
                 try {
                   sessionStorage.setItem('ap-wb-known-modules', JSON.stringify(known))
@@ -5736,7 +5775,9 @@ const SearchSettings = createSearchSettings(React)
         specialContent,
         projects,
         selectedId,
+        projectKey: workbenchProjectKey,
         onSelectProject: selectProject,
+        drawingModel,
         overview: row ? renderOverview(row) : null,
         picking,
         pickSelected,
@@ -5906,7 +5947,7 @@ const SearchSettings = createSearchSettings(React)
         ? [tAp('create.step.module'), tAp('create.step.info'), tAp('create.step.files'), tAp('create.step.confirmAdopt')]
         : [tAp('create.step.info'), tAp('create.step.folder'), tAp('create.step.files'), tAp('create.step.confirmNew')]
       const FALLBACK_STAGE_LABELS = {
-        tender: ['项目资料登记', '招标文件解析', 'BOQ 逐页组价与资源汇总', '施工策划、进度、成本与出稿'],
+        tender: ['项目资料登记', '招标文件解析', '投标决策与重大风险', '报价范围与基准确认', '报价编制与资源核对', '技术响应与履约方案', '合规检查与最终提交冻结'],
         delivery: ['实施工作区建立', '合同范围 / 进度 / 成本 / 风险'],
         investment: ['授权与工作区', '尽调与决策包'],
       }
@@ -6161,8 +6202,8 @@ const SearchSettings = createSearchSettings(React)
     }
     const openTaskWorkbench = (binding, id) => {
       try {
-        if (binding?.moduleId) sessionStorage.setItem('ap-wb-module', binding.moduleId)
-        if (binding?.projectId) sessionStorage.setItem('ap-wb-project', binding.projectId)
+        if (binding?.moduleId) sessionStorage.setItem('ap-wb-module', workbenchModule(binding.moduleId))
+        if (binding?.projectId) sessionStorage.setItem('ap-wb-project', workbenchProjectKey({ module: binding.moduleId, projectId: binding.projectId }))
       } catch {}
       openTaskView(id, 'workbench')
     }
@@ -6558,7 +6599,7 @@ const SearchSettings = createSearchSettings(React)
           onOpen()
           setStack((prev) => {
             const top = prev.length > 0 ? prev[prev.length - 1] : null
-            if (top && top.type === 'file' && top.file && top.file.path === path && (!detail.kbSlug || top.file.kbSlug === detail.kbSlug) && top.file.locator === detail.locator && top.context?.cwd === context?.cwd && top.context?.sessionId === context?.sessionId) return prev
+            if (top && top.type === 'file' && top.file && top.file.path === path && (!detail.kbSlug || top.file.kbSlug === detail.kbSlug) && top.file.locator === detail.locator && top.file.page === detail.page && top.context?.cwd === context?.cwd && top.context?.sessionId === context?.sessionId) return prev
             return prev.concat([{
               type: 'file',
               context,
@@ -6567,6 +6608,7 @@ const SearchSettings = createSearchSettings(React)
                 name: detail.name || fileName(path),
                 type: 'file',
                 locator: detail.locator,
+                page: Number.isSafeInteger(detail.page) && detail.page > 0 ? detail.page : undefined,
                 kbSlug: detail.kbSlug || '',
                 kbHasSource: !!detail.kbHasSource,
               },
@@ -7785,6 +7827,7 @@ const SearchSettings = createSearchSettings(React)
         sync()
         scope.on('dispose', () => { unsubscribe(); runtime.layout = null })
       })
+      installKbComposer(ctx, knowledgeBase, { React, Icon, productCapabilities, tAp, useApLang, kbTitle, kbCategoryLabel, sortKbCategories, groupKbEntries })
       installAttachmentMessageView(ctx, React)
       installProfessionalConversationView(ctx, React, ProfessionalSummary)
       installArchiveSessionView(ctx, { React, useLanguage: useApLang })

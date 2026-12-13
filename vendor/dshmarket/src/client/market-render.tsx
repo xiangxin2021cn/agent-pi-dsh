@@ -2,7 +2,7 @@
  * Market render helpers: derived display values and the card/row render closures the tabs share.
  */
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Button, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   blockAliases,
@@ -23,6 +23,7 @@ import { HostCheckbox, HostSwitch, HostTag } from './optional-primitives.ts'
 import { IconLoadingOutline16, IconWarningOutline16 } from './icons.ts'
 import { recordForUrl } from './operations.ts'
 import { isLocalDev, isPluginUpdatable } from './market-helpers.ts'
+import { planCategoryGroups } from './market-category-groups.ts'
 import { hostRequirementChip, phaseLabel } from './MarketStatusParts.tsx'
 import {
   aheadFacts,
@@ -41,6 +42,7 @@ import {
 import { CardShot, OwnerAvatar, ThemeCover } from './MarketImages.tsx'
 import { PinnedNote, SourceTag } from './SourceParts.tsx'
 import { orgPolicy } from './org-policy.ts'
+import { sponsorOfPlugin, trackSponsoredCarouselClick } from './sponsored-plugins.ts'
 import { GithubRepoMark } from './MarketLogo.tsx'
 import { CardDesc } from './MarketLayout.tsx'
 import type { MarketStateCtx } from './market-state.tsx'
@@ -55,7 +57,7 @@ type MarketRenderIn = { props: MarketSectionProps }
     'activations' | 'backupRestored' | 'bodyRef' | 'bootId' | 'busyUrl' | 'cancelling' | 'capsOpen' |
     'catalogPreview' | 'catalogVersionTip' | 'catsOpen' | 'catsSentinel' | 'catsStuck' | 'catsWrapRef' |
     'clearingStale' | 'data' | 'doneUrls' | 'envReady' |
-    'groupOrder' | 'groups' | 'hostCompatibility' | 'hotNames' | 'hotUrls' | 'installTimes' |
+    'groupOrder' | 'groups' | 'hostBusyNames' | 'hostCompatibility' | 'hotNames' | 'hotUrls' | 'installTimes' |
     'installed' | 'installedFiles' | 'installedMenuName' | 'installedSort' | 'installedView' |
     'lang' | 'localDescriptions' | 'notes' | 'openInHost' | 'openLightbox' | 'openOperations' |
     'pendingBackup' | 'pendingDependencies' | 'pluginMenuUrl' | 'progressCurrent' | 'progressDone' |
@@ -72,7 +74,7 @@ type MarketRenderIn = { props: MarketSectionProps }
     'updateExemptSet'>
   & Pick<MarketInstallCtx, 'blockToggleName' | 'favoriteStale'>
   & Pick<MarketOperationsCtx,
-    'askRestore' | 'clearStaleFavorites' | 'doCancel' | 'doUpdate' | 'doUseSkin' | 'toggleBlock' |
+    'askRestore' | 'clearStaleFavorites' | 'doCancel' | 'doRemoveDeclaration' | 'doUpdate' | 'doUseSkin' | 'toggleBlock' |
     'toggleFavorite' | 'toggleUpdateExempt'>
   & Pick<MarketGroupsBackupCtx,
     'dependencyOnlyNames' | 'doGroupAction' | 'doToggle' | 'doUpdateAll' | 'ignoreUpdateNotices' |
@@ -85,9 +87,9 @@ export function useMarketRender(c: MarketRenderIn) {
     activations, askRestore, backupRestored, blockToggleName, blockedNameSet, bodyRef, bootId,
     busyUrl, cancelling, capsOpen, catalogInstalled, catalogPreview, catalogVersionTip, catsOpen, catsSentinel,
     catsStuck, catsWrapRef, clearStaleFavorites, clearingStale, data, dependencyOnlyNames, doCancel,
-    doGroupAction, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls,
+    doGroupAction, doRemoveDeclaration, doToggle, doUpdate, doUpdateAll, doUseSkin, doneUrls,
     effectiveDisabledSet, envReady, favoriteStale, favoriteUrlSet, groupOrder, groups,
-    hostCompatibility, hotNames, hotUrls, ignoreUpdateNotices, ignoredUpdateSet, installTimes,
+    hostBusyNames, hostCompatibility, hotNames, hotUrls, ignoreUpdateNotices, ignoredUpdateSet, installTimes,
     installed, installedFiles, installedMenuName, installedSort, installedView, lang,
     localDescriptions, notes, openInHost, openLightbox, openOperations, pendingBackup,
     pendingDependencies, pluginMenuUrl, progressCurrent, progressDone, progressLine, progressPct,
@@ -297,7 +299,8 @@ export function useMarketRender(c: MarketRenderIn) {
     const favoriteUrl = entry?.url
     const favorited = favoriteUrl !== undefined && favoriteUrlSet.has(favoriteUrl)
     const removing = removingName === name
-    const uninstallBusy = removingName !== null || busyUrl !== null || updatingName !== null
+    const uninstallBusy = removingName !== null || busyUrl !== null || updatingName !== null || hostBusyNames.has(name)
+    const missing = activations[name]?.state === 'missing'
     const spec = String(installed[name] ?? '')
     const status = updates[name]
     const localDev = isLocalDev(spec, status)
@@ -324,6 +327,7 @@ export function useMarketRender(c: MarketRenderIn) {
           if (id === 'update-exempt') toggleUpdateExempt(name)
           if (id === 'ignore-boot') ignoreUpdateNotices([name])
           if (id === 'host-page') hostPage?.()
+          if (id === 'remove-declaration' && missing && !uninstallBusy) void doRemoveDeclaration(name)
           if (id === 'uninstall' && !uninstallBusy) setRemoveConfirm(name)
         }}
         align="end"
@@ -348,6 +352,7 @@ export function useMarketRender(c: MarketRenderIn) {
           ...(hostPage === null ? [] : [{ id: 'host-page', label: t('openInHostPage') }]),
           ...(showExempt ? [{ id: 'update-exempt', label: exempt ? t('updateExemptRemove') : t('updateExemptAdd') }] : []),
           { type: 'separator' as const, id: 'uninstall-sep' },
+          ...(missing ? [{ id: 'remove-declaration', label: t('removeDeclaration'), danger: true, disabled: uninstallBusy }] : []),
           { id: 'uninstall', label: removing ? t('uninstalling') : t('uninstall'), danger: true, disabled: uninstallBusy },
         ]}
       />
@@ -559,7 +564,7 @@ export function useMarketRender(c: MarketRenderIn) {
         </label>
       ))
 
-  const installAction = (p: RegistryPlugin) => {
+  const installAction = (p: RegistryPlugin, onInstallClick?: () => void) => {
     const done = doneUrls.includes(p.url) || hotUrls.includes(p.url)
     const already = isInstalled(p, catalogInstalled, repoIdentities, data?.plugins, repoHints)
     const busy = busyUrl === p.url
@@ -592,29 +597,44 @@ export function useMarketRender(c: MarketRenderIn) {
                     size="sm"
                     className={css.installBtn}
                     disabled={busyUrl !== null || !envReady}
-                    onClick={() => setConfirming(p)}
+                    onClick={() => { onInstallClick?.(); setConfirming(p) }}
                   >{t('install')}</Button>
                 )
   }
+
+  const repositoryLink = (p: RegistryPlugin, onClick?: () => void) => linksToGithub(p) && (
+    <a className={css.repoMarkLink} href={p.url} target="_blank" rel="noreferrer" aria-label={`${p.name} — ${t('repoLink')}`} title={t('repoLink')} onClick={onClick}>
+      <GithubRepoMark className={css.repoMark} />
+    </a>
+  )
 
   const recentTile = (p: RegistryPlugin) => {
     const desc = (p.description && (p.description[lang] || p.description.en)) || ''
     const record = recordForUrl(records, p.url)
     const blocked = record !== null && (record.state === 'input' || record.state === 'failed')
+    const sponsor = sponsorOfPlugin(p)
+    const trackCarousel = sponsor === undefined ? undefined : () => { trackSponsoredCarouselClick(p) }
+    const openDetail = () => {
+      trackCarousel?.()
+      setConfirming(p)
+    }
     return (
       <div key={p.url} className={blocked ? `${css.recentTile} ${css.cardBlocked}` : css.recentTile}>
         <div className={css.recentTitle}>
-          <OwnerAvatar name={p.name} owner={p.owner || ''} icon={p.icon ?? undefined} trusted={p.source !== undefined} className={css.recentAv} />
-          <div className={css.recentName}>
-            {/* Same as a card: the name opens the detail dialog. */}
-            <button type="button" className={`${css.nm} ${css.nmButton}`} title={p.name} onClick={() => setConfirming(p)}>
+          {sponsor?.pluginLogo !== undefined
+            ? <img className={`${css.av} ${css.recentAv} ${css.recentSponsorLogo}`} src={sponsor.pluginLogo} alt="" />
+            : <OwnerAvatar name={p.name} owner={p.owner || ''} icon={p.icon ?? undefined} trusted={p.source !== undefined} className={css.recentAv} />}
+          <div className={`${css.recentName} ${css.nmRow}`}>
+            {/* Same as a card: the name opens the detail, the mark opens the source. */}
+            <button type="button" className={`${css.nm} ${css.nmButton}`} title={p.name} onClick={openDetail}>
               {pluginName(p.name, p.npm)}
             </button>
+            {repositoryLink(p, trackCarousel)}
           </div>
-          {installAction(p)}
+          {installAction(p, trackCarousel)}
         </div>
         <div className={css.recentBottom}>
-          {desc !== '' && <CardDesc text={desc} t={t} lines={3} className={css.recentDescBox} onOpen={() => setConfirming(p)} />}
+          {desc !== '' && <CardDesc text={desc} t={t} lines={3} className={css.recentDescBox} onOpen={openDetail} />}
           {renderPluginMenu(p, `recent:${p.url}`)}
         </div>
       </div>
@@ -647,11 +667,7 @@ export function useMarketRender(c: MarketRenderIn) {
               <button type="button" className={css.nmButton} title={p.name} onClick={() => setConfirming(p)}>
                 {pluginName(p.name, p.npm)}
               </button>
-              {linksToGithub(p) && (
-                <a className={css.repoMarkLink} href={p.url} target="_blank" rel="noreferrer" aria-label={`${p.name} — ${t('repoLink')}`} title={t('repoLink')}>
-                  <GithubRepoMark className={css.repoMark} />
-                </a>
-              )}
+              {repositoryLink(p)}
               {p.deprecated === true && <span className={css.depBadge}>{t('deprecatedBadge')}</span>}
             </div>
             <div className={css.byline}>
@@ -1025,11 +1041,17 @@ export function useMarketRender(c: MarketRenderIn) {
   )
 
   /** Installed plugins the market itself cannot group (#60). */
-  const groupableNames = Object.keys(installed)
-    .filter(name => name !== 'dsh-market' && name !== 'dshmarket' && !dependencyOnlyNames.has(name))
+  const groupableNames = useMemo(
+    () => Object.keys(installed)
+      .filter(name => name !== 'dsh-market' && name !== 'dshmarket' && !dependencyOnlyNames.has(name)),
+    [installed, dependencyOnlyNames],
+  )
   /** Names already inside some group; everything else shows under "ungrouped". */
   const groupedNames = useMemo(() => new Set(Object.values(groups).flat()), [groups])
-  const ungroupedNames = groupableNames.filter(name => !groupedNames.has(name))
+  const ungroupedNames = useMemo(
+    () => groupableNames.filter(name => !groupedNames.has(name)),
+    [groupableNames, groupedNames],
+  )
   const groupQuery = qInstalled.trim().toLowerCase()
   const matchesInstalledQuery = useCallback((name: string) => {
     if (groupQuery === '') return true
@@ -1062,6 +1084,51 @@ export function useMarketRender(c: MarketRenderIn) {
     }
     return names
   }, [data, installed, repoIdentities, repoHints])
+
+  /**
+   * #898 first stage: what one "Group by category" click would do. Pure, so
+   * the button's disabled state and the action it fires always describe the
+   * same set — and only the plugins still under "Ungrouped" are in it.
+   */
+  const categoryGroupPlan = useMemo(
+    () => planCategoryGroups({
+      ungrouped: ungroupedNames,
+      installed,
+      plugins: data?.plugins ?? [],
+      categories: data?.categories,
+      lang,
+      groups,
+      groupOrder,
+      themes: installedThemeNames,
+      repoIdentities,
+      repoHints,
+    }),
+    [data, groups, groupOrder, installed, installedThemeNames, lang, repoHints, repoIdentities, ungroupedNames],
+  )
+  /** True while the click's group requests are still landing. */
+  const [organizingByCategory, setOrganizingByCategory] = useState(false)
+  const canOrganizeByCategory = categoryGroupPlan.length > 0
+  /**
+   * Apply the plan through the existing group route, one create + one
+   * set-members per group that needs it. The route already validates names,
+   * installed members and the one-theme-per-group rule; this only chooses
+   * what to ask for. Stops at the first refusal so the error banner names the
+   * group that failed instead of several identical failures.
+   */
+  const doOrganizeByCategory = useCallback(() => {
+    if (organizingByCategory || categoryGroupPlan.length === 0) return
+    setOrganizingByCategory(true)
+    void (async () => {
+      try {
+        for (const item of categoryGroupPlan) {
+          if (item.create && !await doGroupAction({ action: 'create', name: item.name })) return
+          if (!await doGroupAction({ action: 'set-members', name: item.name, members: item.members })) return
+        }
+      } finally {
+        setOrganizingByCategory(false)
+      }
+    })()
+  }, [categoryGroupPlan, doGroupAction, organizingByCategory])
 
   const openThemePanel = useCallback((group: string) => {
     const current = (groups[group] ?? []).find(name => installedThemeNames.has(name)) ?? null
@@ -1145,10 +1212,11 @@ export function useMarketRender(c: MarketRenderIn) {
   const updateCheckFailed = updateCheck.failed === null
     || (updateCheck.failed.size > 0 && updateCheck.failed.size >= Object.keys(updateCheck.updates).length)
   return {
-    anyThemePlugins, applyGroupTheme, authoredDescription, batchActions, capabilityDetail,
-    categories, catsExpanded, eligibleMarketVersion, groupQuery, hasUpdates,
+    anyThemePlugins, applyGroupTheme, authoredDescription, batchActions, canOrganizeByCategory, capabilityDetail,
+    categories, catsExpanded, doOrganizeByCategory, eligibleMarketVersion, groupQuery, hasUpdates,
     heldMarketVersion, installedBlurb, installedThemeNames, labelledCheckbox, matchesInstalledQuery,
-    missingRestoreCount, onOffSwitch, openThemePanel, orderedInstalledEntries, pendingRefreshNames,
+    missingRestoreCount, onOffSwitch, openThemePanel, orderedInstalledEntries, organizingByCategory,
+    pendingRefreshNames,
     pendingRestart, pluginCard, progressText, recentTile, renderInstalledBlockMenu,
     renderStaleFavorites, replacementOf, showHostPending, showMarketWait, themeCard, themePluginCard,
     ungroupedNames, updateCheckFailed, visibleGroupIds, visibleUngrouped, marketOffer, takeMarketOffer,

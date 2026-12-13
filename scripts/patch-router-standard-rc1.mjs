@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const supportedVersion = '0.1.0'
+const supportedVersion = '0.3.0'
 
 function patchFile(path, replacements) {
   const original = readFileSync(path, 'utf8')
@@ -43,12 +43,16 @@ export function patchRouterStandardForDshRc1({ pluginRoot }) {
   }])
   const bootstrapChanged = patchFile(bootstrapPath, [
     {
-      before: '  applyPersona, bandFor, coreFor, parseMode, personaFor, sessionMode, testinessFor, clamp01,',
-      after: '  applyPersona, bandFor, bandOf, coreFor, extractText, parseMode, personaFor, sessionEvents, sessionMode, testinessFor, clamp01,',
+      before: '  applyPersona, bandFor, bandOf, coreFor, parseMode, personaFor, sessionMode, testinessFor, clamp01,',
+      after: '  applyPersona, bandFor, bandOf, coreFor, parseMode, personaFor, sessionEvents, sessionMode, testinessFor, clamp01,',
     },
     {
       before: "    if (session.events.some((event) => event.type === 'tool/call')) {",
       after: "    if (sessionEvents(session).some((event) => event.type === 'tool/call')) {",
+    },
+    {
+      before: "      if (session.events.some((event) => event.type === 'user/message' && event.data?.id === id)) continue",
+      after: "      if (sessionEvents(session).some((event) => event.type === 'user/message' && event.data?.id === id)) continue",
     },
   ])
   const personaChanged = patchFile(join(pluginRoot, 'preset', 'agent.cordis.yml'), [{

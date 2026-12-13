@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
 import { createUserMessage } from '../../../vendor/deepseek-harness/packages/llm/llm/src/message.ts'
-import { Session, SESSION_FORMAT_VERSION } from '../../../vendor/deepseek-harness/packages/core/session/src/index.ts'
+import { createSession } from './dsh-session-fixture.ts'
 import { inspectLongTaskDispatchReceipt } from '../src/long-task-dispatch.ts'
 
 function fixture() {
   const cwd = resolve('隔离恢复项目'), id = 'original-main'
   const message = createUserMessage({ content: [{ type: 'text', text: '核对既有成果，然后仅完成当前阶段。\n保留人工修正。' }], source: { kind: 'plugin:tender-host', form: 'instructions' } })
-  const session = Session.create(id as any, undefined, { version: SESSION_FORMAT_VERSION, id: id as any, createdAt: Date.now(), cwd, isSeeded: false })
+  const session = createSession(id as any, cwd)
   const attempt = { sessionId: id, messageId: message.id, draft: message.content[0].text }
   const snapshot = () => ({ session: session.header, inheritedEventCount: session.inheritedEventCount, events: Array.from({ length: session.seq }, (_, seq) => session.eventAt(seq as any)!) })
   return { cwd, id, message, session, attempt, snapshot }

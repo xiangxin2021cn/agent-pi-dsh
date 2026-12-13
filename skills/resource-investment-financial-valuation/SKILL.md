@@ -5,7 +5,7 @@ description: Use when building evidence-backed resource investment economics, ex
 
 # Resource Investment Financial Valuation
 
-Use `investment_capability` with `financial_valuation` only after `resource_technical`, `market_offtake`, and `legal_esg` are ready.
+Read `investment_audit` with action=schema and capability `financial_valuation` only after `resource_technical`, `market_offtake`, and `legal_esg` are ready.
 
 ## Guardrails
 
@@ -22,6 +22,6 @@ Use `investment_capability` with `financial_valuation` only after `resource_tech
 2. Record verified findings for `capex`, `opex`, `revenue`, and `valuation`.
 3. Register assumptions and metrics with exact source evidence and at least one reviewed scenario.
 4. Reconcile valuation inputs to technical, market, and legal/ESG packs; expose conflicts rather than selecting silently.
-5. Call `investment_capability` with `init` or revision-safe `replace`, then call `validate`.
+5. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 
 Report readiness, scenario results, sensitivities, unresolved model inputs, and audit path. Do not claim investment approval.

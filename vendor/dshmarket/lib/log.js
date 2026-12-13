@@ -13,7 +13,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { redactHomePaths } from "./log-redaction.js";
+import { redactCredentials, redactHomePaths } from "./log-redaction.js";
 import { inProbe } from "./probe-context.js";
 const MAX_ENTRIES = 200;
 const DETAIL_MAX = 600;
@@ -23,18 +23,13 @@ let persistentFile = null;
 /** Bytes in the sink file, tracked so the cap holds without a stat per event. */
 let persistentBytes = 0;
 function sanitize(text) {
-    return redactHomePaths(text)
+    return redactCredentials(redactHomePaths(text)
         // Log-injection guard: control characters (newlines above all) would
         // forge extra lines in the exported log file. The #98 routes pass
         // user-supplied names into logEvent (bundle-order order entries, trial
         // messages), so strip them at the single choke point (issue #98
         // analysis: log filtering).
-        .replace(/[\u0000-\u001f\u007f]/g, '')
-        .replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-***')
-        .replace(/gh[pousr]_[A-Za-z0-9]{16,}/g, 'gh*_***')
-        .replace(/npm_[A-Za-z0-9]{16,}/g, 'npm_***')
-        .replace(/bearer\s+\S+/gi, 'Bearer ***')
-        .replace(/(authorization|token|apikey|api-key|password)(["':=\s]+)\S+/gi, '$1$2***');
+        .replace(/[\u0000-\u001f\u007f]/g, ''));
 }
 /**
  * Append one event, sanitized and truncated.

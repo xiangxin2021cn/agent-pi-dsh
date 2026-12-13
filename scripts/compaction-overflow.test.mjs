@@ -7,13 +7,9 @@ const harness = new URL('../vendor/deepseek-harness/', import.meta.url)
 const loadFrom = (path, spec) => import(pathToFileURL(createRequire(new URL(path, harness)).resolve(spec)))
 const load = spec => loadFrom('packages/bundle/base/package.json', `@deepseek-ai/${spec}`)
 const { Context } = await load('cordis')
-const { default: LlmRuntime, createUserMessage } = await load('dsh-llm')
-const { default: SessionStore, SessionId } = await load('dsh-session')
-const { default: Projections } = await load('dsh-session-projection')
-const { default: SystemPrompt } = await load('dsh-system-prompt')
-const { default: ToolRuntime } = await load('dsh-tools')
-const NativeToolRegistry = await load('dsh-tool-registry-native')
-const { default: AgentRegistry } = await load('dsh-agent')
+const { createUserMessage, offloadedImageText } = await load('dsh-llm')
+const { mountAgentLoopTestDependencies } = await loadFrom('packages/core/agent-loop/package.json', '@deepseek-ai/dsh-agent-loop-testkit')
+const ImageOffload = await load('dsh-compaction-image-offload')
 const { default: AgentLoop } = await load('dsh-agent-loop')
 const { default: TokenMeter } = await load('dsh-token-meter')
 const { default: ToolResultPruner } = await load('dsh-compaction-tool-result-pruner')
@@ -60,7 +56,10 @@ function stream(body) {
 }
 
 async function verify(scenario, expectedCaps) {
-  const withTool = ['tool-continuation', 'next-step-default', 'native-compacts'].includes(scenario)
+  const withImage = scenario === 'image-offload'
+  const compact = scenario === 'native-compacts' || withImage
+  const withTool = compact || ['tool-continuation', 'next-step-default'].includes(scenario)
+  const image = { attachmentId: 'sha256:' + 'a'.repeat(64), name: 'evidence.png', mediaType: 'image/png', bytes: 2, width: 1, height: 1 }
   const ctx = new Context()
   const requests = []
   let toolExecutions = 0
@@ -74,12 +73,12 @@ async function verify(scenario, expectedCaps) {
     }
     const body = JSON.parse(options.body)
     const data = JSON.stringify(body.messages)
-    const isSummary = data.includes('compaction engine for') || data.includes('Condense')
+    const isSummary = options.headers['x-deepseek-harness-compact'] === '1'
     const hasToolResult = data.includes('echo: ping')
     const hasCheckpoint = data.includes('durable checkpoint')
     assert.equal(endpoint.pathname, '/anthropic/v1/messages')
     requests.push({ body, isSummary, hasToolResult })
-    if (isSummary) return scenario === 'native-compacts'
+    if (isSummary) return compact
       ? stream(textReply('durable checkpoint'))
       : invalid('fixture rejects compaction summary')
     if (scenario === 'next-step-default') {
@@ -93,20 +92,24 @@ async function verify(scenario, expectedCaps) {
     return stream(textReply('same step completed'))
   }
   try {
-    await ctx.plugin(LlmRuntime)
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(Projections)
-    await ctx.plugin(SystemPrompt, { personaPrefix: 'Reply to the fixture.' })
-    await ctx.plugin(ToolRuntime)
-    await ctx.plugin(NativeToolRegistry)
-    await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await mountAgentLoopTestDependencies(ctx, { systemPrompt: { personaPrefix: 'Reply to the fixture.' } })
+    await ctx.plugin(ImageOffload)
+    await ctx.plugin(AgentLoop, {})
     await ctx.plugin(TokenMeter)
     await ctx.plugin(ToolResultPruner)
     await ctx.plugin(Compaction, { thresholdRatio: 0.72 })
-    const options = resolveAdapterOptions({ baseURL, models: [{ id: MODEL, contextWindow: 1_048_576, maxTokens: ORIGINAL_CAP, toolUpdate: 'addition-only' }] })
+    const options = resolveAdapterOptions({
+      baseURL, maxRequestFilesBytes: 1, imageOffloadByteQuantum: 1,
+      models: [{ id: MODEL, contextWindow: 1_048_576, maxTokens: ORIGINAL_CAP, toolUpdate: 'addition-only', inputModalities: ['text', 'image'] }],
+    })
     const adapter = new DeepSeekAdapter({
       options: () => options,
+      resolveAttachments: () => ({
+        async readImageRequest(attachment) {
+          return { attachment, variantId: 'sha256:' + 'b'.repeat(64), data: new Uint8Array(attachment.bytes),
+            mediaType: attachment.mediaType, bytes: attachment.bytes, width: 1, height: 1, depth: 'uchar', space: 'srgb', hasAlpha: false }
+        },
+      }),
       resolveAuth: async () => ({ headers: { 'x-api-key': 'local-fixture-only' } }),
       resolveUserId: () => '00000000-0000-4000-8000-000000000001',
       prepareExtensions: async () => ({ fields: {}, accept: async () => {} }),
@@ -119,21 +122,13 @@ async function verify(scenario, expectedCaps) {
         parameters: { text: { type: 'string' } },
         async execute(args) {
           toolExecutions += 1
-          return [textBlock(`echo: ${args.text}`)]
+          return [textBlock(`echo: ${args.text}`), ...(withImage ? [{ type: 'image', attachment: image }] : [])]
         },
       }))
     }
-    const agent = await ctx.agentLoop.create(SessionId(`context-overflow-${scenario}`), { provider: PROVIDER, model: MODEL })
-    const idle = new Promise(resolve => {
-      const dispose = ctx.on('agent/status', ({ agent: subject, status }) => {
-        if (subject === agent && status === 'idle') {
-          dispose()
-          resolve()
-        }
-      })
-    })
+    const agent = await ctx.agentLoop.create(`context-overflow-${scenario}`, { provider: PROVIDER, model: MODEL })
     agent.followup(createUserMessage({ content: [textBlock('继续当前任务 '.repeat(8_000))], source: { kind: 'user' } }))
-    await idle
+    await agent.whenIdle()
     const events = agent.session.snapshotEvents()
     const userEntries = events.filter(event => event.type === 'user/message' && event.data.source.kind === 'user')
     const steps = events.filter(event => event.type === 'step/start')
@@ -152,19 +147,28 @@ async function verify(scenario, expectedCaps) {
     assert.equal(toolExecutions, withTool ? 1 : 0)
     assert.equal(callEntries.length, withTool ? 1 : 0)
     assert.equal(resultEntries.length, withTool ? 1 : 0)
-    if (['tool-continuation', 'native-compacts'].includes(scenario)) assert.ok(summaries >= 1)
+    if (compact || scenario === 'tool-continuation') assert.ok(summaries >= 1)
     assert.deepEqual(caps, expectedCaps)
     const retryIndex = scenario === 'next-step-default' ? 1 : caps.length - 1
     const rejected = turnRequests[retryIndex - 1]
     const retried = turnRequests[retryIndex]
     assert.deepEqual(retried.body.tools, rejected.body.tools)
-    if (scenario === 'native-compacts') {
+    if (compact) {
       assert.ok(events.some(event => event.type === 'compaction/summary'))
       assert.ok(JSON.stringify(retried.body.messages).includes('durable checkpoint'))
     } else {
       assert.deepEqual(retried.body.messages, rejected.body.messages)
     }
-    assert.equal(retried.hasToolResult, ['tool-continuation', 'native-compacts'].includes(scenario))
+    assert.equal(retried.hasToolResult, compact || scenario === 'tool-continuation')
+    const offloads = events.filter(event => event.type === 'image/offload')
+    assert.equal(offloads.length, withImage ? 1 : 0)
+    if (withImage) {
+      assert.deepEqual(offloads[0].data.targets, [{ seq: resultEntries[0].seq, imageIndexes: [0] }])
+      assert.ok(offloads[0].seq < events.find(event => event.type === 'compaction/summary').seq)
+      const placeholder = JSON.stringify(offloadedImageText(image))
+      assert.ok(JSON.stringify(rejected.body.messages).includes(placeholder))
+      assert.ok(JSON.stringify(retried.body.messages).includes(placeholder))
+    }
     if (scenario === 'persistent-overflow') {
       assert.equal(turnEnd.data.reason.kind, 'error')
       assert.equal(turnEnd.data.reason.error.code, 'CONTEXT_WINDOW_EXCEEDED')
@@ -184,6 +188,7 @@ for (const [scenario, expectedCaps] of Object.entries({
   'persistent-overflow': [ORIGINAL_CAP, REDUCED_CAP],
   'next-step-default': [ORIGINAL_CAP, REDUCED_CAP, ORIGINAL_CAP],
   'native-compacts': [ORIGINAL_CAP, ORIGINAL_CAP, ORIGINAL_CAP],
+  'image-offload': [ORIGINAL_CAP, ORIGINAL_CAP, ORIGINAL_CAP],
 })) {
   test(`context recovery: ${scenario}`, { timeout: 15_000 }, () => verify(scenario, expectedCaps))
 }

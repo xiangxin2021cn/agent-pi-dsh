@@ -8,6 +8,7 @@ import { createTemplateDnaPanel } from '../src/client/template-dna-panel.js'
 import { createKnowledgeBasePanel } from '../src/client/knowledge-base-panel.js'
 const store = resolve(fileURLToPath(new URL('../../../vendor/deepseek-harness/node_modules/.pnpm/', import.meta.url)))
 function dependency(name, entry = '') {
+  if (name === 'react') return dependency('react-dom', '../react')
   const folder = readdirSync(store).find(row => row === name || row.startsWith(name + '@'))
   assert.ok(folder, 'Missing existing ' + name)
   return createRequire(import.meta.url)(join(store, folder, 'node_modules', name, entry))

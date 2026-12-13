@@ -18,7 +18,7 @@ import { pluginArgsFor } from './pnpm-compat.ts'
 import { createOutputBuffer } from './proc-text.ts'
 import { isDshProfileName, profileDir } from './profile.ts'
 import { activeRegion, DEFAULT_NPM_REGISTRY, routesFor, type Region } from './regions.ts'
-import { NPM_NAME_RE } from './sources.ts'
+import { githubCommitOfTarget, githubTargetAtCommit, NPM_NAME_RE } from './sources.ts'
 import { fetchNpmLatest } from './updates.ts'
 
 // 15 min default (slow networks + git installs), overridable for CI/tests.
@@ -525,6 +525,12 @@ export interface InstallResult {
    */
   wroteNothing?: boolean
   /**
+   * The host disposed this market plugin runtime before the command reached
+   * the package manager (for example, HMR reloaded the market mid-restore,
+   * #1358). Nothing was submitted or written by this call.
+   */
+  runtimeDisposed?: boolean
+  /**
    * The desktop manager stopped answering, and the profile may be
    * half-updated: a removal it was asked to perform can already be on disk.
    *
@@ -605,8 +611,30 @@ export interface PluginCommandRuntime {
   probePnpm(): Promise<boolean>
   provisionPnpm(): Promise<{ ok: boolean; hint?: string }>
   cancelActive(): boolean
+  /**
+   * Optional dispose-time cancellation hook used by the Agent drain coordinator
+   * when the market itself is unloaded mid-operation (#1360). Official Desktop
+   * leaves in-flight host-manager operations running across HMR reloads (#1151)
+   * while still cancelling market-owned child processes.
+   */
+  cancelForDispose?(): boolean
   /** Whether this host can execute an immutable rollback add target. */
   supportsExactRollbackTarget?(target: string): boolean
+  /**
+   * Queue build-script approvals reported by the host plugin manager
+   * (`pendingBuilds` on dsh 0.2.3+) to forward on the next `installBundle` or
+   * `updateBundle` retry (`approvedBuilds`).
+   */
+  approveBuilds?(names: readonly string[]): void
+  /** Whether the host manager recently reported `name` in `pendingBuilds`. */
+  hasPendingBuild?(name: string): boolean
+  /**
+   * Wait for a newly mounted replacement runtime for the same profile after
+   * this runtime was disposed mid-sequence (for example, an HMR reload during
+   * backup restore, #1358). Returns the replacement's `runPlugin`, or null if
+   * no replacement mounts before `timeoutMs`.
+   */
+  waitForReplacement?(previous?: PluginRunner, timeoutMs?: number): Promise<PluginRunner | null>
   /**
    * Whether this runtime runs pnpm itself and therefore accepts the market's
    * own arguments — `--config.*` overrides, `--force`, `--no-frozen-lockfile`.
@@ -1299,6 +1327,23 @@ export const BOOT_ID = `${String(process.pid)}-${String(Date.now())}`
  */
 export const TARGET_RE = /^[A-Za-z0-9@:./_#+~^=-]+$/
 
+/** Pinned HTTPS git target with a pnpm monorepo subpath selector (Format 1 market index). */
+const PINNED_HTTPS_GIT_SUBPATH_RE = /^git\+https:\/\/[^@\s#]+#[0-9a-f]{40}&path:\/[A-Za-z0-9._\-/]+$/iu
+
+/** A managed add may also carry one canonical GitHub or pinned HTTPS git commit and subdirectory. */
+export function acceptsManagedAddTarget(target: string): boolean {
+  if (TARGET_RE.test(target)) return true
+  if (target.startsWith('github:') && target.includes('&path:/')) {
+    const sha = githubCommitOfTarget(target)
+    return sha !== null && githubTargetAtCommit(target, sha) === target
+  }
+  if (PINNED_HTTPS_GIT_SUBPATH_RE.test(target) && isSafePluginTarget(target)) {
+    const subpath = target.slice(target.indexOf('&path:/') + '&path:/'.length)
+    return !subpath.split('/').some(seg => seg === '' || seg === '.' || seg === '..')
+  }
+  return false
+}
+
 /** pnpm's monorepo selector inside a git target: `&path:/<subdirectory>`. */
 const GIT_SUBPATH_SELECTOR_RE = /^&path:\/[A-Za-z0-9._\-/]*$/
 
@@ -1697,7 +1742,7 @@ export function createDesktopPluginRuntime(
     // Anywhere Labs' optional external boundary accepts exact npm targets
     // only. Every Desktop host without that boundary retains the ordinary
     // CLI grammar, including immutable Git and archive targets.
-    supportsExactRollbackTarget: target => TARGET_RE.test(target)
+    supportsExactRollbackTarget: target => acceptsManagedAddTarget(target)
       && (service.runExternalMarketPluginInstall === undefined || EXACT_NPM_TARGET_RE.test(target)),
     // The service is backed by Desktop's packaged pnpm; system discovery and
     // global provisioning are neither needed nor allowed in this mode.

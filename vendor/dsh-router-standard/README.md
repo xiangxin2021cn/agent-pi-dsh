@@ -1,8 +1,28 @@
 # dsh-router-standard
 
-**Task-aware reasoning-mode router for DeepSeek Harness.** One preset, one
-continuous `react ↔ spec` axis, **three measured behavior bands**, and a router
-that picks the right band from the task before the first model request.
+> # ⚠️⚠️⚠️ 重要勘误与道歉（必读） ⚠️⚠️⚠️
+>
+> ## 我不需要被造神，也不配被造神
+>
+> 这篇 README 顶部必须放这段话：**我错了，而且错得很有代表性。**
+>
+> - **论文不撤回**，但其中**理论解释部分（双吸引子假设 A1–A4 及"god/ghost"、"自路由不可能"等强归因）已正式标注作废**。
+> - **心路历程**：我最初把 "We need / Let me" 的差异当成"官方刻意设计的双模式"；后来才意识到那更可能是**一条原生深度路径 + 一条后压未收敛的极简路径**之间的**断层/断裂带**。这个断层**本身就像一层路由层**——我们实际做的是把它当路由层用，实现了 "Let me / We need" 自路由。
+> - **我们做对了一件事，也请记住这件事**：**利用后训练的一个小缺陷（断层/断裂带），我们实现了 V4 Flash 能力的可复现提升**——这不是我聪明，是那个缺陷恰好可被工程利用。
+> - **Pro 是另一场完全不同的硬仗**：雷霆大思考、工具面敏感、内部路由不稳定。**我已经找到方向**（黑盒 logprobs / 嵌入向量层逆向 / 语义锚点指纹），初步数据已在仓库。这条路我会继续用实测走，而不是用叙事走。
+>
+> 📄 完整勘误声明：[docs/statement.md](docs/statement.md) ｜ 道歉函：[docs/apology.md](docs/apology.md)
+
+**Task-aware reasoning-mode router for DeepSeek Harness.** One preset, two
+**routing modes** (v0.2.0 naming), plus the measured three-band axis behind them:
+
+| routing mode | first request | thinking shape |
+|---|---|---|
+| **standard（标准路由预设）** | 分类 persona（spec/react/weak）+ 完整 prompt sections + 分带首轮工具面 | 按分类带行动：react 直接产出、spec 先读后改、weak 内路由（每轮近距离引导） |
+| **spec（spec 路由预设）** | 分类 persona（spec/react/weak）+ 完整 prompt sections | **雷霆大思考**：首轮超长思维链（101K 推理 0 行动是其特征，不是缺陷） |
+
+> 选择：安装两个预设之一（Router Standard / Router Spec，见 Usage）。
+> `dev_router_status` 显示当前路由模式。
 
 > This is a research artifact. It encodes a measured property of DeepSeek V4
 > Pro / V4 Flash: model behavior along the persona axis is **not a continuum**
@@ -10,19 +30,56 @@ that picks the right band from the task before the first model request.
 > The router therefore quantizes to the stable regions instead of pretending
 > the axis is continuously tunable.
 
+## v0.3.0 — real-assembly-chain fixes
+
+v0.2.x shipped routing logic that was validated against bare-API probes but
+was broken on the REAL DeepSeek Harness assembly chain. v0.3.0 fixes all of it,
+verified against `@deepseek-ai/dsh-agent-loop` (0.1.0-rc.7) event ordering:
+
+- **First-turn routing actually works** (issue #13): the loop claims the inbox
+  BEFORE assembling the system prompt, and `inbox.claim()` emits the
+  agent-scoped `agent/inbox/claimed` event synchronously — the router captures
+  the first REAL user message there (`source.kind === 'user'` only), so the
+  first request is classified instead of unconditionally falling into weak.
+  (The captured text is CLASSIFIED, not fed to bandOf raw — the old capture
+  path silently mapped every captured message to the spec band.)
+- **Near-field guidance moved to `agent/pre-step`** (issues #34/#36/#55):
+  `session/event` never fires inside agent-plane presets (dsh-scope filters
+  it out of entry-local realms), so the old inbox re-append never delivered
+  guidance — and wherever it did fire, the `next-step` append forced a SECOND
+  model request per user message (the 2× API-call spike). The guide is now
+  inserted into `decision.messages` at `agent/pre-step`: same request as the
+  user message, near-field, cache-neutral, zero extra round-trips.
+- **Fixes**: missing `extractText`/`bandOf` imports in both bootstrap files
+  (#11) — the `session/event` handlers crashed with ReferenceError whenever
+  they did fire; `sessionMode` ignoring plugin-origin messages when pinning
+  the band; `router.test.mjs` import path; preset.yml YAML quoting (#53);
+  subagent-session skip (#5); session-selected model from
+  `assembled.variables` (#9); the RL-standard mode of the spec preset now
+  returns the assembly untouched after the first tool/call (#44).
+- **New**: `router.integration.test.mjs` replays the real claim → assemble →
+  pre-step ordering against the actual bootstrap code.
+
 ## What it does
 
-Reads the session's first user message, classifies the task, and on the first
-model request injects:
+**router-standard**: reads the session's first REAL user message, classifies
+the task (build → react / fix → spec / ambiguous → weak), and on the first
+model request injects the matching persona while keeping the full prompt
+sections; the first-turn core tool surface follows the band
+(spec=read/edit/glob/grep, react=read/write/edit, weak=read/write/edit, each
+plus the platform shell). Weak-band sessions also get a near-field routing
+guide in the SAME request as every real user message.
 
-1. a **persona** matching the reasoning mode (spec plan-first / react doer), and
-2. a **first-turn core tool set** (read-first for spec, write-first for react).
+**router-spec**: same routing core with the deep-think-first branding; keeps
+the v0.2.0 dual-mode code path (`routerMode`), so a copy configured with
+`routerMode: standard` still gets the RL-interface first turn (RL sentence +
+shell/str_replace_editor) with full sections restored after the first durable
+tool/call.
 
 After the first durable tool call the full Standard catalog is exposed and the
 router stops touching anything. The mode is derived from durable session
-events, so resume/reload keeps it. The plan-mode prompt section is preserved
-(only the persona section is replaced), so plan boundaries do not reset the
-model's focus.
+events, so resume/reload keeps it. The plan-mode prompt section is preserved,
+so plan boundaries do not reset the model's focus.
 
 ## The three measured behavior bands
 
@@ -68,16 +125,23 @@ version of that external routing.
 
 ## Usage
 
-Install as a DSH agent preset:
+**Two presets** (v0.2.0): install one or both under `~/.dsh/.agent-presets/`:
 
 ```powershell
+# 标准路由预设（RL 接口还原，默认推荐）
 $target = Join-Path $env:USERPROFILE '.dsh\.agent-presets\router-standard'
-Copy-Item -Recurse .\preset $target
+Copy-Item -Recurse .\preset\router-standard $target
+
+# spec 路由预设（深度思考优先）
+$target = Join-Path $env:USERPROFILE '.dsh\.agent-presets\router-spec'
+Copy-Item -Recurse .\preset\router-spec $target
 # NOTE: installed copies must keep unique module filenames
 # (the loader caches ESM modules by URL; do not overwrite in place)
 ```
 
-Restart DSH, start a new session, pick **Router Standard (experimental)**.
+Restart DSH, start a new session, pick **Router Standard (experimental)**
+(RL-interface, think-act loops) or **Router Spec (experimental)**
+(deep-think-first, the long first-turn chain is the point).
 
 - `dev_router_status` — current mode, band, persona, core tools, override state
 - `dev_router_mode <spec|weak|mixed|react|0-100|0.0-1.0|auto>` — explicit mode

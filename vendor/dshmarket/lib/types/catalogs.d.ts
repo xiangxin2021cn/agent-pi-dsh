@@ -106,8 +106,11 @@ export declare function loadExtra(source: ExtraSource, options?: {
     fresh?: boolean;
     env?: NodeJS.ProcessEnv;
 }): Promise<ExtraResult>;
-/** Whether the policy's `allow` list lets this entry be shown and installed. */
-export declare function entryAllowed(entry: Pick<RegistryPlugin, 'name' | 'npm'>, allow: readonly string[] | null): boolean;
+/** Whether the policy's `allow` / `deny` lists let this entry be shown and installed. */
+export declare function entryAllowed(entry: Pick<RegistryPlugin, 'name' | 'npm'> & {
+    owner?: string | null;
+    url?: string | null;
+}, allow: readonly string[] | null, deny?: readonly string[]): boolean;
 export interface MergeInput {
     /** The public catalog, or null when it is off or failed. */
     publicRegistry: Registry | null;
@@ -118,6 +121,8 @@ export interface MergeInput {
         registry: Registry | null;
     }[];
     allow: readonly string[] | null;
+    /** Glob patterns hidden and blocked even when allowed. */
+    deny?: readonly string[];
     /** The administrator's exact-version pins by npm package name. */
     pins?: Readonly<Record<string, string>>;
 }

@@ -1,8 +1,26 @@
 # IFC/BIM engine boundary
 
-This first implementation uses a separate Python worker and a Node subprocess
-without a shell. It has been exercised against **IfcOpenShell 0.8.5** with Python
-3.13. Configure `AGENT_PI_BIM_PYTHON_PATH` (or the bundle `pythonPath`) to an
+## Lightweight IFC4 export
+
+`rectangularIfc(projectName, components)` in [rectangular-ifc.ts](rectangular-ifc.ts)
+returns an IFC4 STEP string for 1–500 confirmed rectangular components. It uses
+Node's built-in crypto and requires no Python installation. The caller owns the
+output path and file write. Each component has a unique `id` stored in `Tag`,
+explicit metre dimensions and placement, and optional `rotationDegrees` around
+its local Z axis at the minimum corner. The project name and component ID
+determine its stable GlobalId. Optional single-line `sourceEvidence` (up to 1024
+characters) is stored in `Description`. Quantity sets record Length, Width,
+Height and GrossVolume before any deductions.
+
+Both exporters support `IfcWall`, `IfcColumn`, `IfcFooting`, `IfcMember`,
+`IfcBeam`, `IfcSlab` and `IfcBuildingElementProxy`.
+
+## Optional advanced engine
+
+`runBim` uses a separate Python worker and a Node subprocess without a shell.
+It has been exercised against **IfcOpenShell 0.8.5** and **0.9.0.post1** with Python
+3.13. See the [Windows candidate recipe](../../scripts/engineering-runtime.md#optional-ifcopenshell-090post1-candidate).
+Configure `AGENT_PI_BIM_PYTHON_PATH` (or the bundle `pythonPath`) to an
 interpreter that already contains IfcOpenShell and its dependencies. No runtime
 package installation or automatic upgrade occurs. Bundle/runtime distribution
 must include the Python worker and provide the configured interpreter separately.
@@ -22,8 +40,8 @@ reports the actual Python executable, Python version and IfcOpenShell version.
   remain separate. Native QTO is never substituted with computed geometry.
 - `preview`: the same checks plus actual triangle meshes, expressed as local
   `vertices` and `triangles` with an engineering-world `originMeters` per element.
-- `generate`: new IFC4 files containing explicitly sized and positioned
-  rectangular `IfcBeam`, `IfcSlab` or `IfcBuildingElementProxy` objects.
+- `generate`: new IFC4 files containing up to 200 explicitly sized and positioned
+  rectangular components. `query` returns their IFC Description in `description`.
 
 All reading requests require source SHA-256; both runner and worker constrain real
 paths to session cwd. Files outside cwd must be brought into the authorized
@@ -65,7 +83,7 @@ Validation:
 
 ```powershell
 $env:AGENT_PI_BIM_PYTHON_PATH = '<configured-python.exe>'
-node --experimental-strip-types --test packages/engineering-bim/tests/bim.test.ts
+node --experimental-strip-types --test packages/engineering-bim/tests/bim.test.ts packages/engineering-bim/tests/rectangular-ifc.test.ts
 & $env:AGENT_PI_BIM_PYTHON_PATH -B -m unittest discover -s packages/engineering-bim/tests -p test_worker.py -v
 ```
 

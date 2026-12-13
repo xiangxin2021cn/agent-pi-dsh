@@ -11,10 +11,11 @@ import { admissionFacts, setRequestGateSource, setTrustedHostsSource } from "./h
 import { setLauncherInstallAnchorSource } from "./dsh-install.js";
 import { mountMarketRoutes } from "./routes.js";
 import { installDesktopMarketSettings, installMarketSettings } from "./settings.js";
-import { MAX_AUTO_REPAIR_ATTEMPTS } from "./pending-updates.js";
 import { observeStartupRepair } from "./startup-repair-report.js";
 import { modelAccess, registerFindPlugin, setModelAccess } from "./find-plugin.js";
+import { registerMarketActionCards, registerMarketActionCardSkill } from "./action-cards.js";
 import { loadRegistry } from "./registry.js";
+import { setConfigPolicyPath } from "./policy.js";
 import { githubPackageVersionAt } from "./github-install-target.js";
 import { activeRegion } from "./regions.js";
 export const name = 'dsh-market';
@@ -39,6 +40,7 @@ export const Config = z.object({
     allowRestart: editable(z.boolean().loose()),
     maxSnapshots: editable(z.number().loose()),
     findPluginCommand: z.boolean().loose(),
+    policy: z.string().loose(),
     buildEnv: z.dict(z.any()).loose().extra('default', undefined),
 }).loose();
 /**
@@ -226,15 +228,19 @@ export function useTrustedHosts(ctx) {
     // same reason as the authorities above.
     const previousGate = setRequestGateSource(() => {
         const connection = (gateCtx ?? ctx).get('connection');
-        if (typeof connection?.admit === 'function') {
+        if (connection === undefined)
+            return () => 503;
+        if (typeof connection.admit === 'function') {
             return request => {
                 const admission = connection.admit(admissionFacts(request));
+                if (!admission)
+                    return 403;
                 if ('rejection' in admission)
                     return admission.rejection ?? 403;
-                return admission.peer?.principal.kind === 'owner' && !admission.peer.signal.aborted ? undefined : 403;
+                return admission.peer?.principal?.kind === 'owner' && !admission.peer.signal.aborted ? undefined : 403;
             };
         }
-        const gate = connection?.requestRejection;
+        const gate = connection.requestRejection;
         if (typeof gate === 'function') {
             return request => gate.call(connection, request);
         }
@@ -280,11 +286,20 @@ export function useLauncherInstallAnchor(ctx) {
         setLauncherInstallAnchorSource(previous);
     };
 }
+/** Wire an optional `policy` path from cordis.yml into policy resolution and restore on dispose. */
+export function useConfigPolicyPath(path) {
+    const next = typeof path === 'string' && isAbsolute(path.trim()) ? path.trim() : null;
+    const previous = setConfigPolicyPath(next);
+    return () => {
+        setConfigPolicyPath(previous);
+    };
+}
 export function apply(ctx, config) {
     ctx.inject(['webServer', 'loader'], (hostCtx) => {
         const host = hostCtx;
-        // Before any branch mounts: every host-version surface reads detection
-        // through the anchor, so it has to be in place before those exist.
+        // Before any branch mounts: policy resolution and host-version detection
+        // both need their launcher/config inputs ready before routes serve traffic.
+        host.effect(() => useConfigPolicyPath(valueOf(config?.policy)), 'dsh-market: config policy path');
         host.effect(() => useLauncherInstallAnchor(ctx), 'dsh-market: launcher install anchor');
         const desktopProfiles = ctx.get('desktopProfiles');
         if (desktopProfiles === undefined) {
@@ -372,18 +387,19 @@ export function apply(ctx, config) {
                 host.effect(() => {
                     const restoreTrustedHosts = useTrustedHosts(ctx);
                     const startupRepair = observeStartupRepair(profileName, profileDir(profileName, profileDirectory));
-                    const disposeRoutes = mountMarketRoutes(host, { ...resolved, startupRepair: startupRepair.read }, runtime, agentsLookupOf(ctx));
+                    const disposeRoutes = mountMarketRoutes(host, {
+                        ...resolved, startupRepair: startupRepair.read, dismissStartupRepair: startupRepair.dismiss,
+                    }, runtime, agentsLookupOf(ctx));
                     let started = false;
                     const repairTimer = setTimeout(() => {
                         started = true;
                         void runtime.repairPendingUpdates().then(report => {
                             startupRepair.finish(report);
-                            if (report.reinstalled.length === 0 && report.failed.length === 0)
-                                return;
-                            const abandoned = report.abandoned.length === 0
-                                ? ''
-                                : `, ${String(report.abandoned.length)} given up on after ${String(MAX_AUTO_REPAIR_ATTEMPTS)} starts — reinstall from Settings → Plugins: ${report.abandoned.join(', ')}`;
-                            console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(report.failed.length)} still pending${abandoned}`);
+                            // Exhausted updates are logged once by the journal and remain visible in Tasks.
+                            const pending = report.failed.filter(entry => entry.cause !== 'abandoned').length;
+                            if (report.reinstalled.length > 0 || pending > 0) {
+                                console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(pending)} still pending`);
+                            }
                         }, () => { startupRepair.finish(); });
                     }, PENDING_UPDATE_REPAIR_DELAY_MS);
                     repairTimer.unref?.();
@@ -504,6 +520,21 @@ export function apply(ctx, config) {
                 return undefined;
             }
         },
+    });
+    // Native DSH Action Cards (0.2.2+ / 0.2.3-alpha): lets the assistant offer a
+    // clickable community-plugin install card below answers with persistent
+    // decision state. Optional nested inject so older hosts ignore it silently.
+    ctx.inject(['actionCards'], (cardsCtx) => {
+        const actionCards = cardsCtx.actionCards;
+        if (typeof actionCards?.register !== 'function')
+            return;
+        cardsCtx.effect(() => registerMarketActionCards(actionCards, { loadRegistry: () => loadRegistry() }), 'dsh-market: action cards');
+        cardsCtx.inject(['skills'], (skillsCtx) => {
+            const skills = skillsCtx.skills;
+            if (skills === undefined)
+                return;
+            skillsCtx.effect(() => registerMarketActionCardSkill(actionCards, skills), 'dsh-market: action card skill');
+        });
     });
     // `/find-plugin` in the chat. Only hosts that ship the command registry
     // (dsh-commands) offer it; on an older host this never runs and nothing

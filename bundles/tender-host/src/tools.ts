@@ -9,7 +9,7 @@ import {
 } from '../../../packages/business-projects/index.ts'
 import type { BusinessModuleId } from '../../../packages/business-projects/types.ts'
 import { sessionCwd, textResult } from './cwd.ts'
-import { evidencePolicy, forcePassEvidence, forcePassPricingIntel, assessEvidence } from './evidence.ts'
+import { evidencePolicy, assessEvidence } from './evidence.ts'
 import {
   addKbFile,
   findKbClause,
@@ -30,7 +30,6 @@ import { looksLikeKbTransferPath } from './kb-transfer.ts'
 import { listOfficialOutputs, publishOfficialOutput } from './outputs.ts'
 import {
   loadStageState,
-  markForcePass,
   prepareStage,
   inspectBoard,
   completeSetup,
@@ -86,7 +85,7 @@ import { getSessionTemplateBindings, verifySessionTemplateArtifact } from './tem
 type DefineTool = (options: Record<string, unknown>) => unknown
 
 export const tenderStageParameters = {
-  action: { type: 'string', required: true, description: 'prepare | status | check | execution_status | execution_update | complete | complete_stage | resume | force_pass | reset | organize | record_requirement | satisfy_requirement' },
+  action: { type: 'string', required: true, description: 'prepare | status | check | execution_status | execution_update | complete | complete_stage | resume | reset | organize | record_requirement | satisfy_requirement' },
   projectId: { type: 'string', required: true },
   stageId: { type: 'string' },
   module: { type: 'string' },
@@ -159,7 +158,7 @@ export function registerTools(ctx: {
     if (businessTool && options.name !== 'tender_project') {
       if (!context) throw new Error('本会话尚未明确绑定业务项目；子任务需要真实主会话绑定。')
       if ((args.module && args.module !== context.project.module) || (args.projectId && args.projectId !== context.project.projectId)) throw new Error('该工具只允许访问当前主会话已绑定的业务项目。')
-      if (toolOwner(options.name) === 'tender' && (context.project.module === 'china-tender' || !usesTenderControlProfile(context.project))) throw new Error('该工具属于南非投标工作流；当前项目请使用专业工作台能力及共享 tender_workspace。')
+      if (toolOwner(options.name) === 'tender' && (context.project.module === 'china-tender' || !usesTenderControlProfile(context.project))) throw new Error('该工具属于通用投标工作流；当前项目请使用专业工作台能力及共享 tender_workspace。')
       if (options.name === 'tender_workspace' && context.project.module !== 'china-tender' && !usesTenderControlProfile(context.project)) throw new Error('响应工作区需要绑定投标工作流项目。')
       if (child && options.name === 'tender_stage' && !['status', 'check', 'execution_status', 'execution_update'].includes(args.action)) throw new Error('子任务只贡献成果和证据，阶段推进、用户要求与人工决策由主会话处理。')
       args = { ...args, module: context.project.module, projectId: context.project.projectId }
@@ -440,9 +439,9 @@ export function registerTools(ctx: {
 
   tools.register(defineTool({
     name: 'tender_evidence',
-    description: 'Project-characteristic evidence gate: assess gaps, read policy, waive the gate, or force-pass (waive + authorize web diligence on the listed gaps). waive_pricing / force_pass_pricing unlock the BOQ supplier-productivity pack so planning may use web quotes and derived outputs after 《组价依据说明.md》. Never fill characteristic facts from model memory.',
+    description: 'Assess project evidence and read unresolved gaps. Only the user may accept gaps in the workbench. Acceptance never authorizes web access or external action.',
     parameters: {
-      action: { type: 'string', required: true, description: 'assess | status | waive | force_pass | waive_pricing | force_pass_pricing' },
+      action: { type: 'string', required: true, description: 'assess | status' },
       projectId: { type: 'string', required: true },
       text: { type: 'string', description: 'Optional analysis text to scan for named standards' },
     },
@@ -450,12 +449,8 @@ export function registerTools(ctx: {
     async execute(args: Record<string, unknown>, exec: { agent?: { session?: { header?: { cwd?: string } } } }) {
       const cwd = sessionCwd(exec)
       const projectId = String(args.projectId)
-      if (args.action === 'force_pass') return textResult(forcePassEvidence(cwd, projectId, { authorizeWeb: true }))
-      if (args.action === 'waive') return textResult(forcePassEvidence(cwd, projectId))
-      if (args.action === 'waive_pricing' || args.action === 'force_pass_pricing') {
-        return textResult(forcePassPricingIntel(cwd, projectId))
-      }
       if (args.action === 'assess') return textResult(assessEvidence(cwd, projectId, String(args.text ?? '')))
+      if (args.action !== 'status') throw new Error('请由用户在工作台核对并验收缺口。模型无权放行或授权联网。')
       return textResult(evidencePolicy(cwd, projectId))
     },
   }))
@@ -838,7 +833,7 @@ export function registerTools(ctx: {
         })
       }
       if (args.action === 'execution_update') {
-        const stageId = String(args.stageId ?? loadStageState(cwd, projectId)?.stageId ?? '')
+        const stageId = String(args.stageId ?? loadStageState(cwd, projectId, module)?.stageId ?? '')
         const execution = updateProjectExecution(cwd, project, {
           sessionId,
           runId: args.runId ? String(args.runId) : undefined,
@@ -858,8 +853,8 @@ export function registerTools(ctx: {
         if (Array.isArray(args.assignments)) ctx.get?.('longTaskRuntime')?.registerAssignments(cwd, project, sessionId, args.assignments)
         return textResult({ execution, control: executionControlState(cwd, project, sessionId) })
       }
-      if (args.action === 'force_pass') {
-        return textResult(markForcePass(cwd, projectId, args.stageId ? String(args.stageId) : undefined))
+      if (['force_pass', 'accept_stage_gaps', 'review_stage_gaps', 'approve_gate', 'reject_gate'].includes(String(args.action))) {
+        throw new Error('模型不能代替用户作出阶段决策，请用户在工作台核对。')
       }
       if (args.action === 'record_requirement') {
         const task = ctx.get?.('taskGuide')?.read(sessionId)
@@ -886,18 +881,24 @@ export function registerTools(ctx: {
         ))
       }
       if (args.action === 'complete') {
-        return textResult(completeSetup(cwd, project, selectedKnowledgeSlugs))
+        const result = completeSetup(cwd, project, selectedKnowledgeSlugs)
+        if (sessionId && result.dispatch && result.draft) ctx.get?.('longTaskRuntime')?.offer?.(cwd, project, sessionId, result)
+        return textResult(result)
       }
       if (args.action === 'complete_stage') {
-        const stageId = String(args.stageId ?? loadStageState(cwd, projectId)?.stageId ?? '')
+        const stageId = String(args.stageId ?? loadStageState(cwd, projectId, module)?.stageId ?? '')
         if (!stageId) throw new Error('complete_stage 需要 stageId（当前没有进行中的阶段）。')
         return textResult(completeStage(cwd, project, stageId))
       }
       if (args.action === 'resume') {
-        return textResult(resumeUnfinished(cwd, project, selectedKnowledgeSlugs, { sessionId }))
+        const result = resumeUnfinished(cwd, project, selectedKnowledgeSlugs, { sessionId })
+        if (sessionId && result.dispatch && result.draft) ctx.get?.('longTaskRuntime')?.offer?.(cwd, project, sessionId, result)
+        return textResult(result)
       }
       const stageId = String(args.stageId ?? workflowFor(project).stages[0]?.id)
       if (args.action === 'reset' || args.action === 'reset_orchestration') {
+        const current = inspectBoard(cwd, project).stages[stageId]
+        if (current?.status === 'done' || current?.approval) throw new Error('已验收或暂停的阶段只能由用户重新开启。')
         return textResult(resetOrchestration(cwd, project, stageId))
       }
       if (args.action === 'organize' || args.action === 'organize_deliverables') {

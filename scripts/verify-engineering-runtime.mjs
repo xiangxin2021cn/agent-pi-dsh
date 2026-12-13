@@ -6,14 +6,16 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { verifyCadHostCleanRelease } from './cad-host-clean-release.mjs'
 import { verifyCadBrowserDecoderRelease } from './cad-browser-decoder-release.mjs'
+import { verifyCadNativeProduct } from './cad-native-candidate.mjs'
 
 // Run against the actual staged product, not this script's development imports.
 const product = resolve(process.argv[2] || '.')
+const nativeCadCandidate = existsSync(join(product, 'bundles/tender-host/lib/cad-native/CAD-NATIVE-BUILD.json'))
 const require = createRequire(pathToFileURL(join(product, 'bundles/tender-host/package.json')))
 const workspace = mkdtempSync(join(tmpdir(), 'agent-pi-engineering-runtime-'))
 let pdfEngine
 try {
-  for (const name of ['pdfjs-dist/package.json', 'pdf-lib', '@napi-rs/canvas', '@mlightcad/libredwg-web', '@mlightcad/data-model', '@mlightcad/libredwg-converter']) {
+  for (const name of ['pdfjs-dist/package.json', 'pdf-lib', '@napi-rs/canvas', ...(nativeCadCandidate ? [] : ['@mlightcad/libredwg-web', '@mlightcad/data-model', '@mlightcad/libredwg-converter'])]) {
     const rel = relative(realpathSync(product), realpathSync(require.resolve(name)))
     assert.ok(!isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${sep}`), `${name} resolved outside the staged product`)
   }
@@ -39,20 +41,26 @@ try {
   const image = await loadImage(readFileSync(result.imagePath)), canvas = createCanvas(image.width, image.height)
   const context = canvas.getContext('2d'); context.drawImage(image, 0, 0)
   assert.deepEqual([...context.getImageData(100, 220, 1, 1).data], [255, 0, 0, 255])
-  const workers = join(product, 'bundles/tender-web/lib/cad-viewer/workers')
-  assert.ok(existsSync(join(workers, 'libredwg-web.wasm')), 'DWG WASM must ship in the clean viewer workers directory')
-  const cadHost = verifyCadHostCleanRelease(product)
-  const browserDecoder = verifyCadBrowserDecoderRelease(product)
-  const hostDecoder = join(product, 'bundles/tender-host/lib/cad-decoder')
-  const { LibreDwg } = await import(pathToFileURL(join(hostDecoder, 'libredwg-web.mjs')).href)
-  const { default: factory } = await import(pathToFileURL(join(hostDecoder, 'libredwg-wasm-factory.mjs')).href)
-  const libredwg = LibreDwg.createByWasmInstance(await factory({ wasmBinary: readFileSync(join(hostDecoder, 'libredwg-web.wasm')) }))
-  assert.equal(typeof libredwg.dwg_read_data, 'function')
-  const { AcDbDatabase } = require('@mlightcad/data-model')
-  const { AcDbLibreDwgConverter } = require('@mlightcad/libredwg-converter')
-  assert.equal(typeof AcDbLibreDwgConverter, 'function')
-  assert.match(new AcDbDatabase().dxfOut(), /SECTION/)
-  console.log(JSON.stringify({ product, pdf: { text: true, roiPixels: [result.width, result.height], nativeCanvas: true, assets: ['cmaps', 'standard_fonts', 'wasm'] }, cad: { wasmInitialized: true, decoderVersion: cadHost.decoderVersion, browserDecoder, databaseLoaded: true, converterLoaded: true, note: 'DWG conversion accuracy is not asserted by this runtime loading test.' } }, null, 2))
+  let cad
+  if (nativeCadCandidate) {
+    cad = { ...verifyCadNativeProduct(product), note: 'CLI cold loading and artifact integrity are verified; DWG accuracy is checked separately.' }
+  } else {
+    const workers = join(product, 'bundles/tender-web/lib/cad-viewer/workers')
+    assert.ok(existsSync(join(workers, 'libredwg-web.wasm')), 'DWG WASM must ship in the clean viewer workers directory')
+    const cadHost = verifyCadHostCleanRelease(product)
+    const browserDecoder = verifyCadBrowserDecoderRelease(product)
+    const hostDecoder = join(product, 'bundles/tender-host/lib/cad-decoder')
+    const { LibreDwg } = await import(pathToFileURL(join(hostDecoder, 'libredwg-web.mjs')).href)
+    const { default: factory } = await import(pathToFileURL(join(hostDecoder, 'libredwg-wasm-factory.mjs')).href)
+    const libredwg = LibreDwg.createByWasmInstance(await factory({ wasmBinary: readFileSync(join(hostDecoder, 'libredwg-web.wasm')) }))
+    assert.equal(typeof libredwg.dwg_read_data, 'function')
+    const { AcDbDatabase } = require('@mlightcad/data-model')
+    const { AcDbLibreDwgConverter } = require('@mlightcad/libredwg-converter')
+    assert.equal(typeof AcDbLibreDwgConverter, 'function')
+    assert.match(new AcDbDatabase().dxfOut(), /SECTION/)
+    cad = { wasmInitialized: true, decoderVersion: cadHost.decoderVersion, browserDecoder, databaseLoaded: true, converterLoaded: true, note: 'DWG conversion accuracy is not asserted by this runtime loading test.' }
+  }
+  console.log(JSON.stringify({ product, pdf: { text: true, roiPixels: [result.width, result.height], nativeCanvas: true, assets: ['cmaps', 'standard_fonts', 'wasm'] }, cad }, null, 2))
 } finally {
   await pdfEngine?.dispose()
   rmSync(workspace, { recursive: true, force: true })

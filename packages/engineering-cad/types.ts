@@ -19,7 +19,7 @@ export type CadInstance = {
   blockTransform?: CadMatrix
 }
 export type CadIndex = {
-  format: 'dxf'; sourceHash: string; parser: { name: string; version: string; unknownEntities: number; unknownObjects: number }
+  format: 'dxf' | 'dwg'; sourceHash: string; parser: { name: string; version: string; unknownEntities: number; unknownObjects: number }
   units: { insunits: number; name: string; metresPerUnit?: number; measurement?: number; verified: false }
   layers: { name: string; handle?: string; flags: number; off: boolean; frozen: boolean; color?: number }[]
   layouts: { name: string; blockRecordHandle?: string; space: 'model' | 'paper' }[]

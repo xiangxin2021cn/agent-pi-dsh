@@ -5,7 +5,7 @@ description: Use when assessing demand, price formation, logistics, customer con
 
 # Resource Investment Market And Offtake
 
-Use `investment_capability` with `market_offtake` only after `mandate_screening` is ready.
+Read `investment_audit` with action=schema and capability `market_offtake` only after `mandate_screening` is ready.
 
 ## Guardrails
 
@@ -21,6 +21,6 @@ Use `investment_capability` with `market_offtake` only after `mandate_screening`
 2. Record verified findings for `market_demand`, `pricing`, and `offtake`.
 3. Register price and volume assumptions, metrics, downside/base/upside scenarios, and exact evidence.
 4. Record concentration, qualification, logistics, counterparty, and price risks.
-5. Call `investment_capability` with `init` or revision-safe `replace`, then call `validate`.
+5. Use `investment_audit` with action=validate. Supply a JSON string in json with workspace and packs keyed by capability, including upstream data. Save the result with the workpaper.
 
 Report readiness, scenario boundaries, unsupported commercial claims, and audit path. Do not present a forecast as contracted revenue.

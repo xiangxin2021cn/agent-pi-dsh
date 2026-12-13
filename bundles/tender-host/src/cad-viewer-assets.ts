@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { verifyCadBrowserDecoderRelease } from '../../../scripts/cad-browser-decoder-release.mjs'
+import { nativeCadAvailable } from './cad-native.ts'
 
 const CAD_VIEWER_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../tender-web/lib/cad-viewer')
 const PRODUCT_DIR = resolve(CAD_VIEWER_DIR, '../../../..')
@@ -28,8 +29,8 @@ export function cadViewerAssetPath(requestPath: string): string | null {
   const asset = hostDecoder ? name.slice(HOST_DECODER_NAMESPACE.length) : name
   const segments = asset.split('/').filter(Boolean)
   if (segments.some((segment) => segment === '.' || segment === '..')) return null
-  if (hostDecoder && segments.join('/') === 'workers/libredwg-web.wasm') {
-    return verifyCadBrowserDecoderRelease(PRODUCT_DIR)
+  if (hostDecoder && ['workers/libredwg-web.wasm', 'workers/libredwg-parser-worker.js'].includes(segments.join('/'))) {
+    return verifyCadBrowserDecoderRelease(PRODUCT_DIR, segments.join('/'))
   }
   const path = resolve(CAD_VIEWER_DIR, ...segments)
   const escaped = relative(CAD_VIEWER_DIR, path)
@@ -53,5 +54,6 @@ export function readCadViewerAsset(requestPath: string): {
 }
 
 export function cadViewerUrl(cwd: string, path: string): string {
-  return `/api/agent-pi/cad-viewer/${HOST_DECODER_NAMESPACE}index.html?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}`
+  const namespace = nativeCadAvailable() ? '' : HOST_DECODER_NAMESPACE
+  return `/api/agent-pi/cad-viewer/${namespace}index.html?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(path)}`
 }

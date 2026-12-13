@@ -27,11 +27,15 @@ export interface RegistryPlugin {
         peerDependencies: Record<string, string>;
     };
     /**
-     * npm downloads in the last 30 days, when the entry has a published
-     * package. `null`/absent means "no npm package" — a coverage gap, not a
-     * zero — so sorting must not read it as "less popular than 0".
+     * Registry downloads in the last 30 days (npm + npmmirror when available),
+     * when the entry has a published package. `null`/absent means "no npm
+     * package" — a coverage gap, not a zero — so sorting must not read it as
+     * "less popular than 0".
      */
     downloads?: number | null;
+    /** Optional 30-day breakdown between npmjs.org and registry.npmmirror.com. */
+    downloadsNpm?: number | null;
+    downloadsNpmmirror?: number | null;
     /** Source-reported download window (YYYY-MM-DD), not lifetime totals. */
     downloadsStart?: string | null;
     downloadsEnd?: string | null;
@@ -149,6 +153,13 @@ export declare function pluginPreviousNpm(plugin: Pick<RegistryPlugin, 'name' | 
  * unconditional request. Earlier callers can still receive their own result.
  */
 export declare function forgetCatalog(): void;
+/**
+ * Drop only the in-memory snapshot, leaving the disk copy in place.
+ *
+ * Tests use this to stand in for a process restart. {@link forgetCatalog}
+ * also deletes the disk copy, which is what a user retry must do.
+ */
+export declare function resetServedMemoryForTests(): void;
 /** Every source failed (or the only one did): the message for the page, and what each source said. */
 export declare class CatalogLoadError extends Error {
     readonly sources: SourceInfo[];

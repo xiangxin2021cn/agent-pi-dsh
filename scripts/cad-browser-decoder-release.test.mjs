@@ -19,9 +19,11 @@ function fixture(t) {
   return root
 }
 
-test('browser binding keeps the complete clean viewer and returns only the reviewed host WASM', t => {
+test('browser binding keeps the complete clean viewer and returns the matching host worker and WASM', t => {
   const root = fixture(t)
   assert.equal(verifyCadBrowserDecoderRelease(root), join(root, binding.patched.wasm.path))
+  assert.equal(verifyCadBrowserDecoderRelease(root, 'workers/libredwg-parser-worker.js'), join(root, binding.patched.worker.path))
+  assert.throws(() => verifyCadBrowserDecoderRelease(root, '../worker.js'))
   assert.notDeepEqual(readFileSync(join(root, binding.patched.wasm.path)), readFileSync(join(root, binding.base.wasm.path)))
 })
 
@@ -30,6 +32,7 @@ for (const [label, path] of [
   ['clean browser worker', binding.base.worker.path],
   ['clean WASM', binding.base.wasm.path],
   ['patched host manifest', binding.patched.manifest.path],
+  ['paired worker', binding.patched.worker.path],
   ['patched host WASM', binding.patched.wasm.path],
   ['patched corresponding source', 'bundles/tender-host/lib/cad-decoder/' + binding.patched.sourceArchive.path],
 ]) {

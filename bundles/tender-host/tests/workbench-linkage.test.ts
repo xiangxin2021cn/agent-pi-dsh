@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { createBusinessProject } from '../../../packages/business-projects/index.ts'
 import { businessContextForAgent, registerBusinessActivation } from '../src/business-activation.ts'
-import { approvalStageFingerprint, bindProjectSession, completeSetup, decideApprovalStage, inspectBoard, loadBoard, prepareStage, recordHumanStageDecision, recordProjectUserRequirement, saveBoard, setProjectUserRequirementStatus, stageAvailability } from '../src/orchestration.ts'
+import { acceptStageGaps, reviewStageGaps, approvalStageFingerprint, bindProjectSession, completeSetup, decideApprovalStage, inspectBoard, loadBoard, prepareStage, recordHumanStageDecision, recordProjectUserRequirement, saveBoard, setProjectUserRequirementStatus, stageAvailability } from '../src/orchestration.ts'
 import { officialStageDir } from '../src/outputs.ts'
 import { restoreSetupSource, setupSourceStatus } from '../src/setup-restore.ts'
 import { loadStageMemorySnapshot } from '../src/stage-memory.ts'
@@ -26,6 +26,17 @@ function fixture(t: { after(fn: () => void): unknown }, sourceName = 'tender.txt
   return { cwd, source, project }
 }
 
+function advanceToDecision(f: ReturnType<typeof fixture>) {
+  completeSetup(f.cwd, f.project)
+  const analysis = 'tender-document-analysis'
+  const dir = officialStageDir(f.cwd, f.project.projectId, analysis)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, '投标分析底稿.md'), '# 投标分析底稿\n- 资格要求已核实，担保要求尚待核实。')
+  const review = reviewStageGaps(f.cwd, f.project, analysis)
+  const result = acceptStageGaps(f.cwd, f.project, analysis, review.fingerprint)
+  assert.equal(result.board.currentStageId, 'bid-risk-decision')
+}
+
 function memo(cwd: string, projectId: string) {
   const path = join(officialStageDir(cwd, projectId, 'bid-risk-decision'), '投标决策与重大风险评估.md')
   mkdirSync(join(path, '..'), { recursive: true })
@@ -41,7 +52,7 @@ test('setup cannot claim an unparsed PDF is aligned; the real source hash invali
   const legacy = initial.board
   legacy.stages['project-setup']!.status = 'done'
   legacy.stages['project-setup']!.tasks.forEach(task => { task.status = 'done' })
-  assert.equal(stageAvailability(f.cwd, f.project, legacy)['bid-risk-decision']?.canPrepare, false)
+  assert.equal(stageAvailability(f.cwd, f.project, legacy)['tender-document-analysis']?.canPrepare, false)
   const restore = await restoreSetupSource(f.cwd, f.project.projectId, f.source, { ingest: async () => ({ markdown: '# Qualification\n\n' + 'Required qualification and deadline.\n'.repeat(8), contentList: [{ type: 'text', text: 'Qualification', page_idx: 0 }], partCount: 1, via: 'local', route: 'local', ocr: false }) })
   assert.equal(setupSourceStatus(f.cwd, f.project.projectId, f.source, [restore]).extracted, true)
   const complete = completeSetup(f.cwd, f.project)
@@ -50,25 +61,25 @@ test('setup cannot claim an unparsed PDF is aligned; the real source hash invali
   const current = setupSourceStatus(f.cwd, f.project.projectId, f.source, [restore])
   assert.equal(current.extracted, false)
   assert.match(current.reason || '', /变更|一致|变化|改变/)
-  assert.equal(stageAvailability(f.cwd, f.project)['bid-risk-decision']?.canPrepare, false)
+  assert.equal(stageAvailability(f.cwd, f.project)['tender-document-analysis']?.canPrepare, false)
 })
 
 test('a blocked later stage preserves the actual current stage and existing work', t => {
   const f = fixture(t)
   completeSetup(f.cwd, f.project)
   const board = loadBoard(f.cwd, f.project.projectId)
-  board.stages['tender-document-analysis'] = { stageId: 'tender-document-analysis', status: 'running', tasks: [{ id: 'existing', title: 'Existing analysis', status: 'running' }], updatedAt: board.updatedAt }
+  board.stages['bid-risk-decision'] = { stageId: 'bid-risk-decision', status: 'running', tasks: [{ id: 'existing', title: 'Existing analysis', status: 'running' }], updatedAt: board.updatedAt }
   saveBoard(f.cwd, board)
-  const result = prepareStage(f.cwd, f.project, 'tender-document-analysis')
+  const result = prepareStage(f.cwd, f.project, 'bid-risk-decision')
   assert.ok(result.blocked)
-  assert.equal(result.board.currentStageId, 'bid-risk-decision')
-  assert.equal(result.board.stages['tender-document-analysis']?.tasks[0]?.id, 'existing')
+  assert.equal(result.board.currentStageId, 'tender-document-analysis')
+  assert.equal(result.board.stages['bid-risk-decision']?.tasks[0]?.id, 'existing')
   assert.equal(stageAvailability(f.cwd, f.project)['boq-five-step-pricing']?.canPrepare, false)
 })
 
 test('actual explicit human bid confirmation approves the real gate once and accepts implemented work', t => {
   const f = fixture(t)
-  completeSetup(f.cwd, f.project)
+  advanceToDecision(f)
   const path = memo(f.cwd, f.project.projectId)
   const requirement = recordProjectUserRequirement(f.cwd, f.project, { sessionId: 'main', messageId: 'human-work', text: '分析商务风险' }).requirement
   setProjectUserRequirementStatus(f.cwd, f.project, requirement.id, 'implemented', { evidencePaths: [path] })
@@ -80,17 +91,17 @@ test('actual explicit human bid confirmation approves the real gate once and acc
   assert.equal(board.stages['bid-risk-decision']?.approval?.source?.text, input.text)
   assert.equal(board.stages['bid-risk-decision']?.approval?.source?.messageId, input.messageId)
   assert.deepEqual(listUserRequirements(f.cwd, f.project).map(row => [row.text, row.status]), [['分析商务风险', 'accepted']])
-  const next = prepareStage(f.cwd, f.project, 'tender-document-analysis')
+  const next = prepareStage(f.cwd, f.project, 'pricing-basis-freeze')
   assert.equal(next.blocked, undefined)
   const replay = recordHumanStageDecision(f.cwd, f.project, input)
   assert.equal(replay.handled, true)
   assert.equal(replay.replay, true)
-  assert.equal(loadBoard(f.cwd, f.project.projectId).currentStageId, 'tender-document-analysis')
+  assert.equal(loadBoard(f.cwd, f.project.projectId).currentStageId, 'pricing-basis-freeze')
 })
 
 test('research permission, conditional text and an unbound session cannot approve; missing actual results remain blocked', t => {
   const f = fixture(t)
-  completeSetup(f.cwd, f.project)
+  advanceToDecision(f)
   for (const text of ['允许网络数据作为单价和工效研究依据', '如果风险可控就确定投标', '不是确定投标']) assert.equal(recordHumanStageDecision(f.cwd, f.project, { sessionId: 'main', messageId: text, text }).handled, false)
   assert.equal(recordHumanStageDecision(f.cwd, f.project, { sessionId: 'unbound', messageId: 'foreign', text: '确定投标，按计划推进' }).handled, false)
   const blocked = recordHumanStageDecision(f.cwd, f.project, { sessionId: 'main', messageId: 'missing-report', text: '确定投标，按计划推进' })
@@ -102,7 +113,7 @@ test('research permission, conditional text and an unbound session cannot approv
 
 test('a short affirmative continuation phrase is still an explicit human decision', t => {
   const f = fixture(t)
-  completeSetup(f.cwd, f.project)
+  advanceToDecision(f)
   memo(f.cwd, f.project.projectId)
   const result = recordHumanStageDecision(f.cwd, f.project, { sessionId: 'main', messageId: 'explicit-and-continue', text: '确认投标并继续' })
   assert.equal(result.handled, true)
@@ -111,7 +122,7 @@ test('a short affirmative continuation phrase is still an explicit human decisio
 
 test('approval fingerprints ignore polling, own approval and future increments; changed frozen evidence blocks dependants', t => {
   const f = fixture(t)
-  completeSetup(f.cwd, f.project)
+  advanceToDecision(f)
   const path = memo(f.cwd, f.project.projectId)
   const before = approvalStageFingerprint(f.cwd, f.project, 'bid-risk-decision')
   inspectBoard(f.cwd, f.project)
@@ -121,19 +132,19 @@ test('approval fingerprints ignore polling, own approval and future increments; 
   assert.equal(approvalStageFingerprint(f.cwd, f.project, 'bid-risk-decision'), before)
   decideApprovalStage(f.cwd, f.project, 'bid-risk-decision', 'approved')
   assert.equal(approvalStageFingerprint(f.cwd, f.project, 'bid-risk-decision'), before)
-  prepareStage(f.cwd, f.project, 'tender-document-analysis')
-  const future = join(officialStageDir(f.cwd, f.project.projectId, 'tender-document-analysis'), '后续分析.md')
+  prepareStage(f.cwd, f.project, 'pricing-basis-freeze')
+  const future = join(officialStageDir(f.cwd, f.project.projectId, 'pricing-basis-freeze'), '后续报价.md')
   mkdirSync(join(future, '..'), { recursive: true })
   writeFileSync(future, 'Unrelated later phase discovery.\n'.repeat(8))
   assert.equal(approvalStageFingerprint(f.cwd, f.project, 'bid-risk-decision'), before)
-  assert.equal(stageAvailability(f.cwd, f.project)['tender-document-analysis']?.canPrepare, true)
+  assert.equal(stageAvailability(f.cwd, f.project)['pricing-basis-freeze']?.canPrepare, true)
   writeFileSync(path, readFileSync(path, 'utf8') + '\n新增实质风险：关键资质不满足。')
   assert.notEqual(approvalStageFingerprint(f.cwd, f.project, 'bid-risk-decision'), before)
   const availability = stageAvailability(f.cwd, f.project)
   assert.equal(loadStageMemorySnapshot(f.cwd, f.project).stages['bid-risk-decision']?.status, 'stale')
   assert.equal(availability['bid-risk-decision']?.approved, false)
-  assert.equal(availability['tender-document-analysis']?.canPrepare, false)
-  assert.match(availability['tender-document-analysis']?.reason || '', /前序阶段/)
+  assert.equal(availability['pricing-basis-freeze']?.canPrepare, false)
+  assert.match(availability['pricing-basis-freeze']?.reason || '', /前序阶段/)
 })
 
 test('actual project binding lifts the original agent tool scope before the next same-turn tool', async t => {
@@ -216,9 +227,10 @@ test('declared completion and a JSON report cannot substitute for the missing cu
 
 test('final approval availability and the decision action agree on actual orphan citations and missing files', t => {
   const f = fixture(t)
-  completeSetup(f.cwd, f.project)
-  const board = loadBoard(f.cwd, f.project.projectId)
-  for (const stage of WORKFLOWS.tender.stages) board.stages[stage.id] = { stageId: stage.id, status: stage.id === 'submission-compliance-freeze' ? 'running' : 'done', tasks: [], updatedAt: board.updatedAt, completedAt: stage.id === 'submission-compliance-freeze' ? undefined : board.updatedAt }
+  advanceToDecision(f)
+  memo(f.cwd, f.project.projectId)
+  const board = decideApprovalStage(f.cwd, f.project, 'bid-risk-decision', 'approved').board
+  for (const stage of WORKFLOWS.tender.stages.slice(3)) board.stages[stage.id] = { stageId: stage.id, status: stage.id === 'submission-compliance-freeze' ? 'running' : 'done', tasks: [], updatedAt: board.updatedAt, completedAt: stage.id === 'submission-compliance-freeze' ? undefined : board.updatedAt }
   board.currentStageId = 'submission-compliance-freeze'
   saveBoard(f.cwd, board)
   const summary = join(officialStageDir(f.cwd, f.project.projectId, 'submission-compliance-freeze'), '投标提交合规与冻结记录.md')

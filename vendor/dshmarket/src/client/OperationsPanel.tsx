@@ -67,6 +67,7 @@ export interface OperationsPanelProps {
   /** A successful inventory read from this mount, restricted to present packages. */
   currentInstalled?: Readonly<Record<string, string>> | undefined
   startupRepairEntries?: readonly StartupRepairEntry[] | undefined
+  onDismissStartupRepair?: (name: string, repairId: string) => Promise<void>
   checkoutRecoveryEntries?: readonly CheckoutRecoveryEntry[] | undefined
   open: boolean
   /** Owned by the parent: a card's "cannot install" marker raises the panel. */
@@ -260,6 +261,36 @@ function statusLine(t: Translate, lang: 'zh' | 'en', record: OperationRecord, ah
   }
 }
 
+function StartupRepairRow({ entry, t, dismiss }: {
+  entry: StartupRepairEntry
+  t: Translate
+  dismiss: OperationsPanelProps['onDismissStartupRepair']
+}) {
+  const [status, setStatus] = useState<'idle' | 'clearing' | 'failed'>('idle')
+  const repairId = entry.state === 'abandoned' ? entry.repairId : undefined
+  return (
+    <div className={css.opRow}>
+      <div className={css.opMain}>
+        <div className={css.opName} title={entry.name}>{entry.name}</div>
+        <div className={css.opStatus}>{t(entry.state === 'pending'
+          ? repairCauses[entry.cause] ?? 'startupRepairUnknown' : repairStates[entry.state])}</div>
+        {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && entry.cause !== 'kept-old' && (
+          <div className={css.opStatus}>{t('startupRepairPending')}</div>
+        )}
+        {status === 'failed' && <div role="alert" className={`${css.opStatus} ${css.opStatusBad}`}>{t('startupRepairClearFailed')}</div>}
+      </div>
+      {repairId && dismiss && (
+        <div className={css.opActions}>
+          <Button variant="ghost" size="sm" disabled={status === 'clearing'} onClick={() => {
+            setStatus('clearing')
+            void dismiss(entry.name, repairId).then(() => setStatus('idle'), () => setStatus('failed'))
+          }}>{t('startupRepairClear')}</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function OperationsPanel(props: OperationsPanelProps) {
   const { t, records, open, startupRepairEntries = [], checkoutRecoveryEntries = [] } = props
   const hasStartupRepair = startupRepairEntries.length > 0
@@ -402,16 +433,8 @@ export function OperationsPanel(props: OperationsPanelProps) {
             <section aria-label={t('startupRepairTitle')}>
               <div className={css.opRepairTitle}>{t('startupRepairTitle')}</div>
               {startupRepairEntries.map(entry => (
-                <div key={entry.name} className={css.opRow}>
-                  <div className={css.opMain}>
-                    <div className={css.opName} title={entry.name}>{entry.name}</div>
-                    <div className={css.opStatus}>{t(entry.state === 'pending'
-                      ? repairCauses[entry.cause] ?? 'startupRepairUnknown' : repairStates[entry.state])}</div>
-                    {entry.state === 'pending' && entry.cause !== 'version-changed' && entry.cause !== 'abandoned' && entry.cause !== 'kept-old' && (
-                      <div className={css.opStatus}>{t('startupRepairPending')}</div>
-                    )}
-                  </div>
-                </div>
+                <StartupRepairRow key={entry.state === 'abandoned' ? entry.repairId ?? entry.name : entry.name}
+                  entry={entry} t={t} dismiss={props.onDismissStartupRepair} />
               ))}
             </section>
           )}

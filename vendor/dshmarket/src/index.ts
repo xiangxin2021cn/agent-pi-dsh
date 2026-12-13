@@ -13,11 +13,12 @@ import { admissionFacts, setRequestGateSource, setTrustedHostsSource } from './h
 import { setLauncherInstallAnchorSource } from './dsh-install.ts'
 import { mountMarketRoutes, type HostPluginActivation, type MarketConfig, type MarketHost } from './routes.ts'
 import { installDesktopMarketSettings, installMarketSettings } from './settings.ts'
-import { MAX_AUTO_REPAIR_ATTEMPTS } from './pending-updates.ts'
 import { observeStartupRepair } from './startup-repair-report.ts'
 import type { AgentsServiceLike } from './agents.ts'
 import { modelAccess, registerFindPlugin, setModelAccess, type CommandsServiceLike, type LlmLike, type ModelSelectionLike } from './find-plugin.ts'
+import { registerMarketActionCards, registerMarketActionCardSkill, type ActionCardsServiceLike, type SkillsServiceLike } from './action-cards.ts'
 import { loadRegistry } from './registry.ts'
+import { setConfigPolicyPath } from './policy.ts'
 import { githubPackageVersionAt } from './github-install-target.ts'
 import { activeRegion } from './regions.ts'
 
@@ -34,8 +35,11 @@ export const name = 'dsh-market'
  */
 const PENDING_UPDATE_REPAIR_DELAY_MS = 8_000
 
-/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. */
-export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>> & { findPluginCommand?: boolean }
+/** Optional cordis.yml configuration; profile defaults to `web`. `findPluginCommand: false` keeps `/find-plugin` out of the slash menu. `policy` names an absolute policy.json path below env and OS admin locations. */
+export type Config = Partial<Pick<MarketConfig, 'profile' | 'allowRestart' | 'maxSnapshots' | 'buildEnv'>> & {
+  findPluginCommand?: boolean
+  policy?: string
+}
 
 /** A field the form may edit; newer hosts hand one back as a live reference (#1144). */
 const editable = <S>(schema: S): S => (schema as { extra(key: string, value: unknown): S }).extra('volatile', true)
@@ -50,6 +54,7 @@ export const Config = z.object({
   allowRestart: editable(z.boolean().loose()),
   maxSnapshots: editable(z.number().loose()),
   findPluginCommand: z.boolean().loose(),
+  policy: z.string().loose(),
   buildEnv: z.dict(z.any()).loose().extra('default', undefined),
 }).loose()
 
@@ -271,14 +276,16 @@ export function useTrustedHosts(ctx: Context): () => void {
   // same reason as the authorities above.
   const previousGate = setRequestGateSource(() => {
     const connection = (gateCtx ?? ctx).get('connection') as { requestRejection?: unknown; admit?: (request: unknown) => { rejection?: number; peer?: { principal: { kind: string }; signal: AbortSignal } } } | undefined
-    if (typeof connection?.admit === 'function') {
+    if (connection === undefined) return () => 503
+    if (typeof connection.admit === 'function') {
       return request => {
         const admission = connection.admit!(admissionFacts(request))
+        if (!admission) return 403
         if ('rejection' in admission) return admission.rejection ?? 403
-        return admission.peer?.principal.kind === 'owner' && !admission.peer.signal.aborted ? undefined : 403
+        return admission.peer?.principal?.kind === 'owner' && !admission.peer.signal.aborted ? undefined : 403
       }
     }
-    const gate = connection?.requestRejection
+    const gate = connection.requestRejection
     if (typeof gate === 'function') {
       return request => (gate as (request: unknown) => number | undefined).call(connection, request)
     }
@@ -326,11 +333,21 @@ export function useLauncherInstallAnchor(ctx: Context): () => void {
   }
 }
 
+/** Wire an optional `policy` path from cordis.yml into policy resolution and restore on dispose. */
+export function useConfigPolicyPath(path: unknown): () => void {
+  const next = typeof path === 'string' && isAbsolute(path.trim()) ? path.trim() : null
+  const previous = setConfigPolicyPath(next)
+  return () => {
+    setConfigPolicyPath(previous)
+  }
+}
+
 export function apply(ctx: Context, config?: Config): void {
   ctx.inject(['webServer', 'loader'], (hostCtx: Context) => {
     const host = hostCtx as unknown as MarketEffectHost
-    // Before any branch mounts: every host-version surface reads detection
-    // through the anchor, so it has to be in place before those exist.
+    // Before any branch mounts: policy resolution and host-version detection
+    // both need their launcher/config inputs ready before routes serve traffic.
+    host.effect(() => useConfigPolicyPath(valueOf(config?.policy)), 'dsh-market: config policy path')
     host.effect(() => useLauncherInstallAnchor(ctx), 'dsh-market: launcher install anchor')
     const desktopProfiles = ctx.get('desktopProfiles') as DesktopProfilesLike | undefined
     if (desktopProfiles === undefined) {
@@ -423,17 +440,19 @@ export function apply(ctx: Context, config?: Config): void {
         host.effect(() => {
           const restoreTrustedHosts = useTrustedHosts(ctx)
           const startupRepair = observeStartupRepair(profileName, profileDir(profileName, profileDirectory))
-          const disposeRoutes = mountMarketRoutes(host, { ...resolved, startupRepair: startupRepair.read }, runtime, agentsLookupOf(ctx))
+          const disposeRoutes = mountMarketRoutes(host, {
+            ...resolved, startupRepair: startupRepair.read, dismissStartupRepair: startupRepair.dismiss,
+          }, runtime, agentsLookupOf(ctx))
           let started = false
           const repairTimer = setTimeout(() => {
             started = true
             void runtime.repairPendingUpdates().then(report => {
               startupRepair.finish(report)
-              if (report.reinstalled.length === 0 && report.failed.length === 0) return
-              const abandoned = report.abandoned.length === 0
-                ? ''
-                : `, ${String(report.abandoned.length)} given up on after ${String(MAX_AUTO_REPAIR_ATTEMPTS)} starts — reinstall from Settings → Plugins: ${report.abandoned.join(', ')}`
-              console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(report.failed.length)} still pending${abandoned}`)
+              // Exhausted updates are logged once by the journal and remain visible in Tasks.
+              const pending = report.failed.filter(entry => entry.cause !== 'abandoned').length
+              if (report.reinstalled.length > 0 || pending > 0) {
+                console.warn(`dsh-market: ${String(report.reinstalled.length)} interrupted update(s) reinstalled, ${String(pending)} still pending`)
+              }
             }, () => { startupRepair.finish() })
           }, PENDING_UPDATE_REPAIR_DELAY_MS)
           repairTimer.unref?.()
@@ -550,6 +569,26 @@ export function apply(ctx: Context, config?: Config): void {
       const config = ctx.get('agentDefaultModel') as { currentSelection(): ModelSelectionLike } | undefined
       try { return config?.currentSelection() } catch { return undefined }
     },
+  })
+
+  // Native DSH Action Cards (0.2.2+ / 0.2.3-alpha): lets the assistant offer a
+  // clickable community-plugin install card below answers with persistent
+  // decision state. Optional nested inject so older hosts ignore it silently.
+  ctx.inject(['actionCards'], (cardsCtx: Context) => {
+    const actionCards = (cardsCtx as unknown as { actionCards?: ActionCardsServiceLike }).actionCards
+    if (typeof actionCards?.register !== 'function') return
+    ;(cardsCtx as unknown as MarketEffectHost).effect(
+      () => registerMarketActionCards(actionCards, { loadRegistry: () => loadRegistry() }),
+      'dsh-market: action cards',
+    )
+    cardsCtx.inject(['skills'], (skillsCtx: Context) => {
+      const skills = (skillsCtx as unknown as { skills?: SkillsServiceLike }).skills
+      if (skills === undefined) return
+      ;(skillsCtx as unknown as MarketEffectHost).effect(
+        () => registerMarketActionCardSkill(actionCards, skills),
+        'dsh-market: action card skill',
+      )
+    })
   })
 
   // `/find-plugin` in the chat. Only hosts that ship the command registry

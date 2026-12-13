@@ -68,7 +68,7 @@ const nativeClient = [
   '}',
   'var inject = ["slots", "locale", "conversation", "uiConversation"];',
   'id: "univer-turn-preview",',
-  'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+  ['0.6.2', '0.7.0'].includes(pin.version) ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
   'name: "plugins.bundle.config",',
   '',
 ].join('\n')
@@ -183,15 +183,13 @@ test('profile migration removes only a missing product link and preserves an npm
   assert.equal(unrelatedFileInstall['dsh-univer-office'], 'file:C:\\user%package\\dsh-univer-office')
 })
 
-test('market describes the bundled official Office without the obsolete rc.1 exclusion', () => {
+test('mainline market offers Office on demand without claiming preinstallation', () => {
   const registry = applyAgentPiUniverPolicy({ updated: 'test', count: 0, categories: {}, plugins: [] })
   const plugin = registry.plugins.find(entry => entry.name === 'dsh-univer-office')
   assert.ok(plugin)
-  assert.match(plugin.description.zh, /预装|内置/)
-  assert.match(plugin.description.en, /bundled|preinstalled/i)
-  assert.ok(plugin.description.zh.includes(pin.version))
-  assert.ok(plugin.description.en.includes(pin.version))
-  assert.doesNotMatch(plugin.description.zh + plugin.description.en, /rc\.1|待验证|pending verification|不预装|not preinstalled/i)
+  assert.match(plugin.description.zh, /按需安装/)
+  assert.match(plugin.description.en, /on demand/i)
+  assert.doesNotMatch(plugin.description.zh + plugin.description.en, /预装|内置|bundled|preinstalled/i)
   assert.equal(registry.count, 1)
 })
 

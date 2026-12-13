@@ -22,6 +22,8 @@ import {
   refreshSourceBriefsAfterRestore,
   completeSetup,
   completeStage,
+  reviewStageGaps,
+  acceptStageGaps,
   decideApprovalStage,
   approvalStageFingerprint,
   markDispatched,
@@ -51,7 +53,8 @@ import {
   saveWorkspaceText,
 } from './preview-export.ts'
 import { cadViewerUrl, readCadViewerAsset } from './cad-viewer-assets.ts'
-import { convertDwgToDxf } from './cad-convert.ts'
+import { prepareCadSource } from './cad-convert.ts'
+import { runNativeCad, scopedCadPath } from './cad-native.ts'
 import { isProjectPlan, readProjectPlan, exportProjectPlan } from './project-plan.mjs'
 import { inspectPricingSave } from './pricing-recalc.ts'
 import { optimizePromptWithLlm, type LlmStreamRuntime } from './prompt-optimize.ts'
@@ -765,6 +768,23 @@ export function attachHttp(ctx: {
           return
         }
 
+        if (req.method === 'POST' && url.pathname === '/api/agent-pi/engineering/drawing-model') {
+          assertHumanSkillRequest(req)
+          const projectId = url.searchParams.get('projectId')
+          const sessionId = url.searchParams.get('sessionId')
+          const project = projectId ? getBusinessProject(cwd, 'engineering', projectId) : null
+          const bound = sessionId ? ctx.getAgent?.(sessionId)?.session?.header?.cwd : null
+          if (projectId ? !project : !sessionId || !bound || resolve(bound) !== resolve(cwd)) {
+            send(res, 403, { error: '请打开当前工作区的工程项目或会话。' })
+            return
+          }
+          const { drawingModel } = await import('../../engineering/src/drawing-model.ts')
+          const body = JSON.parse(await readBody(req))
+          const scope = project ? 'engineering:' + project.projectId : 'session:' + sessionId
+          send(res, 200, await drawingModel(cwd, scope, body))
+          return
+        }
+
         if (req.method === 'GET' && url.pathname === '/api/agent-pi/workbench') {
           send(res, 200, workbenchSnapshot(cwd, url.searchParams.get('module') ?? undefined))
           return
@@ -921,7 +941,7 @@ export function attachHttp(ctx: {
               terminalDeliverables: body.terminalDeliverables,
             })
           }
-          if (usesTenderControlProfile(module)) {
+          if (usesTenderControlProfile(updated)) {
             registerProjectSources(cwd, projectId, { title: updated.name, inputPaths: updated.inputPaths })
           }
           changedProject = { cwd, projectId, module }
@@ -1020,7 +1040,17 @@ export function attachHttp(ctx: {
             send(res, 200, { ...updated, project: projectSnapshot(cwd, project) })
             return
           }
+          if (action === 'review_stage_gaps') {
+            send(res, 200, reviewStageGaps(cwd, project, stageId))
+            return
+          }
+          if (action === 'accept_stage_gaps') {
+            const accepted = acceptStageGaps(cwd, project, stageId, String(body.approvalFingerprint ?? ''))
+            send(res, 200, { ...accepted, project: projectSnapshot(cwd, project) })
+            return
+          }
           if (action === 'force_pass') {
+            if (!usesTenderControlProfile(project)) throw new Error('缺件放行只适用于通用投标。')
             send(res, 200, { state: markForcePass(cwd, projectId, stageId), project: projectSnapshot(cwd, project) })
             return
           }
@@ -1202,9 +1232,27 @@ export function attachHttp(ctx: {
           return
         }
 
+        if (req.method === 'GET' && url.pathname === '/api/agent-pi/cad/native-preview') {
+          const path = scopedCadPath(cwd, url.searchParams.get('path') || '')
+          const { stdout, stderr } = await runNativeCad('--svg', path)
+          const diagnostics = JSON.parse(stderr.toString('utf8').trim() || '{}') as Record<string, number>
+          res.writeHead(200, {
+            'content-type': 'image/svg+xml; charset=utf-8',
+            'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            'content-length': stdout.length,
+            'cache-control': 'no-store',
+            'x-content-type-options': 'nosniff',
+            'x-cad-preview-warnings': String(diagnostics.Warning || 0),
+            'x-cad-preview-unsupported': String(diagnostics.NotImplemented || 0),
+            'x-cad-preview-unrendered-dimensions': String(diagnostics.EmptyDimensionGraphics || 0),
+          })
+          res.end(stdout)
+          return
+        }
+
         if (req.method === 'POST' && url.pathname === '/api/agent-pi/cad/convert') {
           const input = JSON.parse(await readBody(req) || '{}')
-          send(res, 200, await convertDwgToDxf(cwd, String(input.path || '')))
+          send(res, 200, await prepareCadSource(cwd, String(input.path || '')))
           return
         }
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +25,17 @@ test('pricing local-intel fixtures clear the mechanical bar', () => {
   assert.equal(status.ok, true, status.shortGaps)
   assert.equal(status.rfqs.length, 1)
   assert.match(status.rfqs[0]!.fileName, /RFQ-01-diesel/)
+})
+
+test('RFQs follow the project language and still require specification and quantity', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ap-intel-rfq-'))
+  writePricingIntelFixtures(dir)
+  writeFileSync(join(dir, '询价单总表.md'), 'RFQ-01: equipment rental')
+  const rfq = join(dir, '询价单', 'RFQ-01-diesel.md')
+  writeFileSync(rfq, 'Specification: diesel 50 ppm. Quantity: 500 L.')
+  assert.equal(assessPricingLocalIntel(dir).ok, true)
+  writeFileSync(rfq, 'Specification: diesel 50 ppm.')
+  assert.equal(assessPricingLocalIntel(dir).ok, false)
 })
 
 test('RFQ fixture is bilingual and diligence mentions AnySearch', () => {

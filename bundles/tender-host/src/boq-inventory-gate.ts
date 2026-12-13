@@ -297,7 +297,7 @@ export function boqInventoryApplies(stageId: string): boolean {
 }
 
 export function boqInventoryRejectReason(gate: BoqInventoryGate): string {
-  return `实际工程量清单未完成全量核对，不得结束招标文件解析：${gate.shortGaps}。必须从已登记的 BOQ 文件抽出全部可识别真实行，写入 tender_capability replace boq_reconciliation，并在《${BOQ_INVENTORY_MEMO}》点名代表性清单号。没有清单或只做局部样本的项目不能过解析关；特征门 / force_pass 不能放行这一条。`
+  return `实际工程量清单未完成全量核对，不得结束招标文件解析：${gate.shortGaps}。必须从已登记的 BOQ 文件抽出全部可识别真实行，写入 tender_capability replace boq_reconciliation，并在《${BOQ_INVENTORY_MEMO}》点名代表性清单号。没有清单或只做局部样本时，特征门 / force_pass 不能认定全量核对完成。记录未覆盖范围，用户可在工作台「核对缺口并继续」。`
 }
 
 export function renderBoqInventoryBlock(gate: BoqInventoryGate): string {

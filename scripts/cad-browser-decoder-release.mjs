@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { verifyCadHostCleanRelease } from './cad-host-clean-release.mjs'
 
 const receiptName = 'scripts/cad-browser-decoder-release.json'
-const receiptSha256 = '662a2fc0b8b167ff72e86d929cd0157eeceec1257906a0cd573f21268b35cb66'
+const receiptSha256 = 'ee95e229162b1a74bb728898247266a0be60675cc50a774e37a1637b20827b44'
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const inside = (root, path) => {
   const name = relative(root, path)
@@ -14,7 +14,7 @@ const inside = (root, path) => {
 }
 
 /** Verify the fixed browser-worker/host-decoder composition without changing the clean viewer. */
-export function verifyCadBrowserDecoderRelease(productRoot) {
+export function verifyCadBrowserDecoderRelease(productRoot, asset = 'workers/libredwg-web.wasm') {
   const root = realpathSync(productRoot)
   const read = path => {
     const file = realpathSync(join(root, path))
@@ -60,8 +60,11 @@ export function verifyCadBrowserDecoderRelease(productRoot) {
   const host = verifyCadHostCleanRelease(root)
   assert.equal(host.decoderVersion, receipt.patched.decoderVersion)
   assert.deepEqual(host.sourceArchive, receipt.patched.sourceArchive, 'CAD browser decoder corresponding source changed')
+  verifyFile(receipt.patched.worker)
   const wasm = verifyFile(receipt.patched.wasm)
   assert.ok(WebAssembly.validate(wasm), 'CAD browser decoder WASM is incomplete')
+  if (asset === 'workers/libredwg-parser-worker.js') return realpathSync(join(root, receipt.patched.worker.path))
+  assert.equal(asset, receipt.replacementAsset)
   return realpathSync(join(root, receipt.patched.wasm.path))
 }
 

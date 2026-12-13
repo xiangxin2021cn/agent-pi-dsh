@@ -20,10 +20,15 @@ One-click themes: install, switch live, no restart.
 <!-- sponsors:start -->
 ## Sponsors
 
+> [Want to appear here?](mailto:fkysly@gmail.com?subject=dsh-market%20Sponsorship)
+
+<details open>
+<summary>Click to collapse</summary>
+
 <table>
 <tr>
 <td width="180" align="center"><a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/modelgo-dark.svg"><img src="assets/partners/modelgo.svg" alt="ModelGo" width="150" height="150"></picture></a></td>
-<td>Thanks to <strong>ModelGo</strong> for sponsoring this project!<br>ModelGo provides an enterprise-grade AI model API: one API key reaches the latest mainstream models, including Claude, GPT, Gemini and DeepSeek. <strong>Sign up now for 40% off DeepSeek V4.1 Flash, and get up to $10 extra on your first top-up!</strong> Try it: <a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo website</a></td>
+<td>Thanks to <strong>ModelGo</strong> for sponsoring this project!<br>ModelGo provides an enterprise-grade AI model API: one API key reaches the latest mainstream models, including Claude, GPT, Gemini and DeepSeek. <strong>Sign up now for 40% off DeepSeek V4.1 Flash, and get up to $25 extra on your first top-up!</strong> Try it: <a href="https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=readme&campaign_id=dsh-market&ad_group_id=readme">ModelGo website</a></td>
 </tr>
 <tr>
 <td width="180" align="center"><a href="https://www.qiniu.com/ai/free-models/conatus-2026?utm_source=dsh-market&utm_medium=oss&utm_campaign=comatus_202611&utm_content=readme"><img src="assets/partners/qiniu.png" alt="Qiniu Cloud" width="150"></a></td>
@@ -34,10 +39,16 @@ One-click themes: install, switch live, no restart.
 <td>Thanks to <strong>Fenno.ai</strong> for sponsoring this project!<br>Fenno.ai is an API relay service built for coding, best known for its Codex relay. It puts GPT, Claude, Grok and other coding models behind one API key, speaks both the OpenAI and Anthropic protocols, and plugs straight into Codex, Claude Code, Cline, OpenCode and other popular coding tools. Company-to-company billing and invoicing are available for both mainland China and overseas entities. <strong>New users <a href="https://api.fenno.ai/?utm_source=dsh-market&utm_medium=oss&utm_campaign=fenno_202611&utm_content=readme">get $50 of credit for $1.99</a>; invite friends and earn up to 20% back.</strong></td>
 </tr>
 <tr>
+<td width="180" align="center"><a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/partners/cheso-dark.png"><img src="assets/partners/cheso.png" alt="Cheso" width="150"></picture></a></td>
+<td>Thanks to <a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme"><strong>Cheso, an AI creative product by Tencent</strong></a>, for sponsoring this project!<br><strong>Cheso</strong> is your AI creative companion, helping you turn ideas, files, and research into stunning presentations, posters, videos, and more. With powerful AI creation and editing capabilities, Cheso makes content creation easier and more efficient, taking you from initial ideas to polished results. Whether you're working on presentations, visual designs, or videos, Cheso empowers you to go beyond the ordinary and create content that stands out.<br><strong><a href="https://cheso.ai/agent?channel=dsh-market&source=github-readme">New users get 2,000 free AI credits and 90% OFF their first month!</a></strong></td>
+</tr>
+<tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="HuaLongAI" width="150"></a></td>
 <td>Thanks to <strong>HuaLongAI</strong> for sponsoring this project!<br>HuaLongAI is a stable, efficient API relay service focused on Codex, DeepSeek and Claude models: 100% direct from official sources, never diluted, highly available, with average SLA above 99.2%. Billing is transparent, with token-level bills you can verify line by line, and enterprise contracts and invoices are supported. <a href="https://dsh-market.hualong-ai.com/">Sign up here for $2 of free credit</a></td>
 </tr>
 </table>
+
+</details>
 <!-- sponsors:end -->
 
 ## Install
@@ -253,18 +264,12 @@ DSHM_REGISTRY_URL=https://your-mirror.example/plugins.json dsh web
 
 </details>
 
-## Enterprise
+## Development & Enterprise
 
-For teams that want their own plugins next to the public catalog, or need the market locked down. All optional; with nothing configured the market behaves as before.
+Embedding `dsh-market` in a custom DSH app or deploying an internal enterprise plugin market (overlaying or replacing the public catalog, hiding specific plugins or sponsors, private npm/Git, offline bundles, and local development) requires no fork — just one `policy.json`. With nothing configured, nothing changes for ordinary users.
 
-- **Private catalogs**: add your own `plugins.json` by URL or file. Its plugins show on Discover with a source tag, and AI search and recommendations include them
-- **Private npm**: Verdaccio, Nexus, Artifactory and GitHub Packages through the profile's `.npmrc`; updates and changelogs work for private packages too
-- **Internal Git**: install from GitLab, Gitea and other Git hosts over https or ssh
-- **Offline bundles**: pack a catalog with its plugin files and import it on machines without npm access
-- **Policy file**: an administrator decides which catalogs load, what may be installed, which versions are pinned, and turns off telemetry, comments or outside images
-- **Same safety boundary**: only entries from loaded catalogs can be installed, and tokens never leave the server
-
-Setup, the full `policy.json` reference and examples: [ENTERPRISE.md](ENTERPRISE.md).
+- Developer integration, zero-fork recipes & local development: [DEVELOPMENT.md](DEVELOPMENT.md)
+- Full `policy.json`, private npm, internal Git & offline bundle reference: [ENTERPRISE.md](ENTERPRISE.md)
 
 <details>
 <summary>Theming the market panel (theme authors)</summary>
@@ -310,10 +315,6 @@ The market takes every color from the host's `--dsw-alias-*` design tokens, so a
 ```sh
 dsh plugin --profile web add @liustack/modlens
 ```
-
-## Business inquiries
-
-For partnerships, sponsorship or anything commercial: [fkysly@gmail.com](mailto:fkysly@gmail.com). Bugs and feature requests belong in issues, not email.
 
 ## License
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-tender-host",
-  "version": "3.8.7",
+  "version": "3.9.6",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -15,9 +15,9 @@
     "cordis.patch.yml"
   ],
   "dependencies": {
-    "@mlightcad/data-model": "1.14.3",
-    "@mlightcad/libredwg-converter": "3.14.3",
-    "@mlightcad/libredwg-web": "0.7.10",
+    "@mlightcad/data-model": "1.16.21",
+    "@mlightcad/libredwg-converter": "3.16.21",
+    "@mlightcad/libredwg-web": "0.9.11",
     "@napi-rs/canvas": "1.1.1",
     "beautiful-mermaid": "^1.1.3",
     "js-yaml": "4.3.2",

@@ -23,6 +23,35 @@ class IfcWorkerTests(unittest.TestCase):
     def read(self, action="geometry", **values):
         return worker.main({"cwd": str(self.root), "request": {"action": action, "sourcePath": str(self.path), "expectedSha256": worker.sha(self.path), **values}})
 
+    def test_drawing_components_and_evidence_survive_ifc_round_trip(self):
+        classes = ["IfcWall", "IfcColumn", "IfcFooting", "IfcMember", "IfcBeam", "IfcSlab", "IfcBuildingElementProxy"]
+        components = [{"id": f"part-{i}", "type": kind, "name": kind, "sizeMeters": [2, 1, 3],
+                       "positionMeters": [3 * i, 0, 0], "sourceEvidence": f"结构图 A'1.pdf SHA256={'b' * 64} 第{i + 1}页"}
+                      for i, kind in enumerate(classes)]
+        self.path = self.root / "drawing.ifc"
+        worker.main({"cwd": str(self.root), "request": {"action": "generate", "outputPath": str(self.path),
+                    "projectName": "Review", "components": components}})
+        model = ifcopenshell.open(self.path)
+        for component in components:
+            element, = model.by_type(component["type"])
+            self.assertEqual(element.Tag, component["id"])
+            self.assertEqual(element.Description, component["sourceEvidence"])
+        self.assertEqual([row["description"] for row in self.read("query")["elements"]],
+                         [c["sourceEvidence"] for c in components])
+        measured = self.read()
+        self.assertEqual(measured["coverage"]["measured"], len(classes))
+        for row in measured["elements"]:
+            self.assertAlmostEqual(row["netVolumeM3"], 6.)
+
+    def test_rejects_unsupported_class_or_invalid_evidence_before_writing(self):
+        component = {"id": "part", "type": "IfcSlab", "name": "Part", "sizeMeters": [1, 1, 1], "positionMeters": [0, 0, 0]}
+        for change in [{"type": "IfcOpeningElement"}, *({"sourceEvidence": value} for value in
+                         (None, 123, " ", "a\nb", "a\0b", "x" * 1025))]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                worker.main({"cwd": str(self.root), "request": {"action": "generate", "outputPath": "invalid.ifc",
+                            "components": [{**component, **change}]}})
+            self.assertFalse((self.root / "invalid.ifc").exists())
+
     def test_native_qto_is_not_replaced_by_geometric_volume(self):
         model = ifcopenshell.open(self.path)
         element = model.by_type("IfcSlab")[0]

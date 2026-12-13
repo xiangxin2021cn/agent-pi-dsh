@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { projectDir, readJson, writeJson } from './fsutil.ts'
 
 export const TENDER_ANALYSIS_DOMAINS = [
-  { id: 'qualification-risk', labelZh: '资格、投标决策与重大风险' },
+  { id: 'qualification-risk', labelZh: '资格门槛与重大风险依据' },
   { id: 'commercial-contract', labelZh: '商务、合同、保险、保函、税费与支付' },
   { id: 'boq-pricing', labelZh: 'BOQ、价格、暂列金额与调价' },
   { id: 'scope-technical', labelZh: '范围、技术、工期、资源与现场条件' },

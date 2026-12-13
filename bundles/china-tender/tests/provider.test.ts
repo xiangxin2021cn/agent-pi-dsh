@@ -125,7 +125,7 @@ test('Cordis lifecycle contributes and removes both provider and professional ca
   const capability = professionalCapabilities.list()[0]
   assert.deepEqual(capability.tools, ['engineering_project'])
   assert.deepEqual(capability.applicability?.countries, ['CN'])
-  assert.equal(workbench.list()[0].workflow.module, 'china-tender')
+  assert.equal(workbench.list().length, 0, 'the regional provider adds no workbench tab')
   for (const dispose of disposers.reverse()) dispose()
   assert.equal(providers.list().length, 0)
   assert.equal(professionalCapabilities.list().length, 0)

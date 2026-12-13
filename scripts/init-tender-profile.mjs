@@ -125,6 +125,7 @@ function findDshPackage(names) {
       '@deepseek-ai/dsh-web': [join(dsh, 'packages/web/web')],
       '@deepseek-ai/dsh-tool-web': [join(dsh, 'packages/web/tool-web')],
       '@deepseek-ai/dsh-system-prompt': [join(dsh, 'packages/core/system-prompt')],
+      '@deepseek-ai/dsh-typert-protocol': [join(dsh, 'packages/typert/protocol')],
       '@deepseek-ai/dsh-attachment': [join(dsh, 'packages/attachment/attachment')],
       '@deepseek-ai/dsh-host-webserver': [join(dsh, 'packages/host/webserver')],
       '@deepseek-ai/dsh-session': [join(dsh, 'packages/core/session')],
@@ -230,7 +231,11 @@ const localPlugins = [
 if (hasBundledUnlimited && (seedUnlimited || priorUnlimited === 'link:' + bundledUnlimited.replaceAll('\\', '/'))) {
   localPlugins.push({ name: UNLIMITED_EFFORT, dir: bundledUnlimited })
 }
-if (existsSync(join(bundledUniver, 'package.json'))) {
+// The public mainline uses Office on demand, including development checkouts
+// where a historical adapter fixture can still be present under vendor/.
+const productFile = join(root, 'package.json')
+const onDemandOffice = existsSync(productFile) && JSON.parse(readFileSync(productFile, 'utf8')).agentPiProduct?.edition === 'mainline'
+if (!onDemandOffice && existsSync(join(bundledUniver, 'package.json'))) {
   localPlugins.push({ name: UNIVER_NAME, dir: bundledUniver, updatable: true })
 }
 
@@ -421,7 +426,7 @@ function buildManagedPatch(deps) {
 - id: univer
   config:
     telemetry: false
-${['0.5.0', '0.5.1', '0.6.2'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
+${['0.5.0', '0.5.1', '0.6.2', '0.7.0'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
 `
     : ''
   return `${PATCH_MANAGED_MARK}
@@ -788,7 +793,7 @@ function wireAnysearchPeers(pluginDir) {
     ['@deepseek-ai/schemastery', ['@deepseek-ai/schemastery', 'schemastery']],
   ]
   const declaredPeers = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')).peerDependencies || {}
-  for (const name of ['@deepseek-ai/dsh-tool-web', '@deepseek-ai/dsh-system-prompt']) {
+  for (const name of ['@deepseek-ai/dsh-tool-web', '@deepseek-ai/dsh-system-prompt', '@deepseek-ai/dsh-typert-protocol']) {
     if (declaredPeers[name]) peers.push([name, [name]])
   }
   for (const [destName, names] of peers) {

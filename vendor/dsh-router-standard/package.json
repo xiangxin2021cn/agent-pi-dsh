@@ -1,12 +1,21 @@
-﻿{
+{
   "name": "dsh-router-standard",
-  "version": "0.1.0",
-  "description": "Task-aware reasoning-mode router for DeepSeek Harness: three measured behavior bands (spec/mixed/react), persona + first-turn tool injection, agent-visible tuning.",
+  "version": "0.3.0",
+  "description": "Task-aware reasoning-mode router for DeepSeek Harness: classified persona + full prompt sections, first-turn core tool surface, near-field weak-mode guides, agent-visible tuning.",
   "private": false,
   "license": "MIT",
   "type": "module",
+  "files": [
+    "preset/",
+    "docs/",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "router.test.mjs",
+    "router.integration.test.mjs"
+  ],
   "scripts": {
-    "test": "node --test router.test.mjs",
+    "test": "node --test router.test.mjs router.integration.test.mjs",
     "probe": "node probe/matrix.mjs"
   },
   "engines": { "node": ">=22" }

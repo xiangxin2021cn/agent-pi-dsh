@@ -2,18 +2,18 @@
 
 Use the current project country, procurement language, required specification, currency and tax basis. The South African examples below are conditional. Respect task webDiligence; use native web_search/web_fetch if AnySearch is unavailable. Preparing an RFQ does not authorize sending it.
 
-The BOQ pricing stage must leave the estimator a **usable inquiry pack**, not only web-verified unit rates. After the item workpapers, write two Official Outputs in `Agent Pi Outputs/<projectId>/boq-pricing/`:
+Prepare an inquiry pack when supplier research is in scope. After the item workpapers, write two Official Outputs in `Agent Pi Outputs/<projectId>/boq-pricing/`:
 
 1. `当地供应商尽调.md` — local material and plant suppliers for **this** site.
 2. `询价单总表.md` plus one bilingual RFQ per inquired resource under `询价单/`.
 
-These files, together with `当地工效尽调.md`, are a stage hard gate. `complete_stage` is refused without them **unless** the user force-passes the pricing pack.
+Record any missing RFQs or unverified productivity inputs as gaps.
 
-## Force-pass when the pack cannot be completed
+## Review incomplete inquiries
 
 If supplier contacts or local productivity pages are not available in time:
 
-1. Call `tender_evidence` `waive_pricing` (or `tender_stage` `force_pass` with `stageId=boq-five-step-pricing`). Characteristic `waive` / `force_pass` does **not** unlock this pack.
+1. Offer the user `核对缺口并继续` in the workbench. The model cannot grant consent or send inquiries.
 2. Write `组价依据说明.md` in the same folder. State that planning will use **web quotes and derived productivity**, not a supplier reply; list the missing files; keep gaps labelled.
 3. `planningBasis` and the planning stage must repeat that note. When a real quote arrives, replace the derived rate.
 
