@@ -24,7 +24,8 @@ const intel = 'mac-intel-dmg mac-intel-zip mac-intel-sha'
 const releaseBase = 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.8.9/'
 const windowsSha = 'DB6C383B09F318A04F18E77E9785CE4499E80BA29143BD997BBBEBAB445BA553'
 
-const windowsUrl = 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe'
+const windowsUrl = 'https://www.agent-pi.app/downloads/Agent-Pi-DSH-3.9.6-x64.exe'
+const windowsMirror = 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.6/Agent-Pi-DSH-3.9.6-x64.exe'
 
 function fallbackText(attribute) {
   const match = html.match(new RegExp(attribute + '(?:\\s[^>]*)?>([^<]*)<'))
@@ -276,7 +277,9 @@ test('the per-platform fallback has matching binary names, sizes, checksums and 
     const opening = [...html.matchAll(/<a\b[^>]*\bdata-release-asset="([^"]+)"[^>]*>/g)].filter(match => match[1] === key)
     assert.equal(opening.length, 2, key)
     const direct = opening.find(match => !match[0].includes('data-release-proxy'))[0].match(/href="([^"]+)"/)[1]
-    assert.ok(opening.some(match => match[0].includes('href="https://gh-proxy.org/' + direct + '"')), key)
+    if (key === 'windows-exe') assert.equal(direct, windowsUrl)
+    const mirror = key === 'windows-exe' ? windowsMirror : direct
+    assert.ok(opening.some(match => match[0].includes('href="https://gh-proxy.org/' + mirror + '"')), key)
   }
   assert.ok(html.includes(windowsUrl + '.sha256'))
   assert.ok(html.includes(releaseBase + 'Agent-Pi-DSH-3.8.9-mac-x64.dmg.sha256'))
@@ -309,7 +312,7 @@ test('an offline GitHub API preserves the embedded per-platform links and requir
       : 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3' + suffix
     assert.equal(ui.links[key][0].href, expected)
     assert.equal(ui.links[key][0].hidden, false)
-    if (ui.links[key][1]) assert.equal(ui.links[key][1].href, 'https://gh-proxy.org/' + expected)
+    if (ui.links[key][1]) assert.equal(ui.links[key][1].href, 'https://gh-proxy.org/' + (key === 'windows-exe' ? windowsMirror : expected))
   }
 })
 
