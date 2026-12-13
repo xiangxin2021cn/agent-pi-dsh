@@ -53,19 +53,18 @@ test('homepage loads translations before the language controller', () => {
   assert.doesNotMatch(i18nSource, /querySelectorAll\('\[data-lang="en"\]'\)/)
 })
 
-test('public fallback downloads and kernel identity stay aligned with the existing latest release', () => {
+test('public fallback downloads and kernel identity stay aligned with the verified platform releases', () => {
   const expectedAssets = [
-    'Agent-Pi-DSH-3.8.9-x64.exe',
-    'Agent-Pi-DSH-3.8.9-x64.exe.sha256',
-    'Agent-Pi-DSH-3.8.9-mac-arm64.dmg',
-    'Agent-Pi-DSH-3.8.9-mac-arm64.zip',
+    'Agent-Pi-DSH-3.9.6-x64.exe',
+    'Agent-Pi-DSH-3.9.6-x64.exe.sha256',
+    'Agent-Pi-DSH-3.9.3-mac-arm64.dmg',
     'Agent-Pi-DSH-3.8.9-mac-x64.dmg',
     'Agent-Pi-DSH-3.8.9-mac-x64.zip',
-    'Agent-Pi-DSH-3.8.9-linux-x86_64.AppImage',
-    'Agent-Pi-DSH-3.8.9-linux-amd64.deb',
+    'Agent-Pi-DSH-3.9.3-linux-x86_64.AppImage',
+    'Agent-Pi-DSH-3.9.3-linux-amd64.deb',
   ]
   for (const asset of expectedAssets) assert.ok(html.includes(asset), asset)
   assert.doesNotMatch(html, /releases\/download\/v3\.5\.2/)
-  assert.match(html, /data-rel-version>v3\.8\.9</)
+  assert.match(html, /data-rel-version>v3\.9\.6 hotfix\.1</)
   assert.match(html, /data-kernel-version>dsh-v0\.2\.2-rc\.1</)
 })

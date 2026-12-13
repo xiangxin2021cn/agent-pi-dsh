@@ -394,6 +394,11 @@ svg .d-accent { fill: var(--accent); }
   background: var(--bg-elev); margin-bottom: 10px;
 }
 .rl-row .rl-name { font-family: var(--font-mono); font-size: 0.84rem; word-break: break-all; flex: 1 1 260px; color: var(--text); }
+.rl-download-stats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; padding: 10px 0; text-align: start; color: var(--text-dim); font-size: 0.86rem; }
+.rl-download-figures { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.rl-download-stats strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.rl-download-stats small { color: var(--text-faint); }
+.rl-download-stats input { margin-inline: 0 4px; accent-color: var(--accent); }
 .rl-row .rl-size { color: var(--text-faint); font-size: 0.8rem; font-family: var(--font-mono); white-space: nowrap; }
 .rl-row .rl-kind { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
 .rl-btns { display: flex; gap: 7px; flex-wrap: wrap; }

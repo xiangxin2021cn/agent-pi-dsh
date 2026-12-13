@@ -8,6 +8,12 @@ Agent Pi DSH 的公开版本与资源默认不可变；经用户明确授权的�
 4. Release 先保持 draft；Windows、macOS、Linux 和运行时资源全部成功后才发布为 Latest。
 5. 上传命令不得使用 `--clobber`。资源有误时提升版本重新发布，不覆盖同版本。
 
+## 2026-12-13 Windows 3.9.6 hotfix.1
+
+主线 Windows x64 发布使用正式构建标签 `v3.9.6-hotfix.1`。兼容旧版更新器的公开标签 `v3.9.6` 指向同一提交。对外文件名沿用 `Agent-Pi-DSH-3.9.6-x64.exe`，内容及 SHA-256 与构建回执记录的原文件一致。此版本不设为 GitHub Latest。Apple Silicon 与 Linux 保持 3.9.3，Intel Mac 保持 3.8.9。
+
+Windows 更新清单由官网 `/api/releases` 提供，安装包通过 `/downloads/` 同源下载并校验大小与 SHA-256。Univer Office 通过官方插件管理页按需安装。对应源码、许可说明与校验链接见 [Windows 发布说明](github-notes-3.9.6.md)。
+
 ## 2026-11-19：Windows 3.9.1 重建
 
 Windows 候选应用版本为 3.9.1，标签为 `v3.9.1-rebuild.1`，与此前撤回的 3.9.1 标签和下载资产区分。DSH 锁定至上游主线 `964f5703d67eb5e2abcbbe19b5daa474978a6833`，保留 3.9.0 重建的严格工作区接口和 JSONL 默认会话存储。沿用下述安装与覆盖升级验收标准。

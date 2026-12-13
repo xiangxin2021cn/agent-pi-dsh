@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
 import { expectedDshVersion } from './verify-dsh-runtime.mjs'
 
 const root = join(import.meta.dirname, '..')
@@ -30,8 +31,15 @@ test('repository carries the declared business-core and super-injector licenses'
   assert.match(notices, /No upstream `NOTICE` is claimed or\s+synthesized/)
 
   assert.equal(univerPin.license, 'Apache-2.0')
-  assert.ok(notices.includes(`distributes the complete official \`dsh-univer-office\` ${univerPin.version}`))
-  assert.ok(notices.includes(`DSH ${expectedDshVersion} through`))
+  if (isOnDemandOfficeRelease(root)) {
+    assert.ok(notices.includes(`The optional Office plugin uses dsh-univer-office ${univerPin.version}`))
+    assert.ok(notices.includes(`DeepSeek Harness ${expectedDshVersion} is pinned`))
+    assert.match(notices, /Office continues to be installed on demand/)
+    assert.match(notices, /does not bundle[^.]+the Univer Office distribution or the Univer Pro SDK/)
+  } else {
+    assert.ok(notices.includes(`distributes the complete official \`dsh-univer-office\` ${univerPin.version}`))
+    assert.ok(notices.includes(`DSH ${expectedDshVersion} through`))
+  }
   assert.match(notices, /upstream authorization checks and license files are unchanged/)
 })
 

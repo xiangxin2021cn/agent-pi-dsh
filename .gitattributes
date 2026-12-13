@@ -9,4 +9,6 @@ vendor/dshmarket/** -text
 skills/writing-dna-skill/UPSTREAM.json whitespace=cr-at-eol
 competition export-ignore
 .superpowers export-ignore
+release/3.8.7-core-components.json export-ignore
+release/scan-vision-deps.mjs export-ignore
 scripts/patches/*.patch -text whitespace=-blank-at-eol
