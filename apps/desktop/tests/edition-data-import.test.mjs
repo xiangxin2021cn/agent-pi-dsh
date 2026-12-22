@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { watch, writeFileSync } from 'node:fs'
+import { realpathSync, readdirSync, writeFileSync } from 'node:fs'
 import { mkdtemp, mkdir, readFile, readdir, lstat, rm, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve, relative, sep } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -9,11 +9,24 @@ import { DatabaseSync } from 'node:sqlite'
 import { importEditionData } from '../edition-data-import.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+// macOS may batch watch events until after a small import has finished.
+// Observe the real staging directory between asynchronous copy operations.
+function observeStaging(target, onStage) {
+  let turn
+  function check() {
+    const name = readdirSync(target).find(entry => entry.startsWith('.edition-import-'))
+    if (name) onStage(name)
+    else turn = setImmediate(check)
+  }
+  turn = setImmediate(check)
+  return { close: () => clearImmediate(turn) }
+}
+
 async function fixture(t) {
   const parent = resolve(process.env.AGENT_PI_TEST_TMP || tmpdir())
   await mkdir(parent,{recursive:true})
-  const root = await mkdtemp(join(parent,'edition-import-'))
-  t.after(async()=>{const child=relative(parent,root);assert.ok(child&&!child.startsWith('..'+sep)&&child!=='..');await rm(root,{recursive:true,force:true})})
+  const root = await mkdtemp(join(realpathSync(parent),'edition-import-'))
+  t.after(async()=>{const child=relative(realpathSync(parent),root);assert.ok(child&&!child.startsWith('..'+sep)&&child!=='..');await rm(root,{recursive:true,force:true})})
   const source=join(root,'old'),target=join(root,'tender')
   await mkdir(source); await mkdir(target)
   async function put(path,contents){const file=join(source,path);await mkdir(resolve(file,'..'),{recursive:true});await writeFile(file,contents)}
@@ -112,7 +125,7 @@ test('concurrent changes to the source collection fail closed and leave both fin
   const f=await fixture(t)
   for(let i=0;i<30;i++)await f.put('dsh-home/sessions/extra-'+i+'.jsonl','original-'+i)
   let changed=false
-  const watcher=watch(f.target,(_kind,name)=>{
+  const watcher=observeStaging(f.target,name=>{
     if(!changed&&String(name).startsWith('.edition-import-')){changed=true;writeFileSync(join(f.source,'dsh-home/sessions/added-during-copy.jsonl'),'external-change')}
   })
   try{await assert.rejects(importEditionData(f.options),/来源文件集合或内容已变化/)}finally{watcher.close()}
@@ -156,7 +169,7 @@ test('invalid SQLite or orphan WAL is rejected before publishing any home',async
 test('a source file changed during copying is rejected without reverting the external edit',async t=>{
   const f=await fixture(t);let changed=false
   const file=join(f.source,'dsh-home/AGENTS.md')
-  const watcher=watch(f.target,(_kind,name)=>{if(!changed&&String(name).startsWith('.edition-import-')){changed=true;writeFileSync(file,'externally-updated-instructions')}})
+  const watcher=observeStaging(f.target,name=>{if(!changed&&String(name).startsWith('.edition-import-')){changed=true;writeFileSync(file,'externally-updated-instructions')}})
   try{await assert.rejects(importEditionData(f.options),/来源文件.*变化/)}finally{watcher.close()}
   assert.equal(changed,true);assert.equal(await readFile(file,'utf8'),'externally-updated-instructions')
   await absent(join(f.target,'dsh-home'));await absent(join(f.target,'codex-home'))
