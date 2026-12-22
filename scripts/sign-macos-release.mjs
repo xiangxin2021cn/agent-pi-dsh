@@ -58,6 +58,25 @@ export async function collectMacSigningPaths(contents, runtime, isBinaryFile) {
   return paths
 }
 
+// osx-sign 1.3.3's validateOptsIgnore wraps a single rule but returns undefined
+// for arrays. Supply one predicate, preserving any caller-provided rules inside it.
+export function macSigningIgnore(runtime, helper, previous = []) {
+  const rules = [previous].flat().filter(rule => rule != null)
+  const runtimeReal = realpathSync(runtime)
+  const helperPath = helper && join(runtime, relative(runtimeReal, helper))
+  if (helperPath) assert(helperPath.startsWith(runtime + sep) && helperPath.endsWith('.app'))
+  return path => {
+    if (rules.some(rule => typeof rule === 'function' ? rule(path) : path.match(rule))) return true
+    if (!path.startsWith(runtime + sep)) return false
+    // The upstream helper's signed bytes are named by their current.json digest.
+    if (helperPath && (path === helperPath || path.startsWith(helperPath + sep))) return true
+    const stat = lstatSync(path)
+    if (!stat.isDirectory() && (!stat.isFile() || !isMachO(path))) return true
+    // pnpm links are sealed as links by the outer app signature.
+    return realpathSync(path) !== join(runtimeReal, relative(runtime, path))
+  }
+}
+
 export default async function sign(options, packager) {
   assert.equal(process.platform, 'darwin')
   const preview = process.env.AGENT_PI_MACOS_ADHOC_PREVIEW === '1'
@@ -87,21 +106,14 @@ export default async function sign(options, packager) {
     lock = validateUniverRuntimeLock(manifest, JSON.parse(readFileSync(defaultUniverRuntimeLockPath, 'utf8')))
     before = verifyUniverRuntimeReceipt(plugin, dependencies, lock)
   }
-  const previousIgnore = options.ignore ?? []
+  const ignore = macSigningIgnore(runtime, native?.helper, options.ignore)
 
   const signOptions = {
     ...options,
-    ignore: [].concat(previousIgnore, path => {
-      if (!path.startsWith(`${runtime}${sep}`)) return false
-      // This immutable generation is already signed by the upstream build.
-      // Signing it again would invalidate the current.json content digest.
-      if (native && (path === native.helper || path.startsWith(native.helper + sep))) return true
-      const stat = lstatSync(path)
-      if (!stat.isDirectory() && (!stat.isFile() || !isMachO(path))) return true
-      // pnpm links are sealed as links by the outer app signature.
-      return realpathSync(path) !== join(runtimeReal, relative(runtime, path))
-    }),
+    ignore,
     optionsForFile(path) {
+      if (native) assert(path !== native.helper && !path.startsWith(native.helper + sep),
+        'The signer must not modify the pre-signed native helper')
       if (path === options.app && native) assert.equal(verifyMacCuaRelease(runtimeReal).bundle, native.bundle)
       if (path === options.app && !onDemand) {
         // osx-sign signs all nested code before the outer app resource seal.
