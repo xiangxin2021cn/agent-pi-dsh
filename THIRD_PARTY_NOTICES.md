@@ -10,6 +10,9 @@ licenses and notices. Source locations and adaptation receipts are listed
 in `vendor/core-plugins.pin.json`. The official Office plugin is available
 on demand from https://www.npmjs.com/package/dsh-univer-office/v/0.8.2.
 Office and its Pro SDK are excluded from the distributed application.
+The engineering workbook exporter uses the same SheetJS CE 0.20.3 archive
+as the official DSH preview client. Its Apache-2.0 license is included
+with the installed xlsx module (https://sheetjs.com/).
 
 ## 3.9.6 mainline
 

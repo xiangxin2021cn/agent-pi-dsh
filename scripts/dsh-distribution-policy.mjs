@@ -121,6 +121,46 @@ function yamlParser(product) {
   return createRequire(join(product, 'bundles/tender-host/package.json'))('js-yaml')
 }
 
+// The browser preview bundles SheetJS at build time, while the engineering
+// exporter resolves it at runtime. Promote just its locked entry in the
+// disposable install workspace. Keep every upstream file in the app intact.
+function promoteWorkbook(dsh, expected, lockText, yaml) {
+  const pin = distributionPolicy.workbook
+  const importer = expected.importers[pin.workspace]
+  const manifest = readJson(join(dsh, pin.workspace, 'package.json'))
+  const entry = importer?.devDependencies?.xlsx
+  const locked = expected.packages?.['xlsx@' + pin.tarball]
+  if (manifest.name !== pin.name || manifest.devDependencies?.xlsx !== pin.tarball
+      || manifest.dependencies?.xlsx || importer?.dependencies?.xlsx
+      || entry?.specifier !== pin.tarball || entry.version !== pin.tarball
+      || locked?.version !== pin.version || locked.resolution?.tarball !== pin.tarball
+      || locked.resolution.integrity !== pin.integrity) {
+    throw new Error('Unexpected upstream SheetJS workbook dependency')
+  }
+  importer.dependencies.xlsx = entry
+  delete importer.devDependencies.xlsx
+  manifest.dependencies.xlsx = pin.tarball
+  delete manifest.devDependencies.xlsx
+  const start = lockText.indexOf('\n  ' + pin.workspace + ':\n')
+  const end = lockText.indexOf('\n\n', start + 1)
+  if (start < 0 || end < 0) throw new Error('Unexpected SheetJS importer layout')
+  const block = yaml.dump({ [pin.workspace]: importer }, { lineWidth: -1, noRefs: true })
+    .trimEnd().split('\n').map(line => '  ' + line).join('\n')
+  return { lock: lockText.slice(0, start + 1) + block + lockText.slice(end), manifest: JSON.stringify(manifest, null, 2) + '\n' }
+}
+
+function verifyWorkbook(dsh) {
+  const pin = distributionPolicy.workbook
+  const root = realpathSync(dsh)
+  const anchor = join(root, pin.workspace, 'package.json')
+  const local = realpathSync(join(root, pin.workspace, 'node_modules/xlsx'))
+  const entry = realpathSync(createRequire(anchor).resolve('xlsx'))
+  if (!inside(join(root, 'node_modules/.pnpm'), local) || entry !== join(local, 'xlsx.js')
+      || hashFile(entry) !== pin.entrySha256 || readJson(join(local, 'package.json')).version !== pin.version) {
+    throw new Error('The engineering workbook runtime must use the pinned local SheetJS entry')
+  }
+}
+
 // Only install inputs change, in a separate owned workspace. The shipped source,
 // workspace, lock, and official build receipt remain byte-for-byte upstream.
 export function deriveDistributionInputs(dsh, product) {
@@ -145,7 +185,7 @@ export function deriveDistributionInputs(dsh, product) {
   for (const path of distributionPolicy.requiredWorkspaces) if (!lock.importers[path]) throw new Error(`OAR workspace missing: ${path}`)
   workspace.packages.push(...Object.keys(excluded).map(path => '!' + path))
   const derivedWorkspace = yaml.dump(workspace, { lineWidth: -1, noRefs: true })
-  // Preserve every locked package/snapshot and every remaining importer exactly.
+  // Preserve every locked package/snapshot and all unrelated importer entries.
   // Removing the two precise importer blocks makes pnpm's recursive prod install
   // omit their dependency roots without synthesizing package integrity values.
   let derivedLock = lockText
@@ -157,6 +197,9 @@ export function deriveDistributionInputs(dsh, product) {
   }
   const expected = structuredClone(lock)
   for (const path of Object.keys(excluded)) delete expected.importers[path]
+  const workbook = existsSync(join(product, 'bundles/engineering-delivery/src/export.ts'))
+    ? promoteWorkbook(dsh, expected, derivedLock, yaml) : null
+  if (workbook) derivedLock = workbook.lock
   if (JSON.stringify(yaml.load(derivedLock)) !== JSON.stringify(expected)) throw new Error('Distribution transform changed unrelated lock content')
   const source = {
     commit: readFileSync(join(product, 'DSH_PIN'), 'utf8').trim(),
@@ -164,10 +207,11 @@ export function deriveDistributionInputs(dsh, product) {
     buildReceiptSha256: hashFile(join(dsh, 'DSH-BUILD-RECEIPT.json')),
   }
   if (source.commit !== distributionPolicy.sourceCommit) throw new Error('Distribution policy does not match DSH source pin')
-  return { workspace: derivedWorkspace, lock: derivedLock, receipt: {
+  return { workspace: derivedWorkspace, lock: derivedLock, workbook, receipt: {
     schema: 'agent-pi-dsh/selected-production/v1', policy: distributionPolicy.id,
     policySha256: hashFile(policyFile), transformSha256: hashFile(fileURLToPath(import.meta.url)), source,
-    derived: { workspaceSha256: sha(derivedWorkspace), lockSha256: sha(derivedLock) },
+    derived: { workspaceSha256: sha(derivedWorkspace), lockSha256: sha(derivedLock),
+      ...(workbook ? { workbookManifestSha256: sha(workbook.manifest) } : {}) },
   } }
 }
 
@@ -180,6 +224,7 @@ export function prepareDistributionWorkspace(dshRoot, product, destination) {
     !['.agent-pi-links.json', inputReceipt].includes(relative(dsh, path)) })
   writeFileSync(join(dest, 'pnpm-workspace.yaml'), inputs.workspace)
   writeFileSync(join(dest, 'pnpm-lock.yaml'), inputs.lock)
+  if (inputs.workbook) writeFileSync(join(dest, distributionPolicy.workbook.workspace, 'package.json'), inputs.workbook.manifest)
   writeJson(join(dest, inputReceipt), inputs.receipt)
   return inputs.receipt
 }
@@ -201,6 +246,10 @@ export function projectDistributionModules(installRoot, dshRoot) {
   if (inside(source, target) || inside(target, source)) throw new Error('Install workspace and runtime must be separate')
   const receipt = readJson(join(source, inputReceipt))
   if (hashFile(join(source, 'pnpm-lock.yaml')) !== receipt.derived.lockSha256 || hashFile(join(source, 'pnpm-workspace.yaml')) !== receipt.derived.workspaceSha256) throw new Error('Frozen distribution install inputs changed')
+  if (receipt.derived.workbookManifestSha256) {
+    if (hashFile(join(source, distributionPolicy.workbook.workspace, 'package.json')) !== receipt.derived.workbookManifestSha256) throw new Error('Frozen workbook manifest changed')
+    verifyWorkbook(source)
+  }
   const modules = [], links = []
   walk(source, (path, entry) => {
     if (entry.isDirectory() && entry.name === 'node_modules' && !relative(source, dirname(path)).split(sep).includes('node_modules')) modules.push(path)
@@ -254,6 +303,7 @@ export function verifyDistributionRuntime(dsh, product, { seal = false } = {}) {
   for (const path of distributionPolicy.requiredWorkspaces) {
     if (!existsSync(join(dsh, path, 'lib/index.js'))) throw new Error(`Compiled official OAR runtime missing: ${path}`)
   }
+  if (expected.derived.workbookManifestSha256) verifyWorkbook(dsh)
   const inventory = { dsh: installedPackageInventory(dsh), product: installedPackageInventory(product) }
   if (seal) {
     receipt.installedPackages = inventory

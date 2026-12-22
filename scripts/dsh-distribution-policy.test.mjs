@@ -187,6 +187,33 @@ test('final official profile dumps reject excluded active providers while treati
   await assert.rejects(verifySelectedProfileFile(dsh, product, file), error => !String(error).includes('fixture-secret'))
 })
 
+test('engineering export promotes only the official locked SheetJS package in the install copy', t => {
+  const { product, install } = fixture(t)
+  const source = join(import.meta.dirname, '../vendor/deepseek-harness')
+  const dsh = join(dirname(install), 'workbook-input')
+  const pin = distributionPolicy.workbook
+  const original = yaml.load(readFileSync(join(source, 'pnpm-lock.yaml'), 'utf8'))
+  for (const name of ['pnpm-workspace.yaml', 'pnpm-lock.yaml']) write(join(dsh, name), readFileSync(join(source, name)))
+  for (const path of Object.keys(original.importers)) write(join(dsh, path, 'package.json'), readFileSync(join(source, path, 'package.json')))
+  json(join(dsh, 'DSH-BUILD-RECEIPT.json'), { original: true })
+  write(join(product, 'bundles/engineering-delivery/src/export.ts'), 'export {}')
+  const manifest = join(dsh, pin.workspace, 'package.json')
+  const before = hash(manifest)
+  const receipt = prepareDistributionWorkspace(dsh, product, install)
+  const changed = yaml.load(readFileSync(join(install, 'pnpm-lock.yaml'), 'utf8'))
+  const preview = changed.importers[pin.workspace]
+  assert.deepEqual(preview.dependencies.xlsx, original.importers[pin.workspace].devDependencies.xlsx)
+  assert.equal(preview.devDependencies.xlsx, undefined)
+  assert.deepEqual(changed.packages, original.packages)
+  assert.deepEqual(changed.snapshots, original.snapshots)
+  assert.equal(hash(manifest), before)
+  assert.equal(hash(join(install, pin.workspace, 'package.json')), receipt.derived.workbookManifestSha256)
+  const invalid = JSON.parse(readFileSync(manifest))
+  invalid.devDependencies.xlsx = 'latest'
+  json(manifest, invalid)
+  assert.throws(() => deriveDistributionInputs(dsh, product), /Unexpected upstream SheetJS/)
+})
+
 test('curated runtime restores only omitted lock-importer manifests from the actual pinned source', async t => {
   const source = fileURLToPath(new URL('../vendor/deepseek-harness', import.meta.url))
   const lock = yaml.load(readFileSync(join(source, 'pnpm-lock.yaml'), 'utf8'))

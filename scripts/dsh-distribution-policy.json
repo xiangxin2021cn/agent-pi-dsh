@@ -10,6 +10,20 @@
     "packages/experimental/subagent-oar",
     "packages/experimental/tool-subagent-oar"
   ],
-  "excludedPackages": ["@openai/codex", "@anthropic-ai/claude-agent-sdk"],
-  "externalExecutables": ["codex", "claude"]
+  "excludedPackages": [
+    "@openai/codex",
+    "@anthropic-ai/claude-agent-sdk"
+  ],
+  "externalExecutables": [
+    "codex",
+    "claude"
+  ],
+  "workbook": {
+    "workspace": "packages/client/ui-sidebar-documentpreview",
+    "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+    "version": "0.20.3",
+    "tarball": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "integrity": "sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==",
+    "entrySha256": "fd159f1e2d694e12cd0709c1ec1b63c6e1f045d2c4ce857a346f9b965798cbfa"
+  }
 }
