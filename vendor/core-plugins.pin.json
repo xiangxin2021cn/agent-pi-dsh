@@ -54,7 +54,9 @@
   "router": {
     "version": "0.3.0",
     "commit": "97dfe7c872886232f4aed3bcbf3d123642375175",
-    "source": "https://github.com/yjh051108/dsh-router-standard/releases/tag/v0.3.0"
+    "source": "https://github.com/yjh051108/dsh-router-standard/releases/tag/v0.3.0",
+    "bootstrapSha256": "b35986744c1bfc6610bb2bfda81f93749580d14a7a8ea5cdc035e96b85d52468",
+    "adaptation": "Keep session snapshots and preset migration. Select first-step tools before rc.4 captures the scoped ToolStep."
   },
   "officeOnDemand": {
     "name": "dsh-univer-office",

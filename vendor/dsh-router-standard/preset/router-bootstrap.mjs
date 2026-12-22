@@ -97,14 +97,56 @@ export function apply(ctx, config) {
   // so the FIRST request already sees the REAL classification. Filter
   // source.kind === 'user' so plugin-injected steering (approval notices,
   // runtime-context snapshots, agent-instructions) can never pin the band.
+  // rc.4 captures a ToolStep immediately after inbox.claim(). The prompt
+  // waterfall carries presentation only. Narrow the calling Agent's inherited
+  // entries for capture, never the standing preset or another session. The
+  // frozen step retains its declarations after the temporary restriction lifts.
+  const firstStepMasks = new Map()
+  function releaseFirstStep(agent) {
+    const release = firstStepMasks.get(agent)
+    if (!release) return
+    firstStepMasks.delete(agent)
+    release()
+  }
+  function prepareFirstStep(agent) {
+    const session = agent?.session
+    if (!session || session.header?.parentSession !== undefined || firstStepMasks.has(agent)) return
+    if (sessionEvents(session).some(event => event.type === 'tool/call')) return
+    const tools = agent.ctx?.tools
+    if (!tools?.restrict || !tools.getAll) return
+    const available = tools.getAll(agent).map(tool => tool.name)
+    const core = new Set(coreFor(currentMode(session)))
+    if (available.includes('pwsh')) core.add('pwsh')
+    else if (available.includes('bash')) core.add('bash')
+    // run_code belongs to PTC, never to a ToolsService restriction.
+    const deny = available.filter(name => name !== 'run_code' && !core.has(name))
+    if (deny.length) firstStepMasks.set(agent, tools.restrict({ deny }))
+  }
   ctx.on('agent/inbox/claimed', ({ agent, message }) => {
     if (message?.source?.kind !== 'user') return
     const text = extractText(message)
     if (!text.trim()) return
     const session = agent?.session
     if (session !== undefined && !firstUserText.has(session.id)) {
-      firstUserText.set(session.id, text.trim())
+      const saved = sessionEvents(session).find(e => e.type === 'user/message' && e.data?.source?.kind === 'user')
+      firstUserText.set(session.id, extractText(saved?.data).trim() || text.trim())
     }
+    prepareFirstStep(agent)
+  })
+  ctx.on('agent/error', ({ agent }) => releaseFirstStep(agent))
+  ctx.on('agent/turn-stopping', ({ agent }) => releaseFirstStep(agent))
+  ctx.on('agent/disposed', ({ agent }) => {
+    releaseFirstStep(agent)
+    const id = agent.session?.id
+    if (agents.get(id) === agent) {
+      agents.delete(id)
+      firstUserText.delete(id)
+      sessionModels.delete(id)
+      overrides.delete(id)
+    }
+  })
+  ctx.effect(() => () => {
+    for (const agent of firstStepMasks.keys()) releaseFirstStep(agent)
   })
 
   ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
@@ -130,6 +172,7 @@ export function apply(ctx, config) {
     // the tool surface changes once, after the first durable tool/call.
     const sections = applyPersona(assembled.sections, persona)
 
+    if (!Array.isArray(assembled.tools)) return { ...assembled, sections, contexts: [] }
     if (sessionEvents(session).some((event) => event.type === 'tool/call')) {
       return { ...assembled, sections, contexts: [] } // promoted: full catalog
     }
@@ -182,6 +225,7 @@ export function apply(ctx, config) {
   // appended as user/message — inserting the guide into decision.messages
   // puts it directly behind the user message in the outgoing request.
   ctx.on('agent/pre-step', async (payload, next) => {
+    releaseFirstStep(payload.agent)
     const decision = await next()
     if (decision.kind !== 'enter') return decision
     const agent = payload.agent
