@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const expectedCommit = 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87'
+const expectedCommit = '140960b16adc6c80927c1805077e182efd3b1db7'
 
-test('the product pins the official DSH 0.3.0-rc.1 release commit', () => {
+test('the product pins the official DSH 0.3.0-rc.4 master sync commit', () => {
   const pin = readFileSync(join(root, 'DSH_PIN'), 'utf8').trim()
   const dshPackage = JSON.parse(
     readFileSync(join(root, 'vendor', 'deepseek-harness', 'package.json'), 'utf8'),
   )
 
   assert.equal(pin, expectedCommit)
-  assert.equal(dshPackage.version, '0.3.0-rc.1')
+  assert.equal(dshPackage.version, '0.3.0-rc.4')
 })

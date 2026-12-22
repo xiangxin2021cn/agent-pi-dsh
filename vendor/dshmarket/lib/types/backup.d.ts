@@ -8,6 +8,14 @@
  */
 export declare const BACKUP_FORMAT = "dsh-profile-backup";
 export declare const MAX_BACKUP_BYTES: number;
+/** Whether a normalized backup path names `.npmrc` (at root or any subdirectory). */
+export declare function isNpmrcPath(path: string): boolean;
+/**
+ * Whether a normalized backup path names a package-manager config file
+ * (`.npmrc` or `pnpm-workspace.yaml`) that must not be overwritten during
+ * policy-controlled or remote restores.
+ */
+export declare function isProtectedPackageManagerFile(path: string): boolean;
 /** File names that routinely contain credentials (backup exports).
  *  Values are never masked in place — the export is one-to-one for
  *  faithful restores — but presence is surfaced by the UI warning. */
@@ -47,8 +55,12 @@ export interface BackupOptions {
  */
 export declare function createProfileBackup(profile: string, explicitDir?: string, opts?: BackupOptions): ProfileBackup;
 export declare function validatedBackup(value: unknown): ProfileBackup;
+export interface RestoreProfileOptions {
+    /** Skip `.npmrc` and `pnpm-workspace.yaml` so policy/remote restores cannot overwrite them. */
+    skipProtectedPackageManagerFiles?: boolean;
+}
 /** Atomically overwrite backed-up files and return a rollback for install failure. */
-export declare function restoreProfileBackup(profile: string, value: unknown, explicitDir?: string): {
+export declare function restoreProfileBackup(profile: string, value: unknown, explicitDir?: string, options?: RestoreProfileOptions): {
     files: number;
     rollback(): void;
 };

@@ -1,6 +1,6 @@
 {
   "name": "agent-pi-dsh",
-  "version": "3.9.6",
+  "version": "3.9.7",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
@@ -25,7 +25,6 @@
     "pack:win": "powershell -File scripts/pack-win.ps1"
   },
   "agentPiProduct": {
-    "buildRevision": "hotfix.1",
     "edition": "mainline",
     "artifactStem": "Agent-Pi-DSH",
     "releaseTagPrefix": "v"

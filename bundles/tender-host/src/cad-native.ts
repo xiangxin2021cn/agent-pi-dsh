@@ -17,7 +17,10 @@ export function scopedCadPath(cwd: string, path: string, mustExist = true): stri
   if (!cwd || !isAbsolute(cwd) || !statSync(cwd).isDirectory()) throw new Error('CAD 读取需要实际会话工作目录。')
   if (!path || path.includes('\0')) throw new Error('需要有效 CAD 文件路径。')
   const root = realpathSync(cwd), lexical = resolve(cwd, path)
-  if (!inside(resolve(cwd), lexical)) throw new Error('CAD 文件必须位于实际会话工作目录内。')
+  // A second pass may receive the canonical path returned on the first
+  // read (for example /private/var/... for a macOS /var/... session).
+  // Both spellings still have to pass the resolved ancestor check below.
+  if (!inside(resolve(cwd), lexical) && !inside(root, lexical)) throw new Error('CAD 文件必须位于实际会话工作目录内。')
   let ancestor = lexical
   while (!existsSync(ancestor)) {
     if (mustExist) throw new Error('CAD 文件不存在。')

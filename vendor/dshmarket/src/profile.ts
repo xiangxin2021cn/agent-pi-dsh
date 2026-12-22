@@ -4,11 +4,12 @@
  * functions of the directory contents; no processes, no network.
  */
 
-import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { JSON_SCHEMA, load } from 'js-yaml'
+import { writeFileAtomicSync } from './atomic-write.ts'
 import { findDshInstallDir } from './dsh-install.ts'
 import { resolveDshHome } from './home-paths.ts'
 import { catalogRepoKey, githubRemoteIdentities, githubRepoIdentities, hostedRepoKey, isGenerationLink, isGitHostedSpec, lookupRepoFromUrl, repoOfTarget } from './sources.ts'
@@ -43,31 +44,75 @@ export function profileDir(profile: string, explicitDir?: string): string {
 }
 
 /**
- * The in-box bundles dsh's profile templates install themselves — the ONLY
- * names the market hides from the installed list. Community plugins may
- * legitimately publish under the official scope (#28), so a whole-scope
- * filter would make them invisible and fail install validation.
+ * The in-box bundles dsh's profile templates install themselves. Community
+ * plugins may legitimately publish under the official scope (#28), so a
+ * whole-scope filter would make them invisible and fail install validation.
  * (Diagnosis and fix proposed in #28 by @Lograthmic.)
  */
 export const INBOX_BUNDLES = new Set([
   '@deepseek-ai/dsh-base',
   '@deepseek-ai/dsh-web-app',
   '@deepseek-ai/dsh-headless',
+  '@deepseek-ai/dsh-acp-app',
+  '@deepseek-ai/dsh-sdk-app',
 ])
+
+/**
+ * DSH Desktop's own built-in plugins live in the profile as local `link:` /
+ * `file:` dependencies into the app's resources. They ship with the desktop
+ * app, not with the user's plugin list, and the market cannot update, disable
+ * or uninstall them (#1761).
+ *
+ * Match exact package names, never a `dsh-tauri-*` prefix: real community
+ * plugins such as `dsh-tauri-monitor` and `dsh-tauri-turnrewind` share that
+ * prefix. Requiring a local spec also keeps a same-named package installed
+ * from npm or GitHub visible.
+ */
+const DESKTOP_BUILTIN_PLUGINS = new Set([
+  'dsh-tauri',
+  'dsh-tauri-archive',
+  'dsh-tauri-bundle',
+  'dsh-tauri-config',
+  'dsh-tauri-extension',
+  'dsh-tauri-model',
+  'dsh-tauri-notification',
+  'dsh-tauri-remote',
+  'dsh-tauri-ui',
+])
+
+export function isDesktopBuiltinPlugin(name: string, spec: string | undefined): boolean {
+  return DESKTOP_BUILTIN_PLUGINS.has(name)
+    && spec !== undefined
+    && /^(?:link|file):/i.test(spec)
+}
 
 /** Community dependencies of the profile (in-box bundles filtered out). */
 export function readInstalled(profile: string, explicitDir?: string): Record<string, string> {
+  return readInstalledAndBundles(profile, explicitDir).installed
+}
+
+/**
+ * Community dependencies and `dsh.profile.bundles` parsed from one read of the
+ * profile manifest (#1463).
+ */
+export function readInstalledAndBundles(
+  profile: string,
+  explicitDir?: string,
+): { installed: Record<string, string>; bundles: string[] } {
   try {
     const manifest = JSON.parse(readFileSync(join(profileDir(profile, explicitDir), 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
+      dsh?: { profile?: { bundles?: unknown } }
     }
     const installed: Record<string, string> = {}
     for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
-      if (!INBOX_BUNDLES.has(name)) installed[name] = spec
+      if (!INBOX_BUNDLES.has(name) && !isDesktopBuiltinPlugin(name, spec)) installed[name] = spec
     }
-    return installed
+    const rawBundles = manifest.dsh?.profile?.bundles
+    const bundles = Array.isArray(rawBundles) ? rawBundles.filter((name): name is string => typeof name === 'string') : []
+    return { installed, bundles }
   } catch {
-    return {}
+    return { installed: {}, bundles: [] }
   }
 }
 
@@ -698,6 +743,42 @@ export interface InstalledRepoEvidence {
  * hint (there is no checkout to read for a registry install) and the local
  * source directory walk.
  */
+/**
+ * Files whose stat changes can alter a `file:` / `link:` package's manifest or
+ * Git-origin evidence without touching the profile manifest (#1463).
+ */
+export function localPackageWatchPaths(
+  profile: string,
+  name: string,
+  spec: string,
+  explicitDir?: string,
+): string[] {
+  if (!PACKAGE_NAME_RE.test(name) || !/^(?:link|file):/i.test(spec)) return []
+  const root = profileDir(profile, explicitDir)
+  const paths = new Set<string>([join(root, 'node_modules', name, 'package.json')])
+  const sourceDir = localSpecDirectory(root, spec)
+  const installedDir = installedPackageDirectory(root, name)
+  if (installedDir !== null) paths.add(join(installedDir, 'package.json'))
+  if (sourceDir !== null) paths.add(join(sourceDir, 'package.json'))
+  const checkoutDir = sourceDir ?? (installedDir !== null && /^link:/i.test(spec) ? installedDir : null)
+  if (checkoutDir !== null) {
+    let current = checkoutDir
+    while (true) {
+      const marker = join(current, '.git')
+      if (existsSync(marker)) {
+        paths.add(marker)
+        const config = gitConfigPath(marker, current)
+        if (config !== null) paths.add(config)
+        break
+      }
+      const parent = dirname(current)
+      if (parent === current) break
+      current = parent
+    }
+  }
+  return [...paths]
+}
+
 export function readInstalledRepoEvidence(
   profile: string,
   name: string,
@@ -818,20 +899,25 @@ function archivePath(raw: string): string {
  * the user never installed. `hostedRepoKey` builds the same key from a
  * spec, and is how callers should look one up.
  */
-export function readLockCommits(profile: string, explicitDir?: string): Map<string, string> {
+/** Parse archive-tarball commits from an already-read `pnpm-lock.yaml` (#1463). */
+export function lockCommitsFromText(lock: string): Map<string, string> {
   const commits = new Map<string, string>()
-  try {
-    const lock = readFileSync(join(profileDir(profile, explicitDir), 'pnpm-lock.yaml'), 'utf8')
-    for (const shape of ARCHIVE_COMMIT_SHAPES) {
-      for (const m of lock.matchAll(shape)) {
-        // codeload is GitHub's download host, not a repository host of its
-        // own: the identity of `codeload.github.com/o/r` is `github.com/o/r`.
-        const host = m[1]!.toLowerCase() === 'codeload.github.com' ? 'github.com' : m[1]!.toLowerCase()
-        commits.set(`${host}/${archivePath(m[2]!).toLowerCase()}`, m[3]!.toLowerCase())
-      }
+  for (const shape of ARCHIVE_COMMIT_SHAPES) {
+    for (const m of lock.matchAll(shape)) {
+      // codeload is GitHub's download host, not a repository host of its
+      // own: the identity of `codeload.github.com/o/r` is `github.com/o/r`.
+      const host = m[1]!.toLowerCase() === 'codeload.github.com' ? 'github.com' : m[1]!.toLowerCase()
+      commits.set(`${host}/${archivePath(m[2]!).toLowerCase()}`, m[3]!.toLowerCase())
     }
-  } catch { /* no lockfile — no git installs to report */ }
+  }
   return commits
+}
+
+export function readLockCommits(profile: string, explicitDir?: string): Map<string, string> {
+  try {
+    return lockCommitsFromText(readFileSync(join(profileDir(profile, explicitDir), 'pnpm-lock.yaml'), 'utf8'))
+  } catch { /* no lockfile — no git installs to report */ }
+  return new Map()
 }
 
 /**
@@ -887,51 +973,60 @@ function archiveIdentityOf(url: string): { key: string, commit: string } | null 
  * refuses to roll back — the market reports "cannot confirm the commit before
  * the update" for a lockfile that states it plainly.
  */
+/** Resolve one spec's git commit from an already-read `pnpm-lock.yaml` (#1463). */
+export function gitResolutionCommitFromText(lock: string, spec: string): string | null {
+  const want = hostedRepoKey(spec)
+  if (want === null) return null
+  const wantPath = gitSubpathSelector(spec)
+  const matches: string[] = []
+  for (const m of lock.matchAll(
+    /resolution:\s*\{([^}]*)\}/g,
+  )) {
+    const body = m[1]!
+    const commit = /\bcommit:\s*([0-9a-f]{40})\b/i.exec(body)
+    const repo = /\brepo:\s*([^\s,}]+)/.exec(body)
+    let recorded: string | null = null
+    let fromArchive = false
+    if (commit !== null && repo !== null) {
+      if (hostedRepoKey(repo[1]!) === want) recorded = commit[1]!.toLowerCase()
+    } else {
+      const archive = archiveIdentityOf(/\btarball:\s*([^,}]+)/.exec(body)?.[1].trim() ?? '')
+      if (archive !== null && archive.key === want) {
+        recorded = archive.commit
+        fromArchive = true
+      }
+    }
+    if (recorded === null) continue
+    const rawPath = /\bpath:\s*([^\s,}]+)/.exec(body)?.[1]
+    const entryPath = rawPath === undefined ? null : rawPath.replace(/^\/+|\/+$/g, '').toLowerCase() || null
+    if (wantPath !== null) {
+      if (entryPath === wantPath) return recorded
+      continue
+    }
+    // An archive entry is one subpackage, named by its `path:`. A spec that
+    // names no subpath is that repository's root, not the sibling pnpm
+    // happened to list last.
+    if (fromArchive && entryPath !== null) continue
+    matches.push(recorded)
+  }
+  // Exactly one entry for this remote is an identity; several are siblings
+  // of one monorepo and none of them is THIS package's commit.
+  return matches.length === 1 ? matches[0]! : null
+}
+
 export function readGitResolutionCommit(
   profile: string,
   spec: string,
   explicitDir?: string,
 ): string | null {
-  const want = hostedRepoKey(spec)
-  if (want === null) return null
-  const wantPath = gitSubpathSelector(spec)
-  const matches: string[] = []
+  if (hostedRepoKey(spec) === null) return null
   try {
-    const lock = readFileSync(join(profileDir(profile, explicitDir), 'pnpm-lock.yaml'), 'utf8')
-    for (const m of lock.matchAll(
-      /resolution:\s*\{([^}]*)\}/g,
-    )) {
-      const body = m[1]!
-      const commit = /\bcommit:\s*([0-9a-f]{40})\b/i.exec(body)
-      const repo = /\brepo:\s*([^\s,}]+)/.exec(body)
-      let recorded: string | null = null
-      let fromArchive = false
-      if (commit !== null && repo !== null) {
-        if (hostedRepoKey(repo[1]!) === want) recorded = commit[1]!.toLowerCase()
-      } else {
-        const archive = archiveIdentityOf(/\btarball:\s*([^,}]+)/.exec(body)?.[1].trim() ?? '')
-        if (archive !== null && archive.key === want) {
-          recorded = archive.commit
-          fromArchive = true
-        }
-      }
-      if (recorded === null) continue
-      const rawPath = /\bpath:\s*([^\s,}]+)/.exec(body)?.[1]
-      const entryPath = rawPath === undefined ? null : rawPath.replace(/^\/+|\/+$/g, '').toLowerCase() || null
-      if (wantPath !== null) {
-        if (entryPath === wantPath) return recorded
-        continue
-      }
-      // An archive entry is one subpackage, named by its `path:`. A spec that
-      // names no subpath is that repository's root, not the sibling pnpm
-      // happened to list last.
-      if (fromArchive && entryPath !== null) continue
-      matches.push(recorded)
-    }
+    return gitResolutionCommitFromText(
+      readFileSync(join(profileDir(profile, explicitDir), 'pnpm-lock.yaml'), 'utf8'),
+      spec,
+    )
   } catch { /* no lockfile */ }
-  // Exactly one entry for this remote is an identity; several are siblings
-  // of one monorepo and none of them is THIS package's commit.
-  return matches.length === 1 ? matches[0]! : null
+  return null
 }
 
 /** The `path:` selector of a git spec, normalized for comparison. */
@@ -1413,9 +1508,7 @@ export function readProfileBundles(profileDirectory: string): string[] {
  * other writer in this repo serializes the manifest.
  */
 function writeManifestAtomic(manifestPath: string, manifest: unknown): void {
-  const temp = `${manifestPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  writeFileSync(temp, `${JSON.stringify(manifest, null, 2)}\n`)
-  renameSync(temp, manifestPath)
+  writeFileAtomicSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
 /**

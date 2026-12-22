@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -38,6 +39,7 @@ const univerNativePeerRanges = new Map([
   ['0.5.1', univer050PeerRange],
   ['0.6.2', univer062PeerRange],
   ['0.7.0', univer062PeerRange],
+  ['0.8.2', '^0.3.0-rc.1'],
 ])
 const univer038VendorPeers = {
   '@deepseek-ai/cordis': ['^4.0.2'],
@@ -49,6 +51,10 @@ const univerVendorPeers = {
 }
 
 function vendorPeerRanges(version) {
+  if (version === '0.8.2') return {
+    '@deepseek-ai/cordis': ['^4.2.0'],
+    '@deepseek-ai/schemastery': ['^3.20.0'],
+  }
   if (version === '0.7.0') return {
     '@deepseek-ai/cordis': ['^4.0.2'],
     '@deepseek-ai/schemastery': ['^3.18.4'],
@@ -93,7 +99,7 @@ export function patchUniver020PeerRanges(source) {
 }
 
 function dshPeers(version) {
-  return ['0.6.2', '0.7.0'].includes(version) ? [...univerDshPeers, '@deepseek-ai/dsh-sandbox'] : univerDshPeers
+  return ['0.6.2', '0.7.0', '0.8.2'].includes(version) ? [...univerDshPeers, '@deepseek-ai/dsh-sandbox'] : univerDshPeers
 }
 
 export function assertUniver020PeerRanges(manifest) {
@@ -248,7 +254,7 @@ export function assertUniverClientCompatibility({ version, source }) {
         'props.useChat((snapshot) => snapshot.timeline)',
         'const matched = selectUniverTurn(props);',
         'id: "univer-turn-preview",',
-        ['0.6.2', '0.7.0'].includes(version) ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
+        ['0.6.2', '0.7.0', '0.8.2'].includes(version) ? 'settingsCtx.configForms.get(UNIVER_CONFIG_ENTRY_ID)' : 'forms.get(UNIVER_CONFIG_ENTRY_ID)',
         'name: "plugins.bundle.config",',
       ]) {
         if (!source.includes(marker)) throw new Error(`dsh-univer-office ${version} native client layout does not match the compatibility contract`)
@@ -350,6 +356,38 @@ export function patchUniverRc3Host(source) {
   return "function univerPeerRejection(peer) {\n  if (peer === undefined || peer.signal.aborted) return 401;\n  return peer.principal.kind === \"owner\" ? undefined : 403;\n}\n" + source
 }
 
+// 0.8.2 already supports the rc.4 peer API. Keep the desktop owner-only
+// admission rule on all four Office routes without editing the pnpm store.
+function prepareOnDemandOffice(pluginRoot, manifest, client) {
+  const pin = JSON.parse(readFileSync(new URL('../vendor/office-on-demand.pin.json', import.meta.url), 'utf8'))
+  if (pin.name !== manifest.name || pin.version !== manifest.version || !manifest.peerDependencies) {
+    throw new Error('Unexpected on-demand Office manifest')
+  }
+  assertUniver020PeerRanges(manifest)
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+  const root = realpathSync(pluginRoot)
+  const hostPath = join(root, 'lib/index.js')
+  const patchPath = join(root, 'cordis.patch.yml')
+  for (const path of [hostPath, patchPath, join(root, 'lib/client.js')]) {
+    if (!lstatSync(path).isFile() || realpathSync(path) !== path) throw new Error('Unexpected Office file link')
+  }
+  const original = readFileSync(hostPath, 'utf8')
+  if (digest(client) !== pin.clientSha256 || digest(readFileSync(patchPath)) !== pin.patchSha256
+      || ![pin.hostSha256, pin.adaptedHostSha256].includes(digest(original))) {
+    throw new Error('Unreviewed on-demand Office runtime')
+  }
+  const adapted = patchUniverRc3Host(original)
+  if (digest(adapted) !== pin.adaptedHostSha256) throw new Error('Incomplete on-demand Office admission adapter')
+  if (adapted === original) return
+  const temporary = join(root, 'lib', '.agent-pi-owner-' + randomUUID() + '.tmp')
+  writeFileSync(temporary, adapted, { flag: 'wx', mode: lstatSync(hostPath).mode & 0o777 })
+  try {
+    renameSync(temporary, hostPath)
+  } finally {
+    rmSync(temporary, { force: true })
+  }
+}
+
 export function patchUniverForDshAlpha1({ pluginRoot }) {
   const manifestPath = join(pluginRoot, 'package.json')
   const clientPath = join(pluginRoot, 'lib/client.js')
@@ -379,6 +417,7 @@ export function patchUniverForDshAlpha1({ pluginRoot }) {
       return '017-adapted'
     }
     assertUniverClientCompatibility({ version: manifest.version, source })
+    if (manifest.version === '0.8.2') prepareOnDemandOffice(pluginRoot, manifest, source)
     if (['0.4.0', '0.5.0', '0.5.1', '0.6.2', '0.7.0'].includes(manifest.version)) {
       const hostPath = join(pluginRoot, 'lib/index.js')
       const original = readFileSync(hostPath, 'utf8')

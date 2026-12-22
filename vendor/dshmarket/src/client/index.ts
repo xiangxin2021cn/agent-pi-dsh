@@ -9,7 +9,7 @@ import { createElement as h } from 'react'
 import type { ReactNode } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
 import { missingIcons } from './icons.ts'
-import { en, ja, zh, maintenanceLocales } from './locales.ts'
+import { en, ja, ru, zh, maintenanceLocales } from './locales.ts'
 import { InstallToast } from './InstallToast.tsx'
 import { MarketErrorBoundary } from './ErrorBoundary.tsx'
 import { MarketSection } from './MarketSection.tsx'
@@ -78,7 +78,7 @@ interface ThemeService {
 
 /** The subset of the locale service this plugin touches. */
 interface LocaleService {
-  register(namespace: string, dicts: { zh: Record<string, string>; en: Record<string, string>; ja?: Record<string, string> }): unknown
+  register(namespace: string, dicts: { zh: Record<string, string>; en: Record<string, string>; ja?: Record<string, string>; ru?: Record<string, string> }): unknown
   bind(namespace: string): Translate
   subscribe(callback: () => void): () => void
   getSnapshot(): { active: string }
@@ -158,7 +158,7 @@ export function apply(ctx: MarketClientContext): void {
  * of them. Not exported: the split is a guard, not a surface.
  */
 function mountMarket(ctx: MarketClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, ...maintenanceLocales }), 'dsh-market: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, ...maintenanceLocales, ru }), 'dsh-market: dictionaries')
   const t = ctx.locale.bind(NS)
   ctx.effect(() => updateNotifications.start(), 'dsh-market: update snapshots')
   ctx.effect(() => installPluginsUpdateIndicator(ctx, t, ctx.locale), 'dsh-market: Plugins update indicator')
@@ -228,7 +228,11 @@ function mountMarket(ctx: MarketClientContext): void {
     theme: ctx.theme,
     themeStore: {
       subscribe: (cb: () => void) => ctx.on('theme/change', cb),
-      getSnapshot: () => ctx.theme.getTheme(),
+      // Some bridges expose only light/dark mode (#1448). A null snapshot
+      // keeps the Themes tab hidden unless the host can also apply a theme.
+      getSnapshot: () => typeof ctx.theme?.getTheme === 'function' && typeof ctx.theme.setTheme === 'function'
+        ? ctx.theme.getTheme()
+        : null,
     },
     crashText: {
       title: t('crashTitle'),
@@ -376,6 +380,8 @@ function mountMarket(ctx: MarketClientContext): void {
   ;(ctx as unknown as {
     inject(services: string[], callback: (scoped: { pluginNavigation: { openBundle(name: string): void; openList?(): void } }) => void): void
   }).inject(['pluginNavigation'], (scoped) => {
+    // A compatibility bridge may run the callback even without the service.
+    if (typeof scoped.pluginNavigation?.openBundle !== 'function') return
     hostNavigation.attach({
       openBundle: (name) => { scoped.pluginNavigation.openBundle(name) },
       ...(typeof scoped.pluginNavigation.openList === 'function'

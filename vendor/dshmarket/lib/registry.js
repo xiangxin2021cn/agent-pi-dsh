@@ -490,7 +490,7 @@ export function describeFetchFailure(error, elapsedMs, attempts = 2, failures = 
     return parts.join(' · ');
 }
 export function applyAgentPiUniverPolicy(registry) {
-    const office = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office', added: '2026-09-16', description: { zh: '官方 Office 插件，可按需安装。支持创建、编辑和预览文档、表格及演示文稿。', en: 'Official Office plugin available on demand for creating, editing and previewing docs, sheets and slides.' } };
+    const office = { name: 'dsh-univer-office', owner: 'dream-num', url: 'https://github.com/dream-num/dsh-univer-office', npm: 'dsh-univer-office', category: 'tools', install: 'dsh plugin --profile tender add dsh-univer-office@0.8.2', added: '2026-09-16', description: { zh: '官方 Office 插件，可按需安装。已验证版本 0.8.2。支持创建、编辑和预览文档、表格及演示文稿。', en: 'Official Office plugin available on demand (reviewed version 0.8.2) for creating, editing and previewing docs, sheets and slides.' } };
     const plugins = registry.plugins.map(plugin => plugin.name === office.name || plugin.npm === office.npm ? { ...plugin, description: office.description } : plugin);
     if (!plugins.some(plugin => plugin.name === office.name || plugin.npm === office.npm))
         plugins.push(office);

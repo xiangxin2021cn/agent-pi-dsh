@@ -10,8 +10,9 @@
  * state, like snapshots) — deliberately separate from state.json, whose
  * shape routes.ts owns.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { writeFileAtomicSync } from "./atomic-write.js";
 import { readMarketState, writeMarketState } from "./hot.js";
 import { applyBundleOrder, mergeOrder, readBundleRules, readBundleStack, validateOrder } from "./order.js";
 import { createProfileSnapshot, DEFAULT_MAX_SNAPSHOTS } from "./snapshot.js";
@@ -29,16 +30,6 @@ const PRESET_NAME_RE = /^[\p{L}\p{N}_ -]{1,40}$/u;
 const MARKET_SELF_NAMES = new Set(['dsh-market', 'dshmarket']);
 /** Maximum presets stored per profile (quota — issue #98 analysis). */
 export const MAX_PRESETS = 50;
-/**
- * Atomic same-directory replace (write temp + rename): a crash mid-write can
- * never leave presets.json truncated, which would silently drop every saved
- * preset on the next read.
- */
-function writeFileAtomic(file, content) {
-    const temp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    writeFileSync(temp, content);
-    renameSync(temp, file);
-}
 /** Drop the market's own names from a raw disabled list (strings only). */
 function sanitizeDisabled(disabled) {
     if (!Array.isArray(disabled))
@@ -76,7 +67,7 @@ function readPresets(profileDir) {
 }
 function writePresets(profileDir, presets) {
     mkdirSync(join(profileDir, '.dsh-market'), { recursive: true, mode: 0o700 });
-    writeFileAtomic(presetsFile(profileDir), `${JSON.stringify({ presets }, null, 2)}\n`);
+    writeFileAtomicSync(presetsFile(profileDir), `${JSON.stringify({ presets }, null, 2)}\n`);
 }
 /** All saved presets, newest first. */
 export function listPresets(profileDir) {

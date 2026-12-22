@@ -1,6 +1,6 @@
 {
   "name": "dsh-unlimited-effort",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Composer infinity toggle: while the highest reasoning effort is selected, one click adds an unlimited-token-budget notice to the system prompt.",
   "type": "module",
   "license": "MIT",
@@ -48,7 +48,6 @@
     "test": "node --test \"tests/*.test.mjs\""
   },
   "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.0-rc.1 <0.3.0-0 || 0.3.0-alpha.1 || 0.3.0-rc.1"
+    "node": ">=20"
   }
 }

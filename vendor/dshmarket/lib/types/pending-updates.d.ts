@@ -31,6 +31,17 @@ export interface PendingUpdate {
     to: string;
     /** The spec the user's update targeted, used when `to` is not exact. */
     spec: string;
+    /**
+     * The source the build on disk came from — a Git pin for a Git bundle.
+     *
+     * A Git bundle's version is only a number in its package.json, so the
+     * version alone cannot name the thing to put back: `name@3.1.0` is an npm
+     * package that may not exist there at all (the reported case: a plugin
+     * published to npm only up to 2.1.0 while its Git commits carry 3.1.x).
+     * The source is the install target that actually produced the build, so it
+     * is the only target that can restore it.
+     */
+    source?: string;
     step: 'removing' | 'installing';
     attempts: number;
     /** Older journals have no flag and report the exhausted update once on upgrade. */
@@ -43,6 +54,8 @@ export interface PendingUpdateInput {
     from: string;
     to: string;
     spec: string;
+    /** The source the package was installed from; a Git pin for a Git bundle. */
+    source?: string;
 }
 /**
  * The per-profile journal file.
@@ -177,6 +190,22 @@ export declare const MAX_AUTO_REPAIR_ATTEMPTS = 3;
  * row of one would reinstall it on every start.
  */
 export declare function isPackageComposed(profile: string, profileDirectory: string, name: string): boolean;
+/**
+ * The target that puts one package back where it was.
+ *
+ * The version alone cannot name it. A package installed from a Git commit
+ * carries a version in its package.json, but `name@3.1.0` is an npm package
+ * that need not exist there at all — the reported case was a plugin whose npm
+ * releases stop at 2.1.0 while its commits carry 3.1.x, so every start-up
+ * repair asked npm for a version that was never published and failed with
+ * `ERR_PNPM_NO_MATCHING_VERSION`, forever.
+ *
+ * So the source wins when the record knows one: it is the install target
+ * that actually produced the build on disk, and the only one that can
+ * restore it. A registry package keeps the `name@version` target, because
+ * that is exactly what it was installed from.
+ */
+export declare function repairTargetOf(entry: PendingUpdate, declaredSource?: string): string;
 /**
  * Drop a profile write lock whose owner is gone.
  *

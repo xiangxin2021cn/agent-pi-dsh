@@ -1,42 +1,43 @@
 {
-  "checkedAt": "2026-12-13",
+  "checkedAt": "2026-12-22",
   "packages": [
     {
       "name": "dshmarket",
-      "version": "1.88.1",
-      "integrity": "sha512-OFog5T8jn+Nf8WjiLTBHBfR2QuIgLSOe1Opn3ywA8IeiquKKjNixdESzt9g6kxo5JD7MVYvD0efK9SdPpfUBsQ==",
-      "shasum": "68acbfe2200c33025406ec63f6abd91f307ca4a2",
-      "archiveBytes": 1224659,
-      "sourceCommit": "ce26443809f94f9f626e9d33c177467bab80a5a1",
-      "publishedAt": "2026-12-12T02:59:26.967Z",
+      "version": "1.88.8",
+      "integrity": "sha512-cTuFGUcswTWHlo3eFz+yefy19LCNwAYUMQtTOyeYC7kVp48apkhYLhzfyNfRf+XuBME2E51XfD3eKqc48E6/4w==",
+      "shasum": "2117c16dc134ea338db0a4a894577e19440b4468",
+      "archiveBytes": 1298187,
+      "sourceCommit": "be75b0522dad9c6d3e44f977c625500ab709954e",
+      "publishedAt": "2026-12-21T07:37:19.821Z",
+      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.88.8.tgz",
       "adaptation": "vendor/dshmarket/AGENT-PI-ADAPTATION.json",
-      "tarball": "https://registry.npmjs.org/dshmarket/-/dshmarket-1.88.1.tgz",
       "sourceGit": {
         "repository": "https://github.com/dsh-market/dsh-market",
-        "tag": "v1.88.1",
-        "commit": "ce26443809f94f9f626e9d33c177467bab80a5a1",
-        "tree": "dec557ebc15cf0f6808de1ae5479286c8c7133bc"
+        "tag": "v1.88.8",
+        "commit": "be75b0522dad9c6d3e44f977c625500ab709954e",
+        "tree": "bc348fc4b67233db6cb53a5fd0a26fdc1c704b4c"
       }
     },
     {
       "name": "@anysearch/anysearch-dsh",
-      "version": "0.1.9",
-      "integrity": "sha512-uJzTyh0qiRxAdjMgsyoes+dSohNXUKr2C/MYqjsQGaVtnSYg20PQOkMHrjgsojljNVDHqKnGgtYIPKoOsMYOuA==",
-      "shasum": "52ebbb18bc1384962cd44db3429d7fd6e7819881",
-      "archiveBytes": 281737,
-      "adaptation": "vendor/anysearch-dsh/AGENT-PI-ADAPTATION.json",
-      "sourceCommit": "fc8c3cbabdf352b01b1faedb2d1780f2b479ccf9",
-      "publishedAt": "2026-12-09T14:22:41.082Z",
-      "tarball": "https://registry.npmjs.org/@anysearch/anysearch-dsh/-/anysearch-dsh-0.1.9.tgz"
+      "version": "0.2.0",
+      "integrity": "sha512-n3uRvkYhc4yd+hMvRr6yd+mEeDZGYdIqed/5QZxdwK5z/DEdjjlmVoS75Z7+yzhXH0xLYRImnA0hcgLhfLmyDg==",
+      "shasum": "7bfcfeb6436f505cdcba70708639d1da78dbde60",
+      "archiveBytes": 295210,
+      "sourceCommit": "feaf2e003bacd06d00e80421ae13bcc2decc3618",
+      "publishedAt": "2026-12-15T15:38:28.977Z",
+      "tarball": "https://registry.npmjs.org/@anysearch/anysearch-dsh/-/anysearch-dsh-0.2.0.tgz",
+      "adaptation": "vendor/anysearch-dsh/AGENT-PI-ADAPTATION.json"
     },
     {
       "name": "dsh-unlimited-effort",
-      "version": "0.4.1",
-      "integrity": "sha512-FLfyGlRTXd0JKDz5LVAlb7/mzSAJ4tilbG597nq9WkpF6x7DmjHAx+bhE9PAcvPgJhwo5DiBDD2z7QHmYVIVnA==",
-      "shasum": "cd4fb91c94573bd7964ce6edd99712e2313046ba",
-      "archiveBytes": 19226,
-      "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.4.1.tgz",
+      "version": "0.5.0",
+      "integrity": "sha512-7xmN56Z8pfyIguIzW238RjGET00uOB6Eo/IzyjS/WKJp2cFrHQRBiDq+sUfCeYSRPnypRxC3CRdA3DkPRsC2ew==",
+      "shasum": "4d4e0b267ebf4796653f971ee226c1f3fa1fb4d3",
+      "archiveBytes": 19577,
       "sourceCommit": "185ca4b3d334a94a78327b8b47fc52233aa9173a",
+      "publishedAt": "2026-12-14T10:20:19.680Z",
+      "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.5.0.tgz",
       "adaptation": "vendor/dsh-unlimited-effort/AGENT-PI-ADAPTATION.json"
     }
   ],
@@ -47,7 +48,18 @@
     "adaptations": [
       "React settings supplied by Agent Pi",
       "Preserve host unhandled rejection policy",
-      "Add the reviewed DSH 0.3.0-rc.1 peer alongside previous adaptations. Cordis 4.2.0 and Schemastery 3.20.0 satisfy the stable ranges."
+      "Add the exact DSH 0.3.0-rc.4 peer alongside previous adaptations. Cordis 4.2.1 and Schemastery 3.20.1 satisfy the stable ranges."
     ]
+  },
+  "router": {
+    "version": "0.3.0",
+    "commit": "97dfe7c872886232f4aed3bcbf3d123642375175",
+    "source": "https://github.com/yjh051108/dsh-router-standard/releases/tag/v0.3.0"
+  },
+  "officeOnDemand": {
+    "name": "dsh-univer-office",
+    "version": "0.8.2",
+    "receipt": "vendor/office-on-demand.pin.json",
+    "bundled": false
   }
 }

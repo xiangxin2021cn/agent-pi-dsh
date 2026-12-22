@@ -75,7 +75,6 @@ export interface UpdateStatus {
     newerPrerelease?: string;
     /** Taking this update replaces a local package source with its matched online release. */
     restoreRequired?: boolean;
-    productBundled?: boolean;
     /**
      * Independent, explicit source switch offered for an installed profile: a
      * verified legacy Git install (#461), or an npm install whose package was
@@ -279,6 +278,11 @@ export declare function fetchRegistryLatest(name: string): Promise<string | null
  * without the market volunteering anyone's prerelease as an update.
  */
 export declare function newerPrereleaseFor(name: string, installed: string | null): Promise<string | null>;
+export declare function heldUpdateForRelease(name: string, latest: string | null, profile: string, activeProfileDir: string): Promise<{
+    latest: string;
+    until: string;
+    estimated?: true;
+} | null>;
 /**
  * Mark the updates a known profile-level blocker would turn into a failed
  * click (#1252). Applied to what is served, not to the cached registry
@@ -319,7 +323,9 @@ catalogNpmByRepo?: ReadonlyMap<string, string>,
  */
 options?: {
     holdYoungReleases?: boolean;
-    packageNames?: readonly string[];
     releaseSources?: ReadonlyMap<string, CatalogReleaseSource>;
     hostCompatibility?: UpdateHostCompatibility;
+    hostBundledSelf?: {
+        runningVersion: string;
+    };
 }): Promise<Record<string, UpdateStatus>>;

@@ -29,6 +29,7 @@
  */
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { parsePatchFile, parsePatchText } from "./check.js";
 import { readUserPatchState } from "./patch.js";
 import { createProfileSnapshot, DEFAULT_MAX_SNAPSHOTS } from "./snapshot.js";
 /**
@@ -38,17 +39,66 @@ import { createProfileSnapshot, DEFAULT_MAX_SNAPSHOTS } from "./snapshot.js";
  * `sanitizeProfile` is what produced this name.
  */
 const BACKUP_NAME_RE = /^(.+)\.bak-(\d{10,16})$/u;
-/** Row ids a patch file declares, in any of the three shapes the market writes. */
+/** Row ids a patch file declares — toggle/insert rows and config-only entries (#1401). */
 function patchRowIds(patchPath) {
     const state = readUserPatchState(patchPath);
-    return [...new Set([...state.inserts, ...state.disables, ...state.forced])];
+    const ids = new Set([...state.inserts, ...state.disables, ...state.forced]);
+    const parsed = parsePatchFile(patchPath);
+    if (parsed !== null) {
+        for (const entry of parsed) {
+            if (entry === null || typeof entry !== 'object')
+                continue;
+            const record = entry;
+            if (typeof record.id === 'string' && record.id.trim() !== '')
+                ids.add(record.id.trim());
+            if (Array.isArray(record.insert)) {
+                for (const item of record.insert) {
+                    if (item !== null && typeof item === 'object' && typeof item.id === 'string') {
+                        const insertedId = item.id.trim();
+                        if (insertedId !== '')
+                            ids.add(insertedId);
+                    }
+                }
+            }
+        }
+    }
+    return [...ids];
 }
-function sizeOf(path) {
+/**
+ * Whether the live patch is the empty shell `sanitizeProfile` leaves behind
+ * (missing after a crash between rename and stub write, blank/comment-only,
+ * or an empty YAML list `[]`).
+ *
+ * Any live patch that carries real entries — including a normal config-only
+ * patch with no `disabled:` or `insert:` rows (#1401) — or non-comment content
+ * that does not parse as an empty list is NOT an empty shell.
+ */
+function isEmptyPatchShell(patchPath) {
+    if (!existsSync(patchPath))
+        return true;
+    let text;
     try {
-        return statSync(path).size;
+        text = readFileSync(patchPath, 'utf8');
     }
     catch {
-        return 0;
+        return false;
+    }
+    const hasCode = text.split(/\r?\n/u).some(line => {
+        const trimmed = line.trim();
+        return trimmed !== '' && !trimmed.startsWith('#');
+    });
+    if (!hasCode)
+        return true;
+    const parsed = parsePatchText(text);
+    return parsed !== null && parsed.length === 0;
+}
+function statInfoOf(path) {
+    try {
+        const info = statSync(path);
+        return { bytes: info.size, mtimeMs: Math.trunc(info.mtimeMs) };
+    }
+    catch {
+        return { bytes: 0, mtimeMs: 0 };
     }
 }
 /**
@@ -58,8 +108,9 @@ function sizeOf(path) {
 export function readHostRecoveryView(patchPath) {
     const patchName = basename(patchPath);
     const directory = dirname(patchPath);
-    const currentBytes = sizeOf(patchPath);
+    const { bytes: currentBytes, mtimeMs: currentMtimeMs } = statInfoOf(patchPath);
     const currentRowIds = patchRowIds(patchPath);
+    const liveIsEmptyShell = isEmptyPatchShell(patchPath);
     let names = [];
     try {
         names = readdirSync(directory);
@@ -76,7 +127,7 @@ export function readHostRecoveryView(patchPath) {
         // point would only invite the user to restore nothing.
         if (rowIds.length === 0)
             continue;
-        backups.push({ name, stamp: Number(match[2]), bytes: sizeOf(path), rowIds });
+        backups.push({ name, stamp: Number(match[2]), bytes: statInfoOf(path).bytes, rowIds });
     }
     backups.sort((left, right) => (right.stamp ?? 0) - (left.stamp ?? 0));
     const newest = backups[0];
@@ -86,10 +137,11 @@ export function readHostRecoveryView(patchPath) {
     return {
         patchName,
         currentBytes,
+        currentMtimeMs,
         currentRowIds,
         backups,
         lostRowIds,
-        offerRestore: newest !== undefined && lostRowIds.length > 0 && currentBytes < newest.bytes,
+        offerRestore: liveIsEmptyShell && newest !== undefined && lostRowIds.length > 0,
     };
 }
 /**

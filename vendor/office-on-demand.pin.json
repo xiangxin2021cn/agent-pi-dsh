@@ -1,0 +1,20 @@
+{
+  "schema": "agent-pi-dsh/office-on-demand/v1",
+  "delivery": "official-registry-only",
+  "name": "dsh-univer-office",
+  "version": "0.8.2",
+  "integrity": "sha512-dDZoLg1BYCgRL2FXeKeBbXJzCzDHgCHLlQ5avaz1t9z5wkrl7AE/m9p5EipJKGvM0d7VS1HjQwPImxlrIZZRcQ==",
+  "shasum": "eef37281ba87cef94dda5d0e39787777daae7f4c",
+  "archiveBytes": 40341563,
+  "archiveEntries": 310,
+  "sourceCommit": "691c7778d1cf9223751361c302b03148ff84121b",
+  "publishedAt": "2026-12-21T04:08:23.386Z",
+  "tarball": "https://registry.npmjs.org/dsh-univer-office/-/dsh-univer-office-0.8.2.tgz",
+  "sourceTag": "v0.8.2",
+  "repository": "https://github.com/dream-num/dsh-univer-office",
+  "tagObject": "b418fffddbbf87182d6c585b96d866e112ada2fb",
+  "clientSha256": "ed9964e0b638077b37addb3de17ef2855a04d3390cc018f058447395343d5b68",
+  "hostSha256": "10d0170928ab4f42db53bfcf866ccafcb4de92cff38bbbc64a7245420475a389",
+  "patchSha256": "28ecab1fa4c7bcc62e434cd28e608aba1d5c7effc90f5fe45a090359af90df28",
+  "adaptedHostSha256": "c6bf6b36dc747b139e2eedee3c3fe9579ece4cba8a86cbc6211709af3ec5a9b6"
+}

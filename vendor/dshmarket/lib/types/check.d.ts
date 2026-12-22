@@ -51,6 +51,13 @@ export interface BundleLayer {
      * `error`, which asserts the profile will not boot.
      */
     unresolvedInbox?: boolean;
+    /**
+     * A package the installation supplies that is not a bundle at all — no `dsh`
+     * block in its manifest — named by a profile row. The boot skips such a row
+     * (`skippedBundles`) and starts anyway, so this contributes no layer (#1402).
+     * Distinct from `error`, which asserts the profile will not boot.
+     */
+    notABundle?: boolean;
     /** Why this layer cannot load at boot (missing dir / no dsh.bundle / …). */
     error: string | null;
     /** Loader entry ids this bundle's patch inserts. */

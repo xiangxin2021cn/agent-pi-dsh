@@ -97,6 +97,23 @@ export declare function forgetExtraCatalogs(): void;
  * text, and a secret does not belong in it. ssh keys are the machine's own.
  */
 export declare function normalizeGitSpec(value: unknown): string | null;
+/** Whether an IPv4 or IPv6 literal points at a link-local or cloud metadata address. */
+export declare function isMetadataOrLinkLocalIp(ip: string): boolean;
+/** Whether a URL hostname names a cloud metadata or link-local endpoint. */
+export declare function isMetadataOrLinkLocalTarget(hostname: string): boolean;
+export interface CatalogFetchOptions {
+    /** True when initiated by a remote `--trusted-host` request rather than local loopback/Desktop. */
+    remoteRequest?: boolean;
+    /** Override public-IP resolver (for deterministic tests). */
+    resolvePublic?: (hostname: string) => Promise<{
+        address: string;
+        family: 4 | 6;
+    }>;
+    /** Override DNS lookup used for metadata/link-local guard on local/policy URLs (tests). */
+    lookupHost?: (hostname: string) => Promise<Array<{
+        address: string;
+    }>>;
+}
 export interface ExtraResult {
     info: SourceInfo;
     registry: Registry | null;
@@ -105,7 +122,7 @@ export interface ExtraResult {
 export declare function loadExtra(source: ExtraSource, options?: {
     fresh?: boolean;
     env?: NodeJS.ProcessEnv;
-}): Promise<ExtraResult>;
+} & CatalogFetchOptions): Promise<ExtraResult>;
 /** Whether the policy's `allow` / `deny` lists let this entry be shown and installed. */
 export declare function entryAllowed(entry: Pick<RegistryPlugin, 'name' | 'npm'> & {
     owner?: string | null;
@@ -156,6 +173,6 @@ export declare function userCatalogId(entry: {
 export declare function probeCatalog(entry: {
     url?: string;
     file?: string;
-}, env?: NodeJS.ProcessEnv): Promise<ExtraResult>;
+}, env?: NodeJS.ProcessEnv, options?: CatalogFetchOptions): Promise<ExtraResult>;
 /** The shape the id of a saved catalog must have; stored state is untrusted. */
 export declare function validUserCatalog(value: unknown): UserCatalog | null;

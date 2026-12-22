@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { executeCadRead } from '../src/reader.ts'
@@ -106,9 +106,9 @@ test('cad_prepare output preserves its original DWG lineage when passed to cad_r
     const result = await executeCadRead({ action: 'query', path: prepared.relativePath, sourceHash: hash(dwg), query: { collection: 'embedded', recordId: 'entity:0' } }, w.root, { convert: async () => prepared })
     assert.ok('page' in result)
     const embedded = result.page.items[0] as any
-    assert.equal(result.source.path, sourcePath); assert.equal(result.source.sha256, hash(dwg)); assert.equal(result.source.format, 'dwg')
-    assert.equal(result.source.derivedPath, prepared.path); assert.equal(result.source.derivedSha256, hash(w.dxf))
-    assert.equal(result.observation.source.path, sourcePath); assert.equal(result.observation.source.sha256, hash(dwg))
+    assert.equal(result.source.path, realpathSync(sourcePath)); assert.equal(result.source.sha256, hash(dwg)); assert.equal(result.source.format, 'dwg')
+    assert.equal(result.source.derivedPath, realpathSync(prepared.path)); assert.equal(result.source.derivedSha256, hash(w.dxf))
+    assert.equal(result.observation.source.path, realpathSync(sourcePath)); assert.equal(result.observation.source.sha256, hash(dwg))
     assert.ok(result.issues.some(issue => issue.code === 'dwg-parser-warning'))
     assert.equal(embedded.status, 'visual_ready'); assert.equal(embedded.sourceHash, hash(w.dxf))
     assert.deepEqual(readFileSync(embedded.payload.path), w.payload)

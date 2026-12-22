@@ -35,7 +35,10 @@ export type LocalizedText = Record<string, string | undefined>
 export function api(path: string): string {
   const relative = path.replace(/^\/+/, '')
   if (typeof document === 'undefined') return `/${relative}`
-  return new URL(relative, document.baseURI).pathname
+  // Keep search — callers such as installed-compatibility pass ?hostVersion=
+  // (#1451). pathname alone dropped the query and the server answered 400.
+  const url = new URL(relative, document.baseURI)
+  return `${url.pathname}${url.search}`
 }
 
 export interface RegistryPlugin {
@@ -192,6 +195,31 @@ export interface HostCompatibility {
 
 /** npm package name or GitHub catalog URL -> discovery-time host verdict. */
 export type HostCompatibilityMap = Record<string, HostCompatibility>
+
+/**
+ * The host requirement an installed row may show, and which version it
+ * describes (#1406).
+ *
+ * The scan can only answer for a catalog entry's version — `describeEntry`
+ * sends that version as the hint — while the card's version comes from the
+ * profile. Those disagree the moment a package is installed or updated outside
+ * the market, or updated past the release the daily catalog still lists, and
+ * the row then carries a verdict about a copy the user does not have: a
+ * release that declares `>=0.3.0-0` read as incompatible because the catalog
+ * entry it replaced declared `<0.3.0-0`. The manifest on disk answers for the
+ * version that is actually there, so it wins; the scan stays the answer for a
+ * row with nothing on disk to read.
+ */
+export function installedRowCompatibility(
+  onDisk: HostCompatibilityMap | undefined,
+  name: string,
+  scanKey: string | null,
+  scan: HostCompatibilityMap,
+): HostCompatibility | undefined {
+  const local = onDisk?.[name]
+  if (local !== undefined) return local
+  return scanKey === null ? undefined : scan[scanKey]
+}
 
 /** Keep GitHub packages in one repository distinct, independently of their display names. */
 export function hostCompatibilityKey(plugin: Pick<RegistryPlugin, 'npm' | 'url'>): string | null {
@@ -385,6 +413,8 @@ export interface MarketStatus {
   version?: string
   /** Whether the profile package manager owns the market dependency. */
   selfManaged?: boolean
+  /** True when the desktop installer bundles the market as an optional bundle (#1439). */
+  selfHostBundled?: boolean
   /** Legacy single prefix for browser bundles predating githubRoutes. */
   githubProxy?: string | null
   /** Ordered per-service routes; null means the canonical GitHub URL. */
@@ -549,6 +579,13 @@ export interface InstalledPayload {
   activation?: Record<string, ActivationInfo>
   diagnostics?: DiagnosticReportV1
   live?: string[]
+  /**
+   * What each installed package's own manifest on disk declares about this
+   * host (#1406). Present only for a package that is actually in
+   * `node_modules`: a row with nothing on disk has no version to describe and
+   * keeps asking the discovery scan.
+   */
+  installedCompatibility?: HostCompatibilityMap
   /** Plugins the user switched off; persisted across restarts (#60). */
   disabled?: string[]
   /**
@@ -626,15 +663,17 @@ export interface MarketLocaleStore {
 }
 
 /** Match the languages for which the market registers its own dictionary. */
-export function marketUiLocale(active: string): 'zh-CN' | 'en' | 'ja' {
+export function marketUiLocale(active: string): 'zh-CN' | 'en' | 'ja' | 'ru-RU' {
   const language = active.toLowerCase().split(/[-_]/)[0]
-  return language === 'zh' ? 'zh-CN' : language === 'ja' ? 'ja' : 'en'
+  return language === 'zh' ? 'zh-CN' : language === 'ja' ? 'ja' : language === 'ru' ? 'ru-RU' : 'en'
 }
 
 /** Release versions get a prefix and commit targets get a short SHA. */
 export function displayLatest(latest: string): string {
-  if (/^\d/.test(latest)) return 'v' + latest
+  // Check commit SHAs before digit-leading versions (#1449): 10/16 of hex SHAs
+  // start with 0-9, and semver releases always carry dots so they never match.
   if (/^[0-9a-f]{12,40}$/i.test(latest)) return latest.slice(0, 7)
+  if (/^\d/.test(latest)) return 'v' + latest
   return latest
 }
 
@@ -1293,6 +1332,27 @@ function looseMatches(plugin: RegistryPlugin, name: string): boolean {
   return false
 }
 
+// A Release URL identifies the repo and asset, but not a monorepo subpath.
+// Discover checks every visible card. Resolve each archive once per catalog,
+// and keep the installed package's source evidence out of this shared cache.
+const releaseEntryCache = new WeakMap<RegistryPlugin[], Map<string, RegistryPlugin | null>>()
+
+function uniqueReleaseEntry(plugins: RegistryPlugin[], spec: string): RegistryPlugin | undefined {
+  if (!spec.startsWith('https://github.com/') || !spec.includes('/releases/')) return undefined
+  let bySpec = releaseEntryCache.get(plugins)
+  if (bySpec === undefined) {
+    bySpec = new Map()
+    releaseEntryCache.set(plugins, bySpec)
+  }
+  const cached = bySpec.get(spec)
+  if (cached !== undefined) return cached ?? undefined
+  const matches = plugins.filter(plugin =>
+    typeof plugin.tarball === 'string' && catalogReleaseSourceOf(spec, plugin) !== null)
+  const entry = matches.length === 1 ? matches[0] : undefined
+  bySpec.set(spec, entry ?? null)
+  return entry
+}
+
 /** The installed dependency name a registry entry corresponds to, or null. */
 export function matchInstalledName(
   plugin: RegistryPlugin,
@@ -1313,6 +1373,11 @@ export function matchInstalledName(
       if (plugins === undefined) continue
       const entry = findCatalogEntryForLocal(plugins, name, repos, repoHints[name] ?? [])
       if (entry !== null && entry.url === plugin.url) return name
+      continue
+    }
+    const archive = plugins === undefined ? undefined : uniqueReleaseEntry(plugins, specStr)
+    if (archive !== undefined) {
+      if (archive.url === plugin.url && !sameSourceConflict(plugin, specStr, repos)) return name
       continue
     }
     if (depRepoIds(specStr, repos).size === 0 && plugins !== undefined && looseMatchCount(plugins, name) > 1
@@ -2115,11 +2180,8 @@ export function catalogEntryForInstalled(
   if (/^(?:link|file):/i.test(spec)) {
     return findCatalogEntryForLocal(plugins, name, repoIdentities, repoHints) ?? undefined
   }
-  if (spec.startsWith('https://github.com/') && spec.includes('/releases/')) {
-    const matches = plugins.filter(plugin =>
-      catalogReleaseSourceOf(spec, plugin) !== null && !sameSourceConflict(plugin, spec, repoIdentities))
-    if (matches.length === 1) return matches[0]
-  }
+  const archive = uniqueReleaseEntry(plugins, spec)
+  if (archive !== undefined && !sameSourceConflict(archive, spec, repoIdentities)) return archive
   return entryForDep(plugins, name, spec, repoIdentities, repoHints)
 }
 
@@ -2190,7 +2252,12 @@ export function compareInstalledRows(
  * layouts favour the earlier ranks' shortest-column assignments, rather than
  * whichever mirrored/reordered arrangement the enumeration happened to visit.
  */
-export function balanceColumns(heights: readonly number[], columns: number, gap = 10): number[] {
+export function balanceColumns(
+  heights: readonly number[],
+  columns: number,
+  gap = 10,
+  initialDepths?: readonly number[],
+): number[] {
   // No reliable heights (e.g. a hidden container or a layout-less DOM) means
   // there is no evidence that reordering the ranked columns will improve them.
   for (const measured of heights) {
@@ -2201,7 +2268,10 @@ export function balanceColumns(heights: readonly number[], columns: number, gap 
   const tail = Math.min(heights.length, columns === 2 ? 12 : 9)
   const head = heights.length - tail
   const height = (index: number): number => (heights[index] ?? 0) + gap
-  const depth = Array.from({ length: columns }, () => 0)
+  const depth = Array.from({ length: columns }, (_value, column) => {
+    const start = initialDepths?.[column]
+    return typeof start === 'number' && Number.isFinite(start) && start > 0 ? start : 0
+  })
   const placeShortest = (index: number, depths: number[]): number => {
     let shortest = 0
     for (let column = 1; column < columns; column += 1) if (depths[column]! < depths[shortest]!) shortest = column

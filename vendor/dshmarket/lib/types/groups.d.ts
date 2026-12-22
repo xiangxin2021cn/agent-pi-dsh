@@ -9,7 +9,7 @@
  * Pure CRUD over the caller-owned state objects; routes.ts persists after
  * each mutation and applies the live toggles for the batch action.
  */
-export type GroupAction = 'create' | 'rename' | 'delete' | 'set-members' | 'toggle';
+export type GroupAction = 'create' | 'rename' | 'delete' | 'move' | 'set-members' | 'toggle';
 /** The slices of market state group CRUD touches (routes.ts owns the rest). */
 export interface GroupState {
     groups: Record<string, string[]>;
@@ -22,6 +22,8 @@ export interface GroupMutationResult {
 export declare function createGroup(state: GroupState, name: unknown): GroupMutationResult;
 export declare function renameGroup(state: GroupState, name: unknown, newName: unknown): GroupMutationResult;
 export declare function deleteGroup(state: GroupState, name: unknown): GroupMutationResult;
+/** Swap neighbours in the live order without accepting a stale client-side list. */
+export declare function moveGroup(state: GroupState, name: unknown, direction: unknown): GroupMutationResult;
 /**
  * Replace a group's membership. Only currently installed plugins can be
  * members — ghost names (uninstalled meanwhile) are dropped and duplicates

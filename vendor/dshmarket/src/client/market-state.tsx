@@ -7,6 +7,7 @@ import {
   type ActivationInfo,
   api,
   type GistExportResult,
+  type HostCompatibilityMap,
   type InstalledMap,
   type InstalledRepoHints,
   type InstalledRepoIdentities,
@@ -64,6 +65,13 @@ import { isHostDependencyFinding } from './MarketStatusParts.tsx'
  */
 let cachedInstalled: InstalledMap | null = null
 let cachedLocalDescriptions: Record<string, string> = {}
+/**
+ * What each installed package's own manifest declares about this host (#1406).
+ * On disk it is the only answer that describes the version the card shows, so
+ * it is cached with the installed list it belongs to — a remount that starts
+ * from an empty map would flash every chip back to "reading".
+ */
+let cachedInstalledCompatibility: HostCompatibilityMap = {}
 let cachedRepoIdentities: InstalledRepoIdentities | null = null
 let cachedRepoHints: InstalledRepoHints | null = null
 interface UpdateCheckSnapshot {
@@ -79,7 +87,8 @@ let updateCheckSnapshot = emptyUpdateCheck
 export let updateCheckBoot: string | null = null
 let updateCheckRequest = 0
 let updateCheckCommitted = 0
-let installedCheckCommitted = 0
+let installedReadSequence = 0
+let installedReadCommitted = 0
 const updateCheckListeners = new Set<() => void>()
 /** A manual check on either surface fences older background samples on both. */
 const pendingUpdateNotificationReads = new Set<number>()
@@ -104,7 +113,7 @@ function resetUpdateCheck(boot: string | null): void {
   pendingUpdateNotificationReads.clear()
   updateCheckBoot = boot
   updateCheckCommitted = ++updateCheckRequest
-  installedCheckCommitted = updateCheckRequest
+  installedReadCommitted = ++installedReadSequence
   publishUpdateCheck(emptyUpdateCheck)
 }
 
@@ -144,6 +153,7 @@ export function resetHostCompatibilityCache(): void {
   resetUpdateCheck(null)
   cachedInstalledReady = false
   cachedLocalDescriptions = {}
+  cachedInstalledCompatibility = {}
   cachedSkins = []
   cachedDisabledNames = []
   cachedInstalledFiles = []
@@ -187,11 +197,13 @@ export function useMarketState(c: MarketStateIn) {
   const { props } = c
 const t = props.t
   const initialWebdav = useMemo(savedWebdav, [])
-  const localeSnap = useSyncExternalStore(
+  // DS-Bot returns a fresh object on every read (#1448). React needs a
+  // stable snapshot between changes, and only the active language is used.
+  const activeLocale = useSyncExternalStore(
     cb => props.locale.subscribe(cb),
-    () => props.locale.getSnapshot(),
+    () => props.locale.getSnapshot().active,
   )
-  const uiLocale = marketUiLocale(localeSnap.active)
+  const uiLocale = marketUiLocale(activeLocale)
   const lang = uiLocale === 'zh-CN' ? 'zh' : 'en'
   const surface = props.surface ?? 'settings'
   const sidebar = props.sidebar
@@ -280,6 +292,12 @@ const t = props.t
   const [operationInstalled, setOperationInstalled] = useState<InstalledMap | undefined>(undefined)
   const [localDescriptions, setLocalDescriptionsState] = useState<Record<string, string>>(() => cachedLocalDescriptions)
   const setLocalDescriptions = useCallback(cacheState(value => { cachedLocalDescriptions = value }, setLocalDescriptionsState), [])
+  const [installedCompatibility, setInstalledCompatibilityState] = useState<HostCompatibilityMap>(
+    () => cachedInstalledCompatibility)
+  const setInstalledCompatibility = useCallback(
+    cacheState((value: HostCompatibilityMap) => { cachedInstalledCompatibility = value }, setInstalledCompatibilityState),
+    [],
+  )
   const [repoIdentities, setRepoIdentitiesState] = useState<InstalledRepoIdentities>(cachedRepoIdentities ?? {})
   const setRepoIdentities = useCallback((value: InstalledRepoIdentities) => {
     cachedRepoIdentities = value
@@ -455,7 +473,7 @@ const t = props.t
      * user is told what became of it.
      */
     const judged = (saved as unknown[]).flatMap((entry): Array<
-      { ok: true; row: { kind: OperationRecord['kind']; name: string; url?: string; updateOptions: OperationRecord['updateOptions'] } }
+      { ok: true; row: { kind: OperationRecord['kind']; name: string; url?: string; installVersion?: string; updateOptions: OperationRecord['updateOptions'] } }
       | { ok: false; kind: OperationRecord['kind']; name: string; url?: string; reason: string }
     > => {
       if (entry === null || typeof entry !== 'object') return []
@@ -486,7 +504,11 @@ const t = props.t
         ...(typeof options.eligibleVersion === 'string' ? { eligibleVersion: options.eligibleVersion } : {}),
         ...(typeof options.compatibleVersion === 'string' ? { compatibleVersion: options.compatibleVersion } : {}),
       } : undefined
-      return [{ ok: true as const, row: { kind, name, ...(url === undefined ? {} : { url }), updateOptions } }]
+      return [{ ok: true as const, row: {
+        kind, name, updateOptions,
+        ...(url === undefined ? {} : { url }),
+        ...(kind === 'install' && typeof row.installVersion === 'string' ? { installVersion: row.installVersion } : {}),
+      } }]
     })
     const valid = judged.flatMap(verdict => verdict.ok ? [verdict.row] : [])
     const stale = judged.flatMap(verdict => verdict.ok ? [] : [verdict])
@@ -508,6 +530,7 @@ const t = props.t
           kind: entry.kind,
           name: entry.name,
           ...(entry.url === undefined ? {} : { url: entry.url }),
+          ...(entry.installVersion === undefined ? {} : { installVersion: entry.installVersion }),
           ...(entry.updateOptions === undefined ? {} : { updateOptions: entry.updateOptions }),
           state: 'queued',
           reason: t('agentBusyQueued'),
@@ -544,7 +567,7 @@ const t = props.t
         // key: writing them here would let a later page run the operation
         // itself and bypass the maintenance barrier (#411).
         .filter(record => record.state === 'queued' && record.hostOperationId === undefined)
-        .map(record => ({ kind: record.kind, name: record.name, ...(record.url === undefined ? {} : { url: record.url }), ...(record.updateOptions === undefined ? {} : { updateOptions: record.updateOptions }) }))
+        .map(({ kind, name, url, installVersion, updateOptions }) => ({ kind, name, url, installVersion, updateOptions }))
       if (queued.length === 0) localStorage.removeItem('dshm-queue-v1')
       else localStorage.setItem('dshm-queue-v1', JSON.stringify(queued))
     } catch { /* storage unavailable */ }
@@ -705,6 +728,7 @@ const t = props.t
       hostVersion: string | null
       /** The npm package the search runs on; null when the entry has no npm name. */
       npmName: string | null
+      installVersion?: string
       /** Kept for the install path: the card this refusal came from. */
       plugin: RegistryPlugin | null
     } | null
@@ -804,7 +828,7 @@ const t = props.t
    * approve-and-retry (#6; updates in #69). Exactly one of `plugin`
    * (retry installs it) / `updateName` (retry re-runs the update) is set.
    */
-  const [buildsSkipped, setBuildsSkipped] = useState<{ plugin?: RegistryPlugin; updateName?: string; names: string[]; updateOptions?: OperationRecord['updateOptions'] } | null>(null)
+  const [buildsSkipped, setBuildsSkipped] = useState<{ plugin?: RegistryPlugin; installVersion?: string; updateName?: string; names: string[]; updateOptions?: OperationRecord['updateOptions'] } | null>(null)
   const [updatingAll, setUpdatingAll] = useState(false)
   const [updatedNames, setUpdatedNames] = useState<string[]>([])
   // #558: session-tracked updates the host actually parked behind a restart.
@@ -1131,7 +1155,6 @@ const t = props.t
   /** The profile this page is running in, for the manual command's own
    * `--profile` token (#872). The catalog's is always `web`. */
   const [profileName, setProfileName] = useState<string | null>(null)
-  const compatibilityDemandOwner = useRef({})
   const [catsOpen, setCatsOpen] = useState(false)
   /** Themes tab: independent from Discover's sort/time state above — a
    * search or sort choice in one tab has no business resetting the other. */
@@ -1213,6 +1236,8 @@ const t = props.t
 
   const mounted = useRef(false)
   const refreshRequest = useRef(0)
+  const localRefreshRequest = useRef(0)
+  const installedViewRequest = useRef(0)
   const refreshInFlight = useRef(false)
   const bridgedNotification = useRef<UpdateNotificationsState | null>(null)
   const notificationReads = useRef(new Set<number>())
@@ -1222,28 +1247,37 @@ const t = props.t
     return () => {
       mounted.current = false
       refreshRequest.current = 0
+      localRefreshRequest.current = 0
+      installedViewRequest.current = 0
       refreshInFlight.current = false
       for (const request of notificationReads.current) releaseUpdateNotificationRead(request)
       notificationReads.current.clear()
     }
   }, [])
 
-  const refreshInstalled = useCallback((force?: boolean, notification?: UpdateNotificationsState) => {
+  const refreshInstalled = useCallback((force?: boolean, notification?: UpdateNotificationsState, listOnly = false) => {
     if (!mounted.current) return
-    const request = ++updateCheckRequest
+    const request = listOnly ? ++localRefreshRequest.current : ++updateCheckRequest
+    const installedView = ++installedViewRequest.current
+    const installedSequence = ++installedReadSequence
     const boot = updateCheckBoot
-    refreshRequest.current = request
-    refreshInFlight.current = true
-    if (notification === undefined) {
-      bridgedNotification.current = latestNotification.current
-      notificationReads.current.add(request)
-      pendingUpdateNotificationReads.add(request)
+    if (!listOnly) {
+      refreshRequest.current = request
+      refreshInFlight.current = true
+      if (notification === undefined) {
+        bridgedNotification.current = latestNotification.current
+        notificationReads.current.add(request)
+        pendingUpdateNotificationReads.add(request)
+      }
     }
-    const ownsRefresh = () => mounted.current && refreshRequest.current === request
-    const isCurrent = () => ownsRefresh() && (boot === null || boot === updateCheckBoot)
-      && (notification === undefined || updateCheckBoot === null || notification.boot === updateCheckBoot)
+    const ownsRefresh = () => mounted.current && (listOnly ? localRefreshRequest.current === request : refreshRequest.current === request)
+    const isCurrent = () => ownsRefresh() && (listOnly || (boot === null || boot === updateCheckBoot)
+      && (notification === undefined || updateCheckBoot === null || notification.boot === updateCheckBoot))
+    // Any newer refresh of this surface supersedes its inventory view, while
+    // an update check keeps its own request ownership for the update sources.
+    const ownsInstalledRead = () => mounted.current && installedViewRequest.current === installedView
     setOperationInstalled(undefined)
-    setCheckingUpdates(true)
+    if (!listOnly) setCheckingUpdates(true)
     const requestOptions = { cache: 'no-store', signal: AbortSignal.timeout(UPDATE_CHECK_REQUEST_MS) } as const
     const installRead = fetch(api('/dsh-market/installed'), requestOptions)
       .then(res => {
@@ -1253,16 +1287,31 @@ const t = props.t
       .then(body => {
         if (!isCurrent() || !isInstalledSnapshot(body?.installed)) return null
         const installed = body.installed
+        // An update check that loses the inventory view to a newer local
+        // reread still hands its paired snapshot to the update result.
+        if (!ownsInstalledRead()) return installed
         setOperationInstalled(Object.fromEntries(Object.entries(installed).filter(([name]) => Array.isArray(body.present) && body.present.includes(name))))
         setQueueSnapshotReady(ready => ({ ...ready, installed: true }))
         // Each surface renders its own installed list. A newer update check
         // in a sibling surface can supersede the shared update response only.
-        if (request >= installedCheckCommitted) {
+        if (installedSequence >= installedReadCommitted) {
           cachedInstalled = installed
-          installedCheckCommitted = request
+          installedReadCommitted = installedSequence
         }
-        setInstalledState(installed)
-        if (notification !== undefined) {
+        setInstalledState(prev => {
+          const prevKeys = Object.keys(prev)
+          const nextKeys = Object.keys(installed)
+          if (prevKeys.length === nextKeys.length && prevKeys.every((k, i) => k === nextKeys[i] && prev[k] === installed[k])) return prev
+          return installed
+        })
+        // The chips on this list describe the versions this list shows, so
+        // they arrive with it: the discovery scan can only answer for the
+        // catalog's version, which lags the profile (#1406).
+        if (body.installedCompatibility !== null && typeof body.installedCompatibility === 'object'
+          && !Array.isArray(body.installedCompatibility)) {
+          setInstalledCompatibility(body.installedCompatibility as HostCompatibilityMap)
+        }
+        if (!listOnly && notification !== undefined) {
           cachedInstalledReady = true
           setInstalledReady(true)
           return installed
@@ -1273,11 +1322,12 @@ const t = props.t
         setInstalledFiles(Array.isArray(body.present) ? body.present : Object.keys(installed))
         setSkins(body.live || [])
         if (Array.isArray(body.disabled)) {
-          setDisabledNames(body.disabled)
+          const nextDisabled = body.disabled as string[]
+          setDisabledNames(prev => prev.length === nextDisabled.length && prev.every((v, i) => v === nextDisabled[i]) ? prev : nextDisabled)
           // The switch positions this page was BUILT with. A toggle away from
           // them needs a refresh; a toggle back to them does not, and the
           // banner has to be able to say so (#340).
-          if (loadedDisabled.current === null) loadedDisabled.current = new Set(body.disabled as string[])
+          if (loadedDisabled.current === null) loadedDisabled.current = new Set(nextDisabled)
         }
         if (body.notes !== null && typeof body.notes === 'object' && !Array.isArray(body.notes)) {
           setNotes(body.notes as Record<string, string>)
@@ -1292,11 +1342,25 @@ const t = props.t
             if (installedAt === undefined && updatedAt === undefined) continue
             stamps[name] = { ...(installedAt === undefined ? {} : { installedAt }), ...(updatedAt === undefined ? {} : { updatedAt }) }
           }
-          setInstallTimes(stamps)
+          setInstallTimes(prev => {
+            const prevKeys = Object.keys(prev)
+            const nextKeys = Object.keys(stamps)
+            if (prevKeys.length === nextKeys.length && prevKeys.every((k, i) =>
+              k === nextKeys[i] && prev[k]?.installedAt === stamps[k]?.installedAt && prev[k]?.updatedAt === stamps[k]?.updatedAt)) {
+              return prev
+            }
+            return stamps
+          })
         }
-        if (Array.isArray(body.patchDisabled)) setPatchDisabledNames(body.patchDisabled)
+        if (Array.isArray(body.patchDisabled)) {
+          const nextPatchDisabled = body.patchDisabled as string[]
+          setPatchDisabledNames(prev => prev.length === nextPatchDisabled.length && prev.every((v, i) => v === nextPatchDisabled[i]) ? prev : nextPatchDisabled)
+        }
         if (typeof body.profile === 'string') setProfileName(body.profile)
-        if (Array.isArray(body.unbundled)) setUnbundledNames(body.unbundled)
+        if (Array.isArray(body.unbundled)) {
+          const nextUnbundled = body.unbundled as string[]
+          setUnbundledNames(prev => prev.length === nextUnbundled.length && prev.every((v, i) => v === nextUnbundled[i]) ? prev : nextUnbundled)
+        }
         setConfigNamespaceIssues(Array.isArray(body.configNamespaces)
           ? body.configNamespaces.filter((item: unknown): item is { name: string; namespaces: string[]; ownEntryIds: string[] } =>
               typeof item === 'object' && item !== null
@@ -1322,6 +1386,9 @@ const t = props.t
         return installed
       })
       .catch(() => null)
+    // Opening the Installed tab changes the view, so it only rereads the
+    // local inventory. It never starts, joins, or supersedes an update check.
+    if (listOnly) return
     const updateRead = notification !== undefined
       ? Promise.resolve(notification.updates)
       : fetch(api('/dsh-market/updates') + (force === true ? '?force=1' : ''), requestOptions)
@@ -1408,7 +1475,7 @@ const t = props.t
     blockNoticeDone, blockOpGen, blockedNames, bodyRef, bootId, bootIdRef, brokenPluginNames,
     brokenPlugins, buildsSkipped, busyUrl, cancelling, capsOpen, cat, catalogPreview, catalogVersionTip,
     catsFloorRef, catsOpen, catsSentinel, catsStuck, catsWrapRef, checkingUpdates, checkoutRecovery,
-    clearingStale, cmdOpen, collapsedGroups, commentsFor, compatibility, compatibilityDemandOwner,
+    clearingStale, cmdOpen, collapsedGroups, commentsFor, compatibility,
     compatibilityNotice, compatibleWithHost, configNamespaceIssues, confirming, creatingGroup, data,
     debuggerLatch, deletingGroup, describePlugin, disabledNames, discoverSearchReset,
     dismissBrokenError, dismissBrokenGen, dismissingBroken, doExportLog, doneUrls, drainingRef,
@@ -1419,7 +1486,7 @@ const t = props.t
     groups, headFloorRef, headRef, hostBusy, hostBusyNames, hostCompatHeld, hostCompatHeldHours,
     hostCompatWindowHours, hostCompatibility, hostDependencyFindings, hostDirectoryPicker, hostIncompatible, hostVersion,
     hotNames, hotUrls, idleStrikes, ignoredUpdateNames, installError, installTimes, installed,
-    installedBundles, installedFiles, installedMenuName, installedReadGen, installedSearchReset,
+    installedBundles, installedCompatibility, installedFiles, installedMenuName, installedReadGen, installedSearchReset,
     installedSort, installedView, lang, lightbox, loadError, loadedDisabled, localDescriptions,
     marketGone, migrationConfirm, mounted, mountedRef, newGroupName, nextRecordId, noteDraft, notes,
     notesFor, notesRequest, notesState, notificationSnapshot, notingName, openInHost, openLightbox,

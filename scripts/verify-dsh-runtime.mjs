@@ -6,8 +6,8 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isSelectedMainline, verifyDistributionRuntime, verifyWorkspaceTypertImports } from './dsh-distribution-policy.mjs'
 
-export const expectedDshCommit = 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87'
-export const expectedDshVersion = '0.3.0-rc.1'
+export const expectedDshCommit = '140960b16adc6c80927c1805077e182efd3b1db7'
+export const expectedDshVersion = '0.3.0-rc.4'
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))

@@ -63,6 +63,24 @@ export function deleteGroup(state, name) {
         state.groupOrder.splice(index, 1);
     return { ok: true };
 }
+/** Swap neighbours in the live order without accepting a stale client-side list. */
+export function moveGroup(state, name, direction) {
+    const { groupOrder } = state;
+    const index = typeof name === 'string' ? groupOrder.indexOf(name) : -1;
+    if (index < 0)
+        return { ok: false, error: 'group not found / 分组不存在' };
+    if (direction !== 'up' && direction !== 'down') {
+        return { ok: false, error: 'invalid move direction / 移动方向无效' };
+    }
+    const target = index + (direction === 'up' ? -1 : 1);
+    if (target < 0 || target >= groupOrder.length) {
+        return { ok: false, error: 'cannot move beyond group list / 无法移出分组列表' };
+    }
+    const current = groupOrder[index];
+    groupOrder[index] = groupOrder[target];
+    groupOrder[target] = current;
+    return { ok: true };
+}
 /**
  * Replace a group's membership. Only currently installed plugins can be
  * members — ghost names (uninstalled meanwhile) are dropped and duplicates

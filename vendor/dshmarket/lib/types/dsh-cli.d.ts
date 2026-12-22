@@ -557,6 +557,11 @@ export declare function isSafePluginTarget(target: string): boolean;
  * whatever argv the caller names) against the bundled Node, with the
  * invocation's own env. Callers must not add `--config.minimum-release-age=0`
  * here — that is the #944 lockfile write.
+ *
+ * Like the `dsh plugin` path, the argv goes through {@link pluginArgsFor}: a
+ * profile that is a pnpm workspace root (it has pnpm-workspace.yaml) needs
+ * `-w` on pnpm 9, and every pnpm major rejects `-w` outside a workspace
+ * (#17, #20, #1422).
  */
 export declare function runHostPnpm(invocation: HostPackageManager, cwd: string, args: readonly string[]): Promise<InstallResult>;
 /** Run one `dsh plugin --profile <p> …` command with timeout and progress tracking. */
