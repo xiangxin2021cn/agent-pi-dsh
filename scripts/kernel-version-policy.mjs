@@ -40,6 +40,10 @@ export function assertKernelVersionBump({ basePin, baseVersion, currentPin, curr
   // The RC1 hotfix keeps the application version and has a separate artifact revision.
   if (baseVersion === '3.9.6' && currentVersion === baseVersion && edition === 'mainline' && buildRevision === 'hotfix.1'
     && basePin === '8d5a8f0d760f4f799db2c823c334bed8444dcf05' && currentPin === 'bb6cdc38265d7e445b9ae6e18ff025cc918a9b87') return
+  // The user explicitly kept the local macOS 3.9.7 version when advancing to DSH 0.4.0-alpha.1 (master sync with 0.3.0-rc.5).
+  if (baseVersion === '3.9.7' && currentVersion === '3.9.7' && edition === 'mainline'
+    && basePin === '140960b16adc6c80927c1805077e182efd3b1db7'
+    && currentPin === 'c6539ebc8944965a06ebcc78df817f79feaea9fb') return
   if (basePin !== currentPin && compareVersions(currentVersion, baseVersion) <= 0) {
     throw new Error(`DSH_PIN changed but application version did not increase: ${baseVersion} -> ${currentVersion}`)
   }

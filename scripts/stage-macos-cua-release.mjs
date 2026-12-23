@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { verifyDistributionRuntime } from './dsh-distribution-policy.mjs'
 
 const pkg = '@deepseek-ai/dsh-cua-macos'
-const pin = '140960b16adc6c80927c1805077e182efd3b1db7'
+const pin = 'c6539ebc8944965a06ebcc78df817f79feaea9fb'
 const consumers = ['node_modules/.pnpm', 'packages/bundle/web-app', 'packages/computer-use/cua-mcp']
 const requirement = '-R=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
@@ -60,7 +60,7 @@ function locations(runtime) {
   for (const dir of [product, source, dirname(installed)]) assert.equal(realpathSync(dir), dir)
   const manifest = readJson(join(source, 'package.json'))
   assert.equal(manifest.name, pkg)
-  assert.equal(manifest.version, '0.3.0-rc.4')
+  assert.equal(manifest.version, '0.4.0-alpha.1')
   assert(!existsSync(join(source, 'native/.build')), 'Start with a clean Mac staging directory')
   const links = consumers.map(base => join(dsh, base, 'node_modules', pkg))
   for (const path of links) {

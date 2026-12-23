@@ -1,6 +1,6 @@
 {
   "schema": "agent-pi-dsh/market-adaptation/v1",
-  "checkedAt": "2026-12-22",
+  "checkedAt": "2026-12-23",
   "source": {
     "name": "dshmarket",
     "version": "1.88.8",
@@ -20,7 +20,7 @@
   },
   "adaptations": [
     "Build the complete 1.88.8 npm runtime with the matching official Git sources and preserve the upstream operation, source and rollback checks.",
-    "Add the exact 0.3.0-rc.4 host peer. Verify live desktop ownership before and after receiving request bodies and retain managed Team and compaction boundaries.",
+    "Add the exact 0.4.0-alpha.1 host peer (and 0.3.0-rc.4 history). Verify live desktop ownership before and after receiving request bodies and retain managed Team and compaction boundaries.",
     "Delegate desktop restarts to Electron, retain pnpm store migration guidance and confirm source changes for bundled links before applying updates.",
     "Track current inventory separately from historical failures and require fresh installed and update snapshots before recovering queued mutations.",
     "Retain a bounded, market-only self-update check, confirmed results, network failure indicators, and source/restart explanations across ten desktop languages.",
@@ -351,7 +351,7 @@
     {
       "file": "package.json",
       "upstreamSha256": "25eefed9d28db78cf8ff5f8212a4bed9511f83273d30d4147102ad7df0ab28d4",
-      "adaptedSha256": "34550d90c06e35898f40a038921305d378444e3586f4d4fba1a9cf9b4823f640"
+      "adaptedSha256": "6e018835c9ae891b0fef2456eb0285d4a54415dff940fffdb53fcae311602f41"
     },
     {
       "file": "src/client/InstalledTab.tsx",

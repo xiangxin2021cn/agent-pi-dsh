@@ -11,12 +11,25 @@ import {
 
 const optionalPolicy = {
   thresholdRatio: z.number(),
+  headroomTokens: z.number().step(1).min(0),
+  retainTail: z.boolean(),
   retainRatio: z.number(),
   retainTokens: z.number().step(1).min(0),
+  quoteRatio: z.number(),
+  quoteTokens: z.number().step(1).min(0),
+  quoteBeforeSummary: z.boolean(),
+  includeFailedToolCalls: z.boolean(),
   summarizationProvider: z.string(),
   summarizationModel: z.string(),
   maxTokens: z.number().step(1).min(1),
-  compactionRetries: z.number().step(1).min(0),
+  minSummaryTokens: z.number().step(1).min(1),
+  maxSummaryOmissions: z.number().step(1).min(0),
+  summaryToolResultLimits: z.object({
+    thresholdChars: z.number().step(1).min(1),
+    headChars: z.number().step(1).min(0),
+    tailChars: z.number().step(1).min(0),
+  }),
+  maxPressureFailures: z.number().step(1).min(1),
   maxOverflowRetries: z.number().step(1).min(0),
 }
 const modelPolicy = z.object({
@@ -163,16 +176,20 @@ export class AgentPiCompactionEngine extends BasicCompactionEngine {
   registerCompletionRecovery() {
     const budgets = new WeakMap()
 
-    this.ctx.on('agent/request-error', async ({ agent, failure, provider, step, signal }, next) => {
+    this.ctx.on('agent/request-finish', async ({ agent, reason, config, step, signal }, next) => {
       const action = await next()
-      if (action?.kind === 'retry' || signal.aborted || failure.code !== CONTEXT_WINDOW_EXCEEDED_CODE) {
+      if (action?.kind === 'retry' || signal.aborted || (reason.kind !== 'error' && reason.kind !== 'aborted')) {
+        return action
+      }
+      const { failure } = reason
+      if (failure.code !== CONTEXT_WINDOW_EXCEEDED_CODE) {
         return action
       }
       const previous = budgets.get(agent)
       if (previous?.signal === signal && previous.step === step) return action
 
       const header = agent.session.requestHeader()
-      if (!header || header.config.provider !== provider) return action
+      if (!header || header.config.provider !== config.provider) return action
       const maxTokens = overflowCompletionBudget(failure.message, header.config.maxTokens)
       if (maxTokens === undefined) return action
 

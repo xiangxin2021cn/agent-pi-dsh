@@ -3,9 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const dshVersion = '0.3.0-rc.4'
-const cordisVersion = '4.2.1'
-const schemasteryVersion = '3.20.1'
+const dshVersion = '0.4.0-alpha.1'
+const cordisVersion = '4.2.2-alpha.1'
+const schemasteryVersion = '3.20.2-alpha.1'
 const dshPeers = ['credentials', 'system-prompt', 'tool-web', 'tools', 'typert-protocol', 'web'].map(name => '@deepseek-ai/dsh-' + name)
 // Git may materialize LF sources as CRLF on Windows; hash normalized source text.
 const text = value => value.toString().replaceAll('\r\n', '\n')
@@ -127,7 +127,7 @@ const adaptedHashes = {
   'lib/tools/batch.d.ts': '4e138a7d3a51763b472427c581329fc962b834e7d37f5193e746c0ed9506666c',
 }
 const sourceManifestSha256 = '4517bd80e7110915d22f28b58f7a877678058d3fa6fa93e14dbab828e6d30f4e'
-const adaptedManifestSha256 = 'bebbbcfba6c2501bfddb3332e1e86d5a164f141fbff6eba4c28b68bbbbec765b'
+const adaptedManifestSha256 = 'fa07194a658bc3383676886221904407cf1c5e74cb4ffb5754d82973fa18c5b9'
 
 export function verifyAnySearchDirectory(directory) {
   const source = text(readFileSync(join(directory, 'package.json'), 'utf8'))

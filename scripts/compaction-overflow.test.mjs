@@ -167,7 +167,7 @@ async function verify(scenario, expectedCaps) {
       assert.ok(offloads[0].seq < events.find(event => event.type === 'compaction/summary').seq)
       const placeholder = JSON.stringify(offloadedImageText(image))
       assert.ok(JSON.stringify(rejected.body.messages).includes(placeholder))
-      assert.ok(JSON.stringify(retried.body.messages).includes(placeholder))
+      assert.ok(JSON.stringify(retried.body.messages).includes('<recent-messages>') && JSON.stringify(retried.body.messages).includes('[image: evidence.png]'))
     }
     if (scenario === 'persistent-overflow') {
       assert.equal(turnEnd.data.reason.kind, 'error')

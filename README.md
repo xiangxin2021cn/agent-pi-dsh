@@ -8,7 +8,7 @@
 
 <h1 align="center">Agent Pi DSH</h1>
 
-Apple Silicon 3.9.7 本地版沿用 Windows 3.9.6 hotfix.1 的工程工作台，升级至 [DSH 0.3.0-rc.4](https://github.com/deepseek-ai/deepseek-harness/commit/140960b16adc6c80927c1805077e182efd3b1db7)。内置插件市场 1.88.8、AnySearch 0.2.0 和 Unlimited Effort 0.5.0。Office 0.8.2 通过官方渠道按需安装。本版本仅供本机测试，未发布至 GitHub。
+Apple Silicon 3.9.7 本地版沿用 Windows 3.9.6 hotfix.1 的工程工作台，内核已同版推进至 [DSH 0.4.0-alpha.1（master 同步 0.3.0-rc.5）](https://github.com/deepseek-ai/deepseek-harness/commit/c6539ebc8944965a06ebcc78df817f79feaea9fb)（上一构建基线为 `0.3.0-rc.4` / `140960b1`），已迁移 `agent-pi-compaction` 至 `agent/request-finish` 与新版引用式检查点配置并更新 Cordis `4.2.2-alpha.1` / Schemastery `3.20.2-alpha.1` 适配。内置插件市场 1.88.8、AnySearch 0.2.0、Unlimited Effort 0.5.0、Super Injector 0.3.5 与 Router Standard 0.3.0。按需安装的官方 Office 0.8.2 仍声明 `^0.3.0-rc.1` peer，需等待上游发布 `0.4.0` 兼容版本后启用。本版本仅供本机测试，未发布至 GitHub。
 
 Windows x64 主线版为 [3.9.6 hotfix.1](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.9.6)，基于官方 DSH 0.3.0-rc.1（bb6cdc38）。Univer Office 由用户在官方插件管理页按需安装。Apple Silicon 和 Linux 继续使用 3.9.3，Intel Mac 继续使用 3.8.9。[各平台下载](https://www.agent-pi.app/#download)
 

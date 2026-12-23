@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22",
+  "checkedAt": "2026-12-23",
   "packages": [
     {
       "name": "dshmarket",
@@ -48,7 +48,7 @@
     "adaptations": [
       "React settings supplied by Agent Pi",
       "Preserve host unhandled rejection policy",
-      "Add the exact DSH 0.3.0-rc.4 peer alongside previous adaptations. Cordis 4.2.1 and Schemastery 3.20.1 satisfy the stable ranges."
+      "Add the exact DSH 0.4.0-alpha.1, Cordis 4.2.2-alpha.1 and Schemastery 3.20.2-alpha.1 peers alongside previous adaptations."
     ]
   },
   "router": {
