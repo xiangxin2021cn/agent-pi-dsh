@@ -264,13 +264,14 @@ test('an incomplete primary release or invalid metadata preserves the verified f
 
 test('the per-platform fallback has matching binary names, sizes, checksums and both Mac requirements', () => {
   assert.ok(html.includes('href="' + windowsUrl + '"'))
-  for (const suffix of ['-mac-arm64.dmg', '-linux-x86_64.AppImage', '-linux-amd64.deb']) {
+  assert.ok(html.includes('href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.7/Agent-Pi-DSH-3.9.7-mac-arm64.dmg"'), '-mac-arm64.dmg')
+  for (const suffix of ['-linux-x86_64.AppImage', '-linux-amd64.deb']) {
     assert.ok(html.includes('href="https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3' + suffix + '"'), suffix)
   }
   for (const suffix of ['-mac-x64.dmg', '-mac-x64.zip']) {
     assert.ok(html.includes('href="' + releaseBase + 'Agent-Pi-DSH-3.8.9' + suffix + '"'), suffix)
   }
-  for (const [key, bytes] of Object.entries({ 'windows-exe': 618958207, 'mac-dmg': 1248539404, 'mac-intel-dmg': 710545918, 'linux-appimage': 704477924 })) {
+  for (const [key, bytes] of Object.entries({ 'windows-exe': 618958207, 'mac-dmg': 1397510484, 'mac-intel-dmg': 710545918, 'linux-appimage': 704477924 })) {
     assert.equal(fallbackText('data-release-size="' + key + '"'), (bytes / 1048576).toFixed(1) + (key === 'mac-dmg' || key === 'windows-exe' ? ' MiB' : ' MB'))
   }
   for (const key of ['windows-exe', 'mac-dmg', 'mac-intel-dmg', 'linux-appimage']) {
@@ -309,6 +310,7 @@ test('an offline GitHub API preserves the embedded per-platform links and requir
     }
     const expected = key.startsWith('windows') ? windowsUrl + (key === 'windows-sha' ? '.sha256' : '')
       : key.startsWith('mac-intel') ? releaseBase + 'Agent-Pi-DSH-3.8.9' + suffix
+      : key.startsWith('mac-') ? 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.7/Agent-Pi-DSH-3.9.7' + suffix
       : 'https://github.com/xiangxin2021cn/agent-pi-dsh/releases/download/v3.9.3/Agent-Pi-DSH-3.9.3' + suffix
     assert.equal(ui.links[key][0].href, expected)
     assert.equal(ui.links[key][0].hidden, false)

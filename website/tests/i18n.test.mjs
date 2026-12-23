@@ -57,7 +57,7 @@ test('public fallback downloads and kernel identity stay aligned with the verifi
   const expectedAssets = [
     'Agent-Pi-DSH-3.9.6-x64.exe',
     'Agent-Pi-DSH-3.9.6-x64.exe.sha256',
-    'Agent-Pi-DSH-3.9.3-mac-arm64.dmg',
+    'Agent-Pi-DSH-3.9.7-mac-arm64.dmg',
     'Agent-Pi-DSH-3.8.9-mac-x64.dmg',
     'Agent-Pi-DSH-3.8.9-mac-x64.zip',
     'Agent-Pi-DSH-3.9.3-linux-x86_64.AppImage',
