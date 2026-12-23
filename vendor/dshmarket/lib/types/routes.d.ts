@@ -16,6 +16,14 @@ import { type Region } from './regions.ts';
 import { type LoaderEntry } from './themes.ts';
 export type { LoaderEntry } from './themes.ts';
 export type { UpdateStatus } from './updates.ts';
+/**
+ * Format an unexpected route error for the persistent log. Plain operational
+ * `Error` instances keep their exact message; JS runtime faults
+ * (`ReferenceError`, `TypeError`, `RangeError`, `SyntaxError`) also record up
+ * to three path-stripped stack frames so bug reports from `log.ndjson` point
+ * to the throwing file and line without leaking local directory paths (#1418).
+ */
+export declare function routeErrorLogDetail(error: unknown): string;
 export interface WebServerService {
     register(route: {
         kind: 'exact' | 'prefix';

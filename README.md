@@ -8,6 +8,8 @@
 
 <h1 align="center">Agent Pi DSH</h1>
 
+Apple Silicon 3.9.7 本地版沿用 Windows 3.9.6 hotfix.1 的工程工作台，内核已同版推进至 [DSH 0.4.0-alpha.1（master 同步 0.3.0-rc.5）](https://github.com/deepseek-ai/deepseek-harness/commit/c6539ebc8944965a06ebcc78df817f79feaea9fb)（上一构建基线为 `0.3.0-rc.4` / `140960b1`），已迁移 `agent-pi-compaction` 至 `agent/request-finish` 与新版引用式检查点配置并更新 Cordis `4.2.2-alpha.1` / Schemastery `3.20.2-alpha.1` 适配。内置插件市场 1.88.8、AnySearch 0.2.0、Unlimited Effort 0.5.0、Super Injector 0.3.5 与 Router Standard 0.3.0。按需安装的官方 Office 0.8.2 仍声明 `^0.3.0-rc.1` peer，需等待上游发布 `0.4.0` 兼容版本后启用。本版本仅供本机测试，未发布至 GitHub。
+
 Windows x64 主线版为 [3.9.6 hotfix.1](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.9.6)，基于官方 DSH 0.3.0-rc.1（bb6cdc38）。Univer Office 由用户在官方插件管理页按需安装。Apple Silicon 和 Linux 继续使用 3.9.3，Intel Mac 继续使用 3.8.9。[各平台下载](https://www.agent-pi.app/#download)
 
 历史主线版 3.8.7 升级到经审核的官方 DSH master 快照 `ce7073d51254c26cd63b22a60835b8f948deb447`（上游包版本仍为 `0.2.2-alpha.2`）、完整 Univer Office 0.3.9、Electron 45.2.0 与 Node.js 24.22.2。修复跨项目 DWG 预览的来源目录和会话关联，以及新版 DSH 历史消息渲染适配；保留工作区边界、模板 DNA、知识库、技能与后台执行，新增定时任务 v1 升级前备份。下载见 [GitHub v3.8.7 Release](https://github.com/xiangxin2021cn/agent-pi-dsh/releases/tag/v3.8.7)，改动及边界见 [3.8.7 说明](release/github-notes-3.8.7.md)与[组件记录](release/3.8.7-core-components.json)。该次公开发行仅包含主线版，投标专版保持独立。

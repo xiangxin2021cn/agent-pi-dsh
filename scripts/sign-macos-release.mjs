@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { closeSync, lstatSync, openSync, readFileSync, readdirSync, readSync, realpathSync, unlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join, relative, sep } from 'node:path'
@@ -7,6 +7,17 @@ import {
   buildUniverRuntimeReceipt, defaultUniverRuntimeLockPath, productionRuntimeManifest, validateUniverRuntimeLock,
   verifyUniverRuntimeReceipt, writeUniverRuntimeReceipt,
 } from './install-univer-runtime-deps.mjs'
+
+import { assertUnbundledOffice, isOnDemandOfficeRelease } from './verify-unbundled-office.mjs'
+import { prepareMacCuaRelease, verifyMacCuaRelease } from './stage-macos-cua-release.mjs'
+
+function signingTeam(path) {
+  const info = spawnSync('/usr/bin/codesign', ['-d', '--verbose=4', path], { encoding: 'utf8' })
+  const team = info.stderr?.match(/^TeamIdentifier=([A-Z0-9]+)$/m)?.[1]
+  assert(info.status === 0 && team && info.stderr.includes('Timestamp=') && info.stderr.includes('(runtime)'),
+    'Expected timestamped hardened runtime with a Developer ID team')
+  return team
+}
 
 const thinMachO = new Set([0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe])
 
@@ -47,6 +58,25 @@ export async function collectMacSigningPaths(contents, runtime, isBinaryFile) {
   return paths
 }
 
+// osx-sign 1.3.3's validateOptsIgnore wraps a single rule but returns undefined
+// for arrays. Supply one predicate, preserving any caller-provided rules inside it.
+export function macSigningIgnore(runtime, helper, previous = []) {
+  const rules = [previous].flat().filter(rule => rule != null)
+  const runtimeReal = realpathSync(runtime)
+  const helperPath = helper && join(runtime, relative(runtimeReal, helper))
+  if (helperPath) assert(helperPath.startsWith(runtime + sep) && helperPath.endsWith('.app'))
+  return path => {
+    if (rules.some(rule => typeof rule === 'function' ? rule(path) : path.match(rule))) return true
+    if (!path.startsWith(runtime + sep)) return false
+    // The upstream helper's signed bytes are named by their current.json digest.
+    if (helperPath && (path === helperPath || path.startsWith(helperPath + sep))) return true
+    const stat = lstatSync(path)
+    if (!stat.isDirectory() && (!stat.isFile() || !isMachO(path))) return true
+    // pnpm links are sealed as links by the outer app signature.
+    return realpathSync(path) !== join(runtimeReal, relative(runtime, path))
+  }
+}
+
 export default async function sign(options, packager) {
   assert.equal(process.platform, 'darwin')
   const preview = process.env.AGENT_PI_MACOS_ADHOC_PREVIEW === '1'
@@ -60,24 +90,32 @@ export default async function sign(options, packager) {
   const { isBinaryFile } = signerRequire('isbinaryfile')
   const runtime = join(options.app, 'Contents/Resources/runtime')
   const runtimeReal = realpathSync(runtime)
-  const plugin = join(runtime, 'product/vendor/dsh-univer-office')
-  const manifest = JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8'))
-  const { dependencies } = productionRuntimeManifest(manifest)
-  const lock = validateUniverRuntimeLock(manifest, JSON.parse(readFileSync(defaultUniverRuntimeLockPath, 'utf8')))
-  const before = verifyUniverRuntimeReceipt(plugin, dependencies, lock)
-  const previousIgnore = options.ignore ?? []
+  const product = join(runtime, 'product')
+  const onDemand = isOnDemandOfficeRelease(product)
+  const plugin = join(product, 'vendor/dsh-univer-office')
+  let dependencies, lock, before, native
+  if (onDemand) {
+    assertUnbundledOffice(product, join(runtime, 'deepseek-harness'))
+    if (!preview && JSON.parse(readFileSync(join(product, 'package.json'), 'utf8')).version === '3.9.7'
+      && execFileSync('/usr/bin/lipo', ['-archs', join(runtime, 'node/node')], { encoding: 'utf8' }).trim() === 'arm64') {
+      native = prepareMacCuaRelease(runtimeReal, options.identity)
+    }
+  } else {
+    const manifest = JSON.parse(readFileSync(join(plugin, 'package.json'), 'utf8'))
+    dependencies = productionRuntimeManifest(manifest).dependencies
+    lock = validateUniverRuntimeLock(manifest, JSON.parse(readFileSync(defaultUniverRuntimeLockPath, 'utf8')))
+    before = verifyUniverRuntimeReceipt(plugin, dependencies, lock)
+  }
+  const ignore = macSigningIgnore(runtime, native?.helper, options.ignore)
 
   const signOptions = {
     ...options,
-    ignore: [].concat(previousIgnore, path => {
-      if (!path.startsWith(`${runtime}${sep}`)) return false
-      const stat = lstatSync(path)
-      if (!stat.isDirectory() && (!stat.isFile() || !isMachO(path))) return true
-      // pnpm links are sealed as links by the outer app signature.
-      return realpathSync(path) !== join(runtimeReal, relative(runtime, path))
-    }),
+    ignore,
     optionsForFile(path) {
-      if (path === options.app) {
+      if (native) assert(path !== native.helper && !path.startsWith(native.helper + sep),
+        'The signer must not modify the pre-signed native helper')
+      if (path === options.app && native) assert.equal(verifyMacCuaRelease(runtimeReal).bundle, native.bundle)
+      if (path === options.app && !onDemand) {
         // osx-sign signs all nested code before the outer app resource seal.
         const signed = buildUniverRuntimeReceipt(plugin, dependencies, lock)
         for (const [packageIndex, pkg] of signed.packages.entries()) {
@@ -113,6 +151,12 @@ export default async function sign(options, packager) {
       return collectMacSigningPaths(contents, runtime, isBinaryFile)
     }
     await signAsync(signOptions)
+    if (native) {
+      assert.equal(verifyMacCuaRelease(runtimeReal).bundle, native.bundle)
+      const team = signingTeam(options.app)
+      assert.equal(signingTeam(native.helper), team)
+      assert.equal(signingTeam(join(native.helper, 'Contents/Helpers/dsh-app-cast-helper')), team)
+    }
   } finally {
     walkApi.walkAsync = originalWalk
   }

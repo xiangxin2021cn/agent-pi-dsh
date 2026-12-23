@@ -63,7 +63,7 @@ type MarketRenderIn = { props: MarketSectionProps }
     'pendingBackup' | 'pendingDependencies' | 'pluginMenuUrl' | 'progressCurrent' | 'progressDone' |
     'progressLine' | 'progressPct' | 'progressPhase' | 'qInstalled' | 'records' | 'refreshNames' |
     'removedCount' | 'removingName' | 'repoHints' | 'repoIdentities' | 'restartNames' |
-    'restartNoticeDismissed' | 'setAddPanel' | 'setCapsOpen' | 'setCatsStuck' | 'setCommentsFor' |
+    'restartNoticeDismissed' | 'setAddPanel' | 'setCapsOpen' | 'setCat' | 'setCatsStuck' | 'setCommentsFor' |
     'setConfirming' | 'setDeletingGroup' | 'setGroupMenuFor' | 'setInstallError' |
     'setInstalledMenuName' | 'setPluginMenuUrl' | 'setRemoveConfirm' | 'setRenamingGroup' |
     'setStuckExpanded' | 'setTab' | 'setThemePanel' | 'setThemePick' | 'setVisibleCats' | 'skins' |
@@ -96,7 +96,7 @@ export function useMarketRender(c: MarketRenderIn) {
     progressPhase, props, qInstalled, quietUpdateSet, records, refreshNames,
     reminderBatchUpdatableNames, reminderUpdatableNames, removedCount,
     removingName, repoHints, repoIdentities, restartNames, restartNoticeDismissed, selfName,
-    setAddPanel, setCapsOpen, setCatsStuck, setCommentsFor, setConfirming, setDeletingGroup,
+    setAddPanel, setCapsOpen, setCat, setCatsStuck, setCommentsFor, setConfirming, setDeletingGroup,
     setGroupMenuFor, setInstallError, setInstalledMenuName, setPluginMenuUrl, setRemoveConfirm,
     setRenamingGroup, setStuckExpanded, setTab, setThemePanel, setThemePick, setVisibleCats, skins,
     stuckExpanded, surface, t, tab, themeSnap, toggleBlock, toggleFavorite, toggleRestart,
@@ -124,51 +124,33 @@ export function useMarketRender(c: MarketRenderIn) {
   const pendingRestart = sessionPendingRestart > 0 ? sessionPendingRestart : (showHostPending ? hostPendingNames.length : 0)
   const displayedInstalled = pendingBackup === null ? installed : { ...pendingDependencies, ...installed }
   /**
-   * Installed entries ordered for the list view: enabled plugins first
-   * (#745), then rows with a pending update, then manifest order — a stable
-   * sort, so each of those groups keeps its own order.
+   * Installed entries ordered for the list view:
+   * - `default` ("running first", #745): enabled plugins ahead of disabled
+   *   ones, preserving manifest order inside each group.
+   * - explicit sorts (`name`, `newest`, `oldest`, #1142/#1440): strictly by
+   *   the chosen field, so toggling a plugin on/off keeps it in place.
    *
-   * The order settles once and then holds, so rows never reshuffle under a
-   * pointer that is already aiming at one (#631). Two moments are allowed to
-   * move it. One is when the update check lands: `/installed` is a local read
-   * and `/updates` is a network probe over every package, so the list is
-   * always rendered BEFORE the answer exists — freezing on the view alone
-   * would leave it in manifest order forever. `updatesLoaded` is therefore
-   * the one part of `updates` allowed in, as a boolean: it flips once when
-   * the result arrives, and every later change (a newer check, a row the user
-   * just updated) leaves the boolean and the order alone. The other is the
-   * disable set changing: when the snapshot first arrives, or when a switch
-   * the user flipped settles — and in the switch case the toggled row is the
-   * only one that crosses the enabled/disabled line, so every other row
-   * stays where it was.
+   * Never re-sort when `/dsh-market/updates` arrives (#1437): update badges
+   * and the top-right "Update all" button appear in place instead.
    */
-  const isInstalledListActive = tab === 'installed' && installedView === 'list'
-  const updatesLoaded = Object.keys(updates).length > 0
   const orderedInstalledEntries = useMemo(() => {
     return Object.entries(displayedInstalled)
       .filter(([name]) => name !== selfName)
       .filter(([name]) => !dependencyOnlyNames.has(name))
-      .sort(([nameA, specA], [nameB, specB]) => {
-        // The list reads as "what is running", so a plugin that is off sinks
-        // below every one that is on (#745) — even a disabled row with a
-        // pending update, which only sorts inside the group it lands in.
-        const aOn = effectiveDisabledSet.has(nameA) ? 0 : 1
-        const bOn = effectiveDisabledSet.has(nameB) ? 0 : 1
-        if (aOn !== bOn) return bOn - aOn
-        const aUp = isPluginUpdatable(nameA, String(specA), updates[nameA], updatedNames, quietUpdateSet) ? 1 : 0
-        const bUp = isPluginUpdatable(nameB, String(specB), updates[nameB], updatedNames, quietUpdateSet) ? 1 : 0
-        if (aUp !== bUp) return bUp - aUp
-        // The chosen field applies INSIDE those two groups, not across them:
-        // "sorted by install time" must not float a plugin the user switched
-        // off above one that is running (#1142, and #745 above still holds).
+      .sort(([nameA], [nameB]) => {
+        if (installedSort === 'default') {
+          const aOn = effectiveDisabledSet.has(nameA) ? 0 : 1
+          const bOn = effectiveDisabledSet.has(nameB) ? 0 : 1
+          if (aOn !== bOn) return bOn - aOn
+          return 0
+        }
         return compareInstalledRows(
           installedSort,
           { name: nameA, installedAt: installTimes[nameA]?.installedAt },
           { name: nameB, installedAt: installTimes[nameB]?.installedAt },
         )
       })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `updatesLoaded` stands in for `updates`/`updatedNames`: reorder when the check lands, then hold (#631). `effectiveDisabledSet` only re-runs this when a disable state actually changed; the toggled row is the only one that moves.
-  }, [isInstalledListActive, displayedInstalled, selfName, updatesLoaded, effectiveDisabledSet, dependencyOnlyNames, installedSort, installTimes])
+  }, [displayedInstalled, selfName, effectiveDisabledSet, dependencyOnlyNames, installedSort, installTimes])
   const missingRestoreCount = Object.keys(pendingDependencies).filter(name => !installedFiles.includes(name)).length
   // Self-update lives in the page header (or the Plugins tab's own tab row)
   // and the settings card, not this tab's row list (the market itself is
@@ -711,11 +693,19 @@ export function useMarketRender(c: MarketRenderIn) {
             </CardTip>
             <SourceTag plugin={p} lang={lang} />
             <PinnedNote plugin={p} t={t} />
-            {pluginCategories(p).map(category => (
-              <span key={category} className={css.tag}>
-                {categoryNames?.[category]?.[lang] || categoryNames?.[category]?.en || category}
-              </span>
-            ))}
+            {pluginCategories(p).map(category => {
+              const label = categoryNames?.[category]?.[lang] || categoryNames?.[category]?.en || category
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  className={css.tag}
+                  title={t('filterCategory').replace('{0}', label)}
+                  aria-label={t('filterCategory').replace('{0}', label)}
+                  onClick={() => { setCat(category); setTab('discover') }}
+                >{label}</button>
+              )
+            })}
           </div>
           {/* Published date and a source link used to live here too — both
               redundant now that the title itself opens the repo, and the
@@ -745,7 +735,7 @@ export function useMarketRender(c: MarketRenderIn) {
             <div className={css.bar}>
               <div
                 className={progressPct !== null ? css.barFill : `${css.barFill} ${css.barWave}`}
-                style={progressPct !== null ? { width: `${progressPct}%` } : undefined}
+                style={progressPct !== null ? { transform: `scaleX(${String(Math.max(0, Math.min(100, progressPct)) / 100)})` } : undefined}
               />
             </div>
           </div>
@@ -888,7 +878,7 @@ export function useMarketRender(c: MarketRenderIn) {
               <div className={css.bar}>
                 <div
                   className={progressPct !== null ? css.barFill : `${css.barFill} ${css.barWave}`}
-                  style={progressPct !== null ? { width: `${progressPct}%` } : undefined}
+                  style={progressPct !== null ? { transform: `scaleX(${String(Math.max(0, Math.min(100, progressPct)) / 100)})` } : undefined}
                 />
               </div>
             </div>

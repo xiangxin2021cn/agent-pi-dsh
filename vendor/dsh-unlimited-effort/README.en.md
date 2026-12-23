@@ -18,7 +18,7 @@
 
 ## Install
 
-Requires DeepSeek Harness `0.2.x` (`>=0.2.0-rc.1 <0.3.0-0`).
+Declares no DSH version gate (`engines.dsh`), so any DeepSeek Harness version loads it. Verified on `0.2.1-rc.3` and `0.3.0-rc.1`.
 
 ```sh
 dsh plugin --profile desktop add dsh-unlimited-effort
@@ -91,6 +91,8 @@ dsh plugin --profile desktop remove dsh-unlimited-effort
 Delete `$DSH_HOME/unlimited-mode.json` to clear the leftover switch. After a restart the button and the injection are gone; model and effort configuration are untouched.
 
 ## Known limitations
+
+- Declaring no DSH version gate is deliberate: DSH releases no longer lock you out while waiting for a plugin update. The trade-off is that a future release renaming a slot or service it relies on would show up as a missing button rather than a refusal that names the reason.
 
 - Placement depends on `conversation.input.right` being rendered as a Fragment inside a flex parent. If a future version changes that structure, the button falls back to sitting beside the other `input.right` controls — it still works.
 - `conversation.input.activity` is a `single` slot occupied by voice input, so the button cannot sit flush against the microphone; `order: 1` puts it between the two.

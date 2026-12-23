@@ -20,7 +20,7 @@ One-click themes: install, switch live, no restart.
 <!-- sponsors:start -->
 ## Sponsors
 
-> [Want to appear here?](mailto:fkysly@gmail.com?subject=dsh-market%20Sponsorship)
+> [Want to appear here?](mailto:sponsor@dshmarket.com?subject=dsh-market%20Sponsorship)
 
 <details open>
 <summary>Click to collapse</summary>
@@ -45,6 +45,10 @@ One-click themes: install, switch live, no restart.
 <tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="HuaLongAI" width="150"></a></td>
 <td>Thanks to <strong>HuaLongAI</strong> for sponsoring this project!<br>HuaLongAI is a stable, efficient API relay service focused on Codex, DeepSeek and Claude models: 100% direct from official sources, never diluted, highly available, with average SLA above 99.2%. Billing is transparent, with token-level bills you can verify line by line, and enterprise contracts and invoices are supported. <a href="https://dsh-market.hualong-ai.com/">Sign up here for $2 of free credit</a></td>
+</tr>
+<tr>
+<td width="180" align="center"><a href="https://subrouter.ai/register?aff=DXAy&lang=zh"><img src="assets/partners/subrouter.png" alt="SubRouter" width="150"></a></td>
+<td>Special thanks to SubRouter: new users receive one million tokens for signing up. With a single API key, you can call hundreds of models—including Claude, GPT-6.3 Astra, Gemini, DeepSeek, and Grok—at great prices, with no expiration on your balance. Tools such as Claude Code, Cursor, and DeepSeek Harness can be integrated with one click, freeing up more time for creation.<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
 </tr>
 </table>
 

@@ -8,9 +8,9 @@ import test from 'node:test'
 const { assertRuntime, syncRuntime } = createRequire(import.meta.url)('../after-pack.cjs')
 
 function fixture(t, external = false) {
-  const root = mkdtempSync(join(tmpdir(), 'agent-pi-after-pack-'))
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'agent-pi-after-pack-'))
   t.after(() => {
-    assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep))
+    assert.ok(resolve(root).startsWith(realpathSync(tmpdir()) + sep))
     rmSync(root, { recursive: true, force: true })
   })
   const runtime = join(root, 'runtime')

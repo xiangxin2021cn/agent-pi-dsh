@@ -20,7 +20,7 @@
 <!-- sponsors:start -->
 ## 赞助商
 
-> [想出现在这里？](mailto:fkysly@gmail.com?subject=dsh-market%20Sponsorship)
+> [想出现在这里？](mailto:sponsor@dshmarket.com?subject=dsh-market%20Sponsorship)
 
 <details open>
 <summary>点击折叠</summary>
@@ -45,6 +45,10 @@
 <tr>
 <td width="180" align="center"><a href="https://dsh-market.hualong-ai.com/"><img src="assets/partners/hualong.png" alt="华龙算力" width="150"></a></td>
 <td>感谢 <strong>华龙算力（HuaLongAI）</strong> 赞助本项目！<br>HuaLongAI（华龙算力） 是一家稳定、高效的 API 中转服务商，主营 Codex 、Deepseek与 Claude 系列模型，100% 官方源直供、不掺假、高可用，平均SLA高于99.2%；计费透明，Token 级账单可逐笔核验，支持企业合同与发票，<a href="https://dsh-market.hualong-ai.com/">点击此处注册赠送2$专属使用额度</a></td>
+</tr>
+<tr>
+<td width="180" align="center"><a href="https://subrouter.ai/register?aff=DXAy&lang=zh"><img src="assets/partners/subrouter.png" alt="SubRouter" width="150"></a></td>
+<td>特别感谢 SubRouter，新用户注册就赠送百万 Token。Claude、GPT-6.3 Astra、Gemini、DeepSeek、Grok 等几百个模型，一个密钥任意调用，价格优惠、余额不过期。Claude Code、Cursor、DeepSeek Harness 等工具一键接入，把更多时间留给创造。<br><a href="https://subrouter.ai/register?aff=DXAy&lang=zh">https://subrouter.ai/register?aff=DXAy&lang=zh</a></td>
 </tr>
 </table>
 

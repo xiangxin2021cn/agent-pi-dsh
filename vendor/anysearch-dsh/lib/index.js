@@ -130,7 +130,13 @@ export function apply(ctx, config) {
     }
     // Host Remote for the Settings/Plugins UI: read-only status snapshot + explicit
     // user-triggered connectivity/credential verification.
-    void new AnySearchStatusService(ctx, client);
+    try {
+        void new AnySearchStatusService(ctx, client);
+    }
+    catch (error) {
+        const logger = ctx.logger;
+        logger?.warn?.('anysearch-dsh: optional status remote skipped due to host typert-protocol mismatch:', error);
+    }
     ctx.provide?.('agentPiAnySearch', { client, get apiKeyRef() { return credentialReferenceOf(config); } });
     ctx.web.registerSearchProvider(new AnySearchProvider(client));
     ctx.web.registerFetchProvider(new AnySearchFetchProvider(client));

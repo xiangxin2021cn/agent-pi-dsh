@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -10,7 +10,7 @@ const receiptPath = 'scripts/cad-browser-decoder-release.json'
 const binding = JSON.parse(readFileSync(join(product, receiptPath)))
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'agent-pi-cad-browser-binding-'))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'agent-pi-cad-browser-binding-')))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   for (const path of [receiptPath, 'scripts/cad-host-clean-pins.json', 'bundles/tender-web/lib/cad-viewer', 'bundles/tender-host/lib/cad-decoder']) {
     mkdirSync(dirname(join(root, path)), { recursive: true })

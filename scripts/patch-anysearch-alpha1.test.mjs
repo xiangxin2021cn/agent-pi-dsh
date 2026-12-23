@@ -23,18 +23,18 @@ test('search plugin accepts only the reviewed host and protocol peers', () => {
   const result = patchAnySearchManifest(source)
   assert.equal(patchAnySearchManifest(result), result)
   const manifest = JSON.parse(result)
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.3.0-rc.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '0.3.0-rc.1')
-  assert.equal(manifest.engines.dsh, '0.3.0-rc.1')
-  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '4.2.0')
-  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '3.20.0')
-  assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, version: '0.1.10' })), /Unreviewed/)
-  for (const [reviewed, unreviewed] of [['0.3.0-rc.1', '0.3.0-rc.2'], ['4.2.0', '4.3.0'], ['3.20.0', '3.21.0']]) {
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-tools'], '0.4.0-alpha.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol'], '0.4.0-alpha.1')
+  assert.equal(manifest.engines.dsh, '0.4.0-alpha.1')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '4.2.2-alpha.1')
+  assert.equal(manifest.dependencies['@deepseek-ai/schemastery'], '3.20.2-alpha.1')
+  assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, version: '0.2.1' })), /Unreviewed/)
+  for (const [reviewed, unreviewed] of [['0.4.0-alpha.1', '0.4.0-alpha.2'], ['4.2.2-alpha.1', '4.3.0'], ['3.20.2-alpha.1', '3.21.0']]) {
     assert.throws(() => patchAnySearchManifest(source.replaceAll(reviewed, unreviewed)), /Unexpected/)
   }
   assert.throws(() => patchAnySearchManifest(JSON.stringify({ ...manifest, engines: { ...manifest.engines, dsh: '0.2.2-rc.2' } })), /Unexpected AnySearch DSH engine/)
   const receipt = verifyAnySearchDirectory(fileURLToPath(vendor))
-  assert.deepEqual([receipt.dsh, receipt.cordis, receipt.schemastery], ['0.3.0-rc.1', '4.2.0', '3.20.0'])
+  assert.deepEqual([receipt.dsh, receipt.cordis, receipt.schemastery], ['0.4.0-alpha.1', '4.2.2-alpha.1', '3.20.2-alpha.1'])
 })
 
 test('source hashes make adaptation idempotent and reject partial or edited code', () => {
@@ -42,7 +42,7 @@ test('source hashes make adaptation idempotent and reject partial or edited code
   cpSync(vendor, root, { recursive: true, filter: path => !path.includes('node_modules') })
   const first = patchAnySearchDirectory(root)
   assert.deepEqual(patchAnySearchDirectory(root), first)
-  assert.equal(verifyAnySearchDirectory(root).version, '0.1.9')
+  assert.equal(verifyAnySearchDirectory(root).version, '0.2.0')
   writeFileSync(join(root, 'lib/client.js'), readFileSync(join(root, 'lib/client.js'), 'utf8') + '\n// unreviewed change\n')
   assert.throws(() => patchAnySearchDirectory(root), /Unreviewed AnySearch source/)
   assert.throws(() => verifyAnySearchDirectory(root), /hash mismatch/)

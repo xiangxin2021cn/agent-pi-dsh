@@ -18,7 +18,7 @@
 
 ## 安装
 
-需要 DeepSeek Harness `0.2.x`（`>=0.2.0-rc.1 <0.3.0-0`）。
+不声明 DSH 版本门槛（`engines.dsh`），所以任意版本的 DeepSeek Harness 都会加载它。已在 `0.2.1-rc.3` 与 `0.3.0-rc.1` 上验证。
 
 ```sh
 dsh plugin --profile desktop add dsh-unlimited-effort
@@ -103,6 +103,8 @@ dsh plugin --profile desktop remove dsh-unlimited-effort
 删掉 `$DSH_HOME/unlimited-mode.json` 清掉残留状态。重启后按钮消失、注入停止，模型与档位配置不受影响。
 
 ## 已知限制
+
+- 不设 DSH 版本门槛是刻意的：这样每次 DSH 发版都不用等我更新插件，你也不会被版本检查挡在门外。代价是——如果将来某个版本改掉它依赖的 slot 名或服务名，症状会是按钮不再出现，而不是被明确拒绝并给出原因。
 
 - 按钮位置依赖 `conversation.input.right` 的渲染方式（list slot 输出 Fragment）与父容器是 flex。若未来版本改动该结构，按钮会退回与其它 `input.right` 控件并排——功能不受影响。
 - 一个会话只能有一个 `conversation.input.activity` 条目（`single` slot，语音输入占用），因此按钮不能紧贴麦克风；`order: 1` 让它落在两者之间。

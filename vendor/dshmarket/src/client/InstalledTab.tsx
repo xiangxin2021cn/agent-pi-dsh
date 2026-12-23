@@ -2,15 +2,18 @@
  * The Installed tab: list and groups views, update/notes rows, install-task rows and per-plugin menus.
  */
 
+import { useState } from 'react'
 import { Button, DisclosureRow, Input, Menu, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './Market.module.css'
 import { SearchInput } from './SearchInput.tsx'
+import { InstalledHostPreviewDialog } from './InstalledHostPreview.tsx'
 import {
   catalogEntryForInstalled,
   displayLatest,
   groupSwitchState,
   hostCompatibilityKey,
   installedDateText,
+  installedRowCompatibility,
   installedStateTag,
   isGenerationSpec,
   isInstalled,
@@ -54,7 +57,7 @@ type InstalledTabCtx = { props: MarketSectionProps }
   & Pick<MarketStateCtx,
     'activations' | 'assignFor' | 'bootId' | 'busyUrl' | 'cancelling' | 'collapsedGroups' |
     'creatingGroup' | 'data' | 'deletingGroup' | 'groupMenuFor' | 'groupOrder' | 'groups' |
-    'hostBusyNames' | 'hostCompatibility' | 'hostVersion' | 'installTimes' | 'installedFiles' | 'installedSearchReset' |
+    'hostBusyNames' | 'hostCompatibility' | 'hostVersion' | 'installTimes' | 'installedCompatibility' | 'installedFiles' | 'installedSearchReset' |
     'installedSort' | 'installedView' | 'lang' | 'newGroupName' | 'noteDraft' | 'notes' |
     'notingName' | 'pendingBackup' | 'progressPct' | 'qInstalled' | 'removingName' | 'repoHints' |
     'repoIdentities' | 'setAddPanel' | 'setAssignFor' | 'setCat' | 'setCollapsedGroups' |
@@ -69,7 +72,7 @@ type InstalledTabCtx = { props: MarketSectionProps }
     'toggleUpdateExempt'>
   & Pick<MarketGroupsBackupCtx,
     'cancelCreateGroup' | 'dependencyOnlyNames' | 'doAssign' | 'doCreateGroup' | 'doDeleteGroup' |
-    'doGroupToggle' | 'doRemoveMember' | 'doToggle' | 'ignoredUpdateSet' | 'openAddPanel' |
+    'doGroupAction' | 'doGroupToggle' | 'doRemoveMember' | 'doToggle' | 'ignoredUpdateSet' | 'openAddPanel' |
     'toggleCollapsedGroup' | 'unignoreUpdateNotice'>
   & Pick<MarketRenderCtx,
     'authoredDescription' | 'batchActions' | 'canOrganizeByCategory' | 'doOrganizeByCategory' |
@@ -82,9 +85,9 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
     activations, askRestore, askSourceMigration, assignFor, authoredDescription, batchActions, bootId, busyUrl,
     cancelCreateGroup, cancelling, canOrganizeByCategory, catalogInstalled, collapsedGroups, creatingGroup, data,
     deletingGroup, dependencyOnlyNames, doAssign, doCancel, doCreateGroup, doDeleteGroup,
-    doGroupToggle, doOrganizeByCategory, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor,
+    doGroupAction, doGroupToggle, doOrganizeByCategory, doRemoveMember, doToggle, doUpdate, effectiveDisabledSet, groupMenuFor,
     groupOrder, groupQuery, groups, hostBusyNames, hostCompatibility, hostVersion, ignoredUpdateSet, installTimes,
-    installedBlurb, installedFiles, installedSearchReset, installedSort, installedThemeNames,
+    installedBlurb, installedCompatibility, installedFiles, installedSearchReset, installedSort, installedThemeNames,
     installedView, lang, matchesInstalledQuery, newGroupName, noteDraft, notes, notingName,
     onOffSwitch, openAddPanel, openNotes, openThemePanel, orderedInstalledEntries, organizingByCategory,
     pendingBackup,
@@ -96,6 +99,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
     toggleUpdateExempt, togglingName, ungroupedNames, unignoreUpdateNotice, queueSnapshotReady, updateCheck,
     updateExemptSet, updatedNames, updates, updatingName, visibleGroupIds, visibleUngrouped, whyOpen,
   } = c
+  const [hostPreviewOpen, setHostPreviewOpen] = useState(false)
   return (
     <>
       {/* On the Plugins page the update actions live here, beside the rows
@@ -109,6 +113,11 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
       </div>
       <div className={css.tabSearchRow}>
         <SearchInput key="installed" resetToken={installedSearchReset} className={css.tabSearch} placeholder={t('searchPh')} value={qInstalled} onCommit={setQInstalled} t={t} />
+        {/* Rare path: pick a target DSH version and list installed plugins
+            that would break — a dialog, not a permanent banner (#1451). */}
+        <Button variant="ghost" size="sm" onClick={() => setHostPreviewOpen(true)}>
+          {t('hostPreviewOpen')}
+        </Button>
         {/* The order control belongs to the list only: groups are
             ordered by the user's own group order, and offering to
             sort them by install time would silently rearrange
@@ -244,7 +253,9 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                                       onClose={() => setGroupMenuFor(null)}
                                       onSelect={id => {
                                         setGroupMenuFor(null)
-                                        if (id === 'rename') {
+                                        if (id === 'up' || id === 'down') {
+                                          void doGroupAction({ action: 'move', name: gid, direction: id })
+                                        } else if (id === 'rename') {
                                           setAddPanel(null)
                                           setDeletingGroup(null)
                                           setRenamingGroup(gid)
@@ -266,6 +277,10 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                                         >···</Button>
                                       )}
                                       items={[
+                                        ...(groupQuery === '' && gid !== groupOrder[0]
+                                          ? [{ id: 'up', label: t('groupMoveUp') }] : []),
+                                        ...(groupQuery === '' && gid !== groupOrder.at(-1)
+                                          ? [{ id: 'down', label: t('groupMoveDown') }] : []),
                                         { id: 'rename', label: t('groupRename') },
                                         { id: 'delete', label: t('groupDelete') },
                                       ]}
@@ -409,6 +424,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
               <Masonry
                 maxColumns={2}
                 minColumns={1}
+                balance={false}
                 className={css.masonryInstalled}
                 items={orderedInstalledEntries
                 .filter(([name, spec]) => {
@@ -486,13 +502,24 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                 // - No catalog entry: stay quiet (scan cannot settle → never Loading).
                 // - Activation incompat: status band only — no second red chip.
                 // - Local-dev / missing: quiet.
+                // The verdict describes THIS row's version when its manifest is
+                // on disk, and the catalog entry's version only when there is
+                // nothing to read (#1406): the catalog lags the profile.
                 const compatibilityKey = entry !== undefined ? hostCompatibilityKey(entry) : null
-                const compatibility = compatibilityKey === null
-                  ? undefined
-                  : hostCompatibility[compatibilityKey]
-                const hostChip = hostRequirementChip(compatibility, compatibilityKey, t)
+                const onDiskCompatibility = installedCompatibility[name]
+                const compatibility = installedRowCompatibility(
+                  installedCompatibility, name, compatibilityKey, hostCompatibility)
+                const hostChip = hostRequirementChip(
+                  compatibility,
+                  compatibilityKey ?? (onDiskCompatibility === undefined ? null : name),
+                  t,
+                )
                 const showIncompat = !localDev && act?.state === 'incompatible'
-                const showHostRequirement = !missing && !localDev && !showIncompat && entry !== undefined
+                // A row with no catalog entry is quiet only while nothing knows
+                // its version; its own manifest does (#1406), so it earns the
+                // chip too instead of staying silent about a real requirement.
+                const showHostRequirement = !missing && !localDev && !showIncompat
+                  && (entry !== undefined || onDiskCompatibility !== undefined)
                   // Only a known requirement earns a chip. "undeclared" / "unknown" /
                   // "loading" on every card is noise the user cannot act on.
                   && compatibility?.requirement != null
@@ -781,7 +808,7 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                           <div className={css.bar}>
                             <div
                               className={progressPct !== null ? css.barFill : `${css.barFill} ${css.barWave}`}
-                              style={progressPct !== null ? { width: `${progressPct}%` } : undefined}
+                              style={progressPct !== null ? { transform: `scaleX(${String(Math.max(0, Math.min(100, progressPct)) / 100)})` } : undefined}
                             />
                           </div>
                         </div>
@@ -957,7 +984,9 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
                                         >{t('install')}</Button>
                                       </>
                                     )
-                                  : status === undefined || ((status.kind === 'npm' || status.kind === 'github') && status.latest === null)
+                                  : updateCheck.failed?.has(name) && updateCheck.failed.size < Object.keys(updateCheck.updates).length
+                                    ? <span className={css.metaTag} title={t('updateCheckFailed')}>{t('updateCheckFailedTag')}</span>
+                                    : status === undefined || ((status.kind === 'npm' || status.kind === 'github') && status.latest === null)
                                     || updateCheck.failed === null || updateCheck.failed.has(name)
                                     ? <span className={css.metaTag}>{t(!queueSnapshotReady.updates && updateCheck.failed !== null ? 'marketChecking' : 'checkUnconfirmed')}</span>
                                     : <span className={css.metaTag} title={t('upToDate')}>{t('upToDate')}</span>}
@@ -976,6 +1005,14 @@ export function InstalledTab({ c }: { c: InstalledTabCtx }) {
       <p className={css.groupOrgHint}>
         {t('installedDependencyNote').replace('{0}', String(dependencyOnlyNames.size))}
       </p>
+    )}
+    {hostPreviewOpen && (
+      <InstalledHostPreviewDialog
+        open={hostPreviewOpen}
+        onClose={() => setHostPreviewOpen(false)}
+        t={t}
+        currentHost={hostVersion ?? null}
+      />
     )}
     </>
   )

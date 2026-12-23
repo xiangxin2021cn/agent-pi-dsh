@@ -116,6 +116,39 @@ export function desktopApplicationRoots(dshInstallDir) {
         roots.add(directory);
     return [...roots];
 }
+/**
+ * Optional bundle names declared in the host application's own manifest
+ * (`dsh.optionalBundles` in `app.asar/package.json`, #1439).
+ *
+ * DSH NEXT bundles optional packages like `dshmarket` inside the desktop
+ * installer and removes any profile-declared copy of those names on startup
+ * (`removeStaleOnDemandBundles`), regardless of version. Detecting them here
+ * keeps the market from offering a self-update that can never take effect.
+ */
+export function hostBundledOptionalBundles(dshInstallDir = findDshInstallDir(), anchor = launcherInstallAnchorSource()) {
+    const roots = new Set(desktopApplicationRoots(dshInstallDir));
+    if (typeof anchor === 'string' && isAbsolute(anchor)) {
+        for (const directory of entryDirectories(anchor))
+            roots.add(directory);
+    }
+    const bundled = new Set();
+    for (const root of roots) {
+        try {
+            const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+            const optional = manifest.dsh?.optionalBundles;
+            if (!Array.isArray(optional))
+                continue;
+            for (const name of optional) {
+                if (typeof name === 'string' && name.trim() !== '')
+                    bundled.add(name.trim());
+            }
+        }
+        catch {
+            // Not every ancestor directory has a readable package.json.
+        }
+    }
+    return bundled;
+}
 function declaredVersion(manifest) {
     return typeof manifest?.version === 'string' && manifest.version !== '' ? manifest.version : 'unknown';
 }
@@ -168,6 +201,10 @@ export function setLauncherInstallAnchorSource(source) {
     const previous = launcherInstallAnchorSource;
     launcherInstallAnchorSource = source;
     return previous;
+}
+/** The install anchor currently published by the launcher, or null. */
+export function currentLauncherInstallAnchor() {
+    return launcherInstallAnchorSource();
 }
 /**
  * Host info read from the anchor a launcher published.

@@ -911,6 +911,21 @@ async function gitVersionUpdate(
  */
 type ReleaseAgeHold = { until: string; estimated: boolean } | 'past' | null
 
+export async function heldUpdateForRelease(
+  name: string,
+  latest: string | null,
+  profile: string,
+  activeProfileDir: string,
+): Promise<{ latest: string; until: string; estimated?: true } | null> {
+  const hold = await releaseAgeHold(name, latest, profile, activeProfileDir)
+  if (latest === null || hold === null || hold === 'past') return null
+  return {
+    latest,
+    until: hold.until,
+    ...(hold.estimated ? { estimated: true as const } : {}),
+  }
+}
+
 async function releaseAgeHold(name: string, latest: string | null, profile: string, activeProfileDir: string): Promise<ReleaseAgeHold> {
   if (latest === null) return null
   const windowMs = readMinimumReleaseAgeMs(profile, activeProfileDir)
@@ -1001,7 +1016,7 @@ export async function checkUpdates(
    * with `--config.minimum-release-age=0` and CAN install a young release.
    * Hiding those on the CLI would suppress updates that work.
    */
-  options: { holdYoungReleases?: boolean; packageNames?: readonly string[]; releaseSources?: ReadonlyMap<string, CatalogReleaseSource>; hostCompatibility?: UpdateHostCompatibility } = {},
+  options: { holdYoungReleases?: boolean; packageNames?: readonly string[]; releaseSources?: ReadonlyMap<string, CatalogReleaseSource>; hostCompatibility?: UpdateHostCompatibility; hostBundledSelf?: { runningVersion: string } } = {},
 ): Promise<Record<string, UpdateStatus>> {
   const activeProfileDir = profileDir(profile, explicitDir)
   const installed = readInstalled(profile, activeProfileDir)
@@ -1014,7 +1029,7 @@ export async function checkUpdates(
   // answer immediately, and a cache keyed on the profile alone would serve
   // the stable verdict for the rest of the TTL — reading as "the setting did
   // nothing".
-  const cacheKey = `${activeProfileDir}\u0000${options.holdYoungReleases === true ? 'hold' : 'any'}\u0000${selfUpdateAllowed ? 'self' : 'noself'}\u0000${[...channelFor].map(([n, c]) => `${n}:${c}`).sort().join(',')}\u0000${[...onlineSourceFor].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${[...catalogNpmByRepo].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${options.holdYoungReleases === true ? profilePolicyFingerprint(activeProfileDir) : ''}\u0000${options.packageNames === undefined ? '*' : [...options.packageNames].sort().join(',')}` + JSON.stringify([...(options.releaseSources ?? [])]) + installedIdentity + JSON.stringify([...lockCommits].sort())
+  const cacheKey = `${activeProfileDir}\u0000${options.holdYoungReleases === true ? 'hold' : 'any'}\u0000${selfUpdateAllowed ? 'self' : 'noself'}\u0000${options.hostBundledSelf?.runningVersion ?? ''}\u0000${[...channelFor].map(([n, c]) => `${n}:${c}`).sort().join(',')}\u0000${[...onlineSourceFor].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${[...catalogNpmByRepo].map(([n, s]) => `${n}:${s}`).sort().join(',')}\u0000${options.holdYoungReleases === true ? profilePolicyFingerprint(activeProfileDir) : ''}\u0000${options.packageNames === undefined ? '*' : [...options.packageNames].sort().join(',')}` + JSON.stringify([...(options.releaseSources ?? [])]) + installedIdentity + JSON.stringify([...lockCommits].sort())
     + JSON.stringify(options.hostCompatibility === undefined ? null : [options.hostCompatibility.version, [...options.hostCompatibility.packages].sort()])
   if (!force && updatesCache?.key === cacheKey && Date.now() < updatesCache.recheckAt) {
     return updatesCache.data
@@ -1026,6 +1041,14 @@ export async function checkUpdates(
   await Promise.all(Object.entries(installed).filter(([name]) => packages === null || packages.has(name)).map(async ([name, spec]) => {
     const version = readInstalledVersion(profile, name, activeProfileDir)
     const normalizedSpec = spec.toLowerCase()
+    if (options.hostBundledSelf !== undefined && (name === 'dshmarket' || name === 'dsh-market')) {
+      // Bundled inside the desktop app (dsh.optionalBundles, #1439): the host
+      // loads its installation copy and drops profile copies on next boot.
+      // Report the running bundled version and never offer a dead-end update.
+      const running = options.hostBundledSelf.runningVersion
+      result[name] = { kind: 'generation', version: running, current: running, latest: null, updateAvailable: false }
+      return
+    }
     if (!selfUpdateAllowed && (name === 'dshmarket' || name === 'dsh-market')) {
       const kind: UpdateStatus['kind'] = normalizedSpec.startsWith('link:')
         ? (isGenerationLink(spec) ? 'generation' : 'linked')
@@ -1124,7 +1147,7 @@ export async function checkUpdates(
         result[name] = {
           kind: 'github', version, current, latest,
           updateAvailable: byVersion ?? (current !== null && latest !== null && current !== latest),
-          ...(latest === null && byVersion === null ? { checkFailed: true as const, checkError: 'unavailable' as const } : {}),
+          ...(byVersion === null && (latest === null || current === null) ? { checkFailed: true as const, checkError: 'unavailable' as const } : {}),
           ...(byVersion === false && current !== null && latest !== null && current !== latest
             ? { unreleasedCommit: latest } : {}),
         }
@@ -1151,7 +1174,7 @@ export async function checkUpdates(
         result[name] = {
           kind: 'github', version, current, latest,
           updateAvailable: byVersion ?? (current !== null && latest !== null && current !== latest),
-          ...(latest === null && byVersion === null ? { checkFailed: true as const, checkError: 'unavailable' as const } : {}),
+          ...(byVersion === null && (latest === null || current === null) ? { checkFailed: true as const, checkError: 'unavailable' as const } : {}),
           ...(byVersion === false && current !== null && latest !== null && current !== latest
             ? { unreleasedCommit: latest } : {}),
         }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -82,7 +82,7 @@ test('formal CAD tool preserves conversion gaps and separate embedded reads thro
   assert.ok(task.findings.every((finding: any) => finding.importance === 'critical' && /3DSOLID 57→0/.test(finding.summary) && /68/.test(finding.summary)))
   assert.equal(state.runs[1].output.details.details.embedded.items[0].sourceHash, hash(dxf.toString()))
   assert.ok(state.runs[1].output.issues.some((issue: any) => issue.code === 'cad-embedded-visual-gap'))
-  assert.equal(state.project.sources[0].path, source)
+  assert.equal(state.project.sources[0].path, realpathSync(source))
   assert.ok(state.project.coverage.every((row: any) => row.status === 'pending'))
   const restored = createEngineeringStore(f.cwd, 'session:main', 'Recovered').read()
   assert.equal(restored.runs.length, 5)

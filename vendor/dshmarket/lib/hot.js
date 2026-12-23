@@ -312,6 +312,10 @@ export function cleanHotDir(profileDir) {
 function stateFile(profileDir) {
     return join(profileDir, HOT_DIR, 'state.json');
 }
+/** Absolute path to the profile's persisted market state file. */
+export function marketStatePath(profileDir) {
+    return stateFile(profileDir);
+}
 const BROKEN_REASONS = new Set(['incomplete-build-locked', 'incomplete-build-cancelled', 'declaration-removed']);
 /** The on-disk shape of {@link MarketState.brokenPlugins}, sanitized. */
 function brokenPluginsFromUnknown(value) {
@@ -455,22 +459,93 @@ const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Upper bound on one pinned env value, so state.json cannot balloon. */
 const MAX_ENV_VALUE = 4096;
 /**
+ * Environment variables that alter runtime code loading, shell startup, git
+ * execution hooks, or package-manager configuration. Allowing arbitrary HTTP
+ * callers (or persisted state.json) to inject these into spawned `pnpm` /
+ * `dsh plugin` processes would turn the compiler-flag editor (#336) into
+ * arbitrary code execution and a bypass of policy.json and build approvals.
+ */
+const BLOCKED_BUILD_ENV_KEYS = new Set([
+    'PATH',
+    'CI',
+    // Node / Electron runtime hooks
+    'NODE_OPTIONS',
+    'NODE_PATH',
+    'NODE_REPL_EXTERNAL_MODULE',
+    'NODE_ICU_DATA',
+    'NODE_V8_COVERAGE',
+    'ELECTRON_RUN_AS_NODE',
+    // Shell startup / command-resolution hooks
+    'BASH_ENV',
+    'ENV',
+    'ZDOTDIR',
+    'SHELL',
+    'SHELLOPTS',
+    'PS4',
+    'PROMPT_COMMAND',
+    'IFS',
+    'CDPATH',
+    'FPATH',
+    'COMSPEC',
+    'PATHEXT',
+    // Git / SSH command execution hooks
+    'GIT_SSH',
+    'GIT_SSH_COMMAND',
+    'GIT_EXEC_PATH',
+    'GIT_TEMPLATE_DIR',
+    'GIT_ASKPASS',
+    'SSH_ASKPASS',
+    'GIT_EXTERNAL_DIFF',
+    'GIT_PAGER',
+    'GIT_EDITOR',
+    'GIT_PROXY_COMMAND',
+    'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_GLOBAL',
+    'GIT_CONFIG_SYSTEM',
+    'GIT_CONFIG_NOSYSTEM',
+    'GIT_CONFIG_COUNT',
+    // Linker / glibc / scripting runtime injection
+    'GCONV_PATH',
+    'LOCPATH',
+    'HOSTALIASES',
+    'RESOLV_HOST_CONF',
+    'PERL5OPT',
+    'PERL5LIB',
+    'PYTHONSTARTUP',
+    'PYTHONPATH',
+    'RUBYOPT',
+    'RUBYLIB',
+    'JAVA_TOOL_OPTIONS',
+    '_JAVA_OPTIONS',
+]);
+const BLOCKED_BUILD_ENV_PREFIXES = [
+    'LD_',
+    'DYLD_',
+    'NPM_CONFIG_',
+    'PNPM_CONFIG_',
+    'COREPACK_',
+    'YARN_',
+    'GIT_CONFIG_KEY_',
+    'GIT_CONFIG_VALUE_',
+    'BASH_FUNC_',
+];
+/** Whether `key` is blocked from user-supplied buildEnv overrides (case-insensitive). */
+export function isBlockedBuildEnvKey(key) {
+    const upper = key.toUpperCase();
+    if (BLOCKED_BUILD_ENV_KEYS.has(upper))
+        return true;
+    return BLOCKED_BUILD_ENV_PREFIXES.some(prefix => upper.startsWith(prefix));
+}
+/**
  * Sanitize an untrusted build-env map (state.json, or the card route's body)
  * into the shape spawnEnv can merge.
  *
  * An empty map and a non-object both read as undefined: clearing the card
  * must inherit the composition, and a blank line in state.json must not
- * disable every pinned variable. Only the merge precedence in
- * src/dsh-cli.ts spawnEnv — never this — protects PATH and CI, but a value
- * a user typed for them would silently do nothing there, so it is rejected
- * here with a reason instead.
- *
- * `GIT_ASKPASS` and `SSH_ASKPASS` are deliberately NOT rejected, though they
- * are the two names that can re-open a credential prompt: pointing them at a
- * program is the supported non-interactive way to answer one, and #587/#596
- * close the *terminal* fallback (GIT_TERMINAL_PROMPT, BatchMode) rather than
- * the program one. A user who pins these has already said where the answer
- * comes from; a user who does not still gets the closed prompt.
+ * disable every pinned variable. Execution-affecting variables (PATH, CI,
+ * NODE_OPTIONS, LD_*, DYLD_*, BASH_ENV, NPM_CONFIG_*, PNPM_CONFIG_*,
+ * GIT_SSH_COMMAND, etc.) are dropped case-insensitively here and again in
+ * spawnEnv as defense in depth.
  */
 export function buildEnvFromUnknown(value) {
     if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -479,7 +554,7 @@ export function buildEnvFromUnknown(value) {
     for (const [key, raw] of Object.entries(value)) {
         if (!ENV_KEY_RE.test(key))
             continue;
-        if (key === 'PATH' || key === 'CI')
+        if (isBlockedBuildEnvKey(key))
             continue;
         if (typeof raw !== 'string')
             continue;
@@ -788,6 +863,26 @@ export function forgetInstalled(profileDir, name) {
     delete map[name];
     state.installTimes = trimInstallTimes(map);
     writeState(profileDir, state, true);
+}
+/**
+ * The plugin is declared and loadable again, so the record of the failure
+ * that made the market drop its declaration is spent (#663, #1164, #1417).
+ *
+ * Reads fresh state from disk and passes `brokenPlugins` explicitly (even
+ * when `undefined`) so `writeMarketState` clears the last entry rather than
+ * preserving it from `onDisk`.
+ *
+ * @returns true when an entry for `name` existed and was removed.
+ */
+export function clearBrokenPluginState(profileDir, name) {
+    const fresh = readMarketState(profileDir);
+    if (fresh.brokenPlugins?.[name] === undefined)
+        return false;
+    const next = { ...fresh.brokenPlugins };
+    delete next[name];
+    const brokenPlugins = Object.keys(next).length > 0 ? next : undefined;
+    writeMarketState(profileDir, { ...fresh, brokenPlugins });
+    return true;
 }
 /**
  * Forget every hot mount. Called when the market's routes unload.

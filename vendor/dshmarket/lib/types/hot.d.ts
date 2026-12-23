@@ -148,6 +148,8 @@ export declare function patchBlockerReason(blocker: PatchBlocker, key?: string, 
  * `state.json` (disable choices + groups) deliberately survives.
  */
 export declare function cleanHotDir(profileDir: string): void;
+/** Absolute path to the profile's persisted market state file. */
+export declare function marketStatePath(profileDir: string): string;
 /** Persisted market state: the generic disable list plus custom groups. */
 export interface MarketState {
     /** Plugins the user switched off; replayed at every boot. */
@@ -368,23 +370,18 @@ export declare const MAX_BLOCKED_NAME = 214;
  * ever tried and removed.
  */
 export declare const MAX_INSTALL_TIMES = 500;
+/** Whether `key` is blocked from user-supplied buildEnv overrides (case-insensitive). */
+export declare function isBlockedBuildEnvKey(key: string): boolean;
 /**
  * Sanitize an untrusted build-env map (state.json, or the card route's body)
  * into the shape spawnEnv can merge.
  *
  * An empty map and a non-object both read as undefined: clearing the card
  * must inherit the composition, and a blank line in state.json must not
- * disable every pinned variable. Only the merge precedence in
- * src/dsh-cli.ts spawnEnv — never this — protects PATH and CI, but a value
- * a user typed for them would silently do nothing there, so it is rejected
- * here with a reason instead.
- *
- * `GIT_ASKPASS` and `SSH_ASKPASS` are deliberately NOT rejected, though they
- * are the two names that can re-open a credential prompt: pointing them at a
- * program is the supported non-interactive way to answer one, and #587/#596
- * close the *terminal* fallback (GIT_TERMINAL_PROMPT, BatchMode) rather than
- * the program one. A user who pins these has already said where the answer
- * comes from; a user who does not still gets the closed prompt.
+ * disable every pinned variable. Execution-affecting variables (PATH, CI,
+ * NODE_OPTIONS, LD_*, DYLD_*, BASH_ENV, NPM_CONFIG_*, PNPM_CONFIG_*,
+ * GIT_SSH_COMMAND, etc.) are dropped case-insensitively here and again in
+ * spawnEnv as defense in depth.
  */
 export declare function buildEnvFromUnknown(value: unknown): Record<string, string> | undefined;
 /**
@@ -447,6 +444,17 @@ export declare function recordInstalled(profileDir: string, names: readonly stri
 export declare function recordUpdated(profileDir: string, names: readonly string[], at?: Date): void;
 /** The package is gone: its stamps must not outlive it. */
 export declare function forgetInstalled(profileDir: string, name: string): void;
+/**
+ * The plugin is declared and loadable again, so the record of the failure
+ * that made the market drop its declaration is spent (#663, #1164, #1417).
+ *
+ * Reads fresh state from disk and passes `brokenPlugins` explicitly (even
+ * when `undefined`) so `writeMarketState` clears the last entry rather than
+ * preserving it from `onDisk`.
+ *
+ * @returns true when an entry for `name` existed and was removed.
+ */
+export declare function clearBrokenPluginState(profileDir: string, name: string): boolean;
 /**
  * Forget every hot mount. Called when the market's routes unload.
  *

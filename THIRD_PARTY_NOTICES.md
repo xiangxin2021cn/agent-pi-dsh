@@ -1,5 +1,23 @@
 # Third-party notices
 
+## 3.9.7 macOS local build
+
+The Apple Silicon build uses DeepSeek Harness 0.4.0-alpha.1 (master sync of
+0.3.0-rc.5) from
+https://github.com/deepseek-ai/deepseek-harness/commit/c6539ebc8944965a06ebcc78df817f79feaea9fb
+(previous 3.9.7 baseline: 0.3.0-rc.4 at
+`140960b16adc6c80927c1805077e182efd3b1db7`).
+The bundled market 1.88.8, AnySearch 0.2.0, Unlimited Effort 0.5.0,
+Router Standard 0.3.0 and Super Injector 0.3.5 retain their respective
+licenses and notices. Source locations and adaptation receipts are listed
+in `vendor/core-plugins.pin.json`. The official Office plugin
+(https://www.npmjs.com/package/dsh-univer-office/v/0.8.2) remains excluded
+from the distributed application and awaits an upstream 0.4.0-compatible
+release (0.8.2 declares `^0.3.0-rc.1` peers).
+The engineering workbook exporter uses the same SheetJS CE 0.20.3 archive
+as the official DSH preview client. Its Apache-2.0 license is included
+with the installed xlsx module (https://sheetjs.com/).
+
 ## 3.9.6 mainline
 
 DeepSeek Harness 0.3.0-rc.1 is pinned at `bb6cdc38265d7e445b9ae6e18ff025cc918a9b87`

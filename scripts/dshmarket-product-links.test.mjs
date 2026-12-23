@@ -17,7 +17,9 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const dsh = join(root, 'vendor/deepseek-harness')
 const pnpm = process.env.AGENT_PI_TEST_NEW_PNPM
 const enabled = pnpm && existsSync(pnpm)
-const tar = createRequire(join(dirname(process.execPath), 'node_modules/npm/package.json'))('tar')
+const nodeDir = dirname(process.execPath)
+const npmRoot = existsSync(join(nodeDir, 'node_modules/npm/package.json')) ? nodeDir : join(nodeDir, '../lib')
+const tar = createRequire(join(npmRoot, 'node_modules/npm/package.json'))('tar')
 const write = (file, content) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content)) }
 
 async function fixture(t, broken = false) {
@@ -61,8 +63,24 @@ async function fixture(t, broken = false) {
   const require = createRequire(join(dsh, 'apps/cli/package.json'))
   const { Context } = await import(pathToFileURL(require.resolve('@deepseek-ai/cordis')).href)
   const { default: Subprocess } = await import(pathToFileURL(join(dsh, 'packages/subprocess/subprocess-local/lib/index.js')).href)
-  const ctx = new Context(); await ctx.plugin(Subprocess); requireManagedMigrationRange(ctx.subprocess)
+  const ctx = new Context()
+  await ctx.plugin(Subprocess)
   t.after(() => ctx.fiber.dispose())
+  if (process.platform === 'darwin') {
+    // DSH has no process-range owner on Darwin. Check that the migration
+    // guard refuses fallback, then exercise ordinary local market commands
+    // in a separate context against this throwaway profile and test registry.
+    const guarded = new Context()
+    await guarded.plugin(Subprocess)
+    t.after(() => guarded.fiber.dispose())
+    requireManagedMigrationRange(guarded.subprocess)
+    assert.throws(() => guarded.subprocess.spawn({
+      argv: [process.execPath, '--version'], cwd: profile, env: {},
+      stdio: { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' }, graceMs: 2000,
+    }), /weaker-migration-containment-refused/)
+  } else {
+    requireManagedMigrationRange(ctx.subprocess)
+  }
   const commands = []
   const runPlugin = async (_profile, args) => {
     commands.push(args)

@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { mkdtemp, mkdir, writeFile, readFile, rm, symlink } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EngineeringPdfEngine, PDF_LIMITS, validatePdfInput } from '../src/engine.ts'
@@ -192,7 +192,7 @@ test('actual plugin tool takes cwd and cancellation from executor, not model arg
   try {
     assert.equal(tool.name, 'engineering_pdf'); assert.ok(capability.limitations.length)
     const result = await tool.execute({ action: 'inventory', path: 'drawing.pdf', cwd: temp }, { agent: { session: { header: { cwd } } } })
-    assert.equal(result.source.path, file)
+    assert.equal(result.source.path, await realpath(file))
     assert.equal(result.engineeringSync.status, 'unavailable')
     await assert.rejects(tool.execute({ action: 'inventory', path: 'drawing.pdf' }, { agent: {} }), /真实工作目录/)
     assert.equal(PDF_LIMITS.pixels, 16_000_000)

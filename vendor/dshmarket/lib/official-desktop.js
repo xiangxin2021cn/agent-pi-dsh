@@ -7,8 +7,8 @@ import { logEvent } from "./log.js";
 import { classifyPnpmFailure } from "./pnpm-compat.js";
 import { compareSemver, isSemver } from "./check.js";
 import { DeadlineExceeded, isPackageComposed, PendingUpdateJournal, repairInterruptedUpdates, withDeadline, } from "./pending-updates.js";
-import { githubRefOfTarget, githubShortcut, NPM_NAME_RE } from "./sources.js";
-import { profileDir, readInstalledManifest, readInstalledVersion, readProfileManifestSnapshot } from "./profile.js";
+import { githubRefOfTarget, githubShortcut, isGitHostedSpec, NPM_NAME_RE, repoOfTarget } from "./sources.js";
+import { profileDir, readInstalledManifest, readInstalledVersion, readManifestDeps, readProfileManifestSnapshot } from "./profile.js";
 import { withIdleProfileAsync } from "./pending-checkout-links.js";
 import { defaultHostRuntimeFacts, hostPeerGate } from "./verify.js";
 import { activeRegion, DEFAULT_NPM_REGISTRY, routesFor } from "./regions.js";
@@ -475,6 +475,77 @@ function diagnosticNote(error) {
     return ` — ${diagnostic.trim().slice(0, 200)}`;
 }
 /**
+ * Whether the build the update started from is still installed AND declared
+ * (in `dependencies` and, for a bundle, `dsh.profile.bundles`). A version in
+ * `node_modules` alone is not enough (#928 / #949).
+ */
+function stillComposed(context, plan) {
+    return readInstalledVersion(context.profile, plan.name, context.profileDirectory) === plan.from
+        && isPackageComposed(context.profile, context.profileDirectory, plan.name);
+}
+/**
+ * Whether the build the update started from is still on disk AND declared in
+ * `dependencies` — `stillComposed` without the `dsh.profile.bundles` row.
+ * The desktop host's `removeBundle` writes that row out before it checks
+ * `bundle-in-use` (#935) and before `pnpm remove` runs (#1323), so a removal
+ * that fails at either point leaves the package installed with only the row
+ * gone, and the update route puts the row back right after. A missing row is
+ * not a missing plugin there; a missing build or dependency is (#1397).
+ */
+function stillInstalledAndDeclared(context, plan) {
+    return readInstalledVersion(context.profile, plan.name, context.profileDirectory) === plan.from
+        && Object.hasOwn(readManifestDeps(context.profile, context.profileDirectory), plan.name);
+}
+/**
+ * The source the profile declares for one package, or undefined when it
+ * declares none.
+ *
+ * A Git bundle is declared as a Git pin (`github:owner/repo#<commit>`), and
+ * that pin is the only target that can put the build back: the version in
+ * its package.json is a number, and `name@version` would send the restore to
+ * npm, where a plugin published only to a repository need not exist at all.
+ */
+function declaredSourceOf(context, name) {
+    if (context === undefined)
+        return undefined;
+    const declared = readManifestDeps(context.profile, context.profileDirectory)[name];
+    return gitSourceOf(declared);
+}
+/**
+ * The Git source of a spec, or undefined when the spec names no repository.
+ *
+ * A registry spec is not a source: `1.2.3` names a version, and the version
+ * is already what the record keeps. Only a Git address tells the repair
+ * WHERE to get the build back from, and only a Git address can be missing
+ * from npm while still being the thing on disk.
+ */
+function gitSourceOf(spec) {
+    if (spec === undefined || spec === '')
+        return undefined;
+    return isGitHostedSpec(spec) ? spec : undefined;
+}
+/**
+ * The package name one install target refers to, or undefined when the
+ * target names no package.
+ *
+ * A Git target (`github:owner/repo#<commit>`) names a repository, not a
+ * package, so the name has to come from the profile: the dependency that
+ * declares that source is the package it produced.
+ */
+function installedNameOf(target, context) {
+    if (context === undefined)
+        return undefined;
+    const registryName = registryNameOf(target);
+    if (registryName !== undefined)
+        return registryName;
+    const declared = readManifestDeps(context.profile, context.profileDirectory);
+    const matches = Object.entries(declared).filter(([, spec]) => typeof spec === 'string' && repoOfTarget(spec) !== null && repoOfTarget(spec) === repoOfTarget(target));
+    return matches.length === 1 ? matches[0][0] : undefined;
+}
+function missingNote(from) {
+    return `旧版本也没能装回，这个插件现在是缺的。重新打开 DSH 后市场会自动装回 ${from}；也可以现在从「设置 → 插件」重新安装它。 / The old version could not be put back either, so the plugin is missing right now. Reopen DSH and the market will reinstall ${from}, or reinstall it from Settings → Plugins now.`;
+}
+/**
  * Update one bundle with the host's `updateBundle`: one call that checks the
  * target, swaps the versions and, when the new one does not install, puts the
  * old one back by itself.
@@ -497,15 +568,37 @@ function diagnosticNote(error) {
  */
 async function updateInPlace(manager, plan, options, context) {
     const spec = plan.gitSpec ?? `${plan.name}@${plan.to}`;
+    // The source the build on disk came from, for the record that has to put it
+    // back. A Git bundle's version cannot name it — `name@3.1.0` is an npm
+    // package that need not exist — so the Git pin is what the record keeps.
+    //
+    // The two sources are not the same thing, and the record has to know which
+    // one it is aimed at:
+    //
+    // - the NEW source (`plan.gitSpec`) installs the version being updated to;
+    // - the OLD source (what the profile declares right now) installs the build
+    //   that was there before, which is what a failed update has to put back.
+    //
+    // A restore aimed at `name@<old version>` asks npm for a version that a
+    // repository-only plugin never published, and that request fails on every
+    // start, forever.
+    const newSource = plan.gitSpec;
+    const oldSource = declaredSourceOf(context, plan.name);
     const record = context?.journal.begin({
         profile: context.profile,
         name: plan.name,
         from: plan.from,
         to: plan.to,
         spec,
+        ...(newSource === undefined ? {} : { source: newSource }),
     });
-    const settle = () => { if (record !== undefined)
-        context?.journal.finish(record.id); };
+    // Every record for this package goes, not only the one this call wrote: the
+    // profile holds a settled build again, so an older failure's task would
+    // only describe work that is already done.
+    const settle = () => {
+        if (record !== undefined)
+            context?.journal.forget(context.profile, plan.name);
+    };
     // The line a bug report needs to tell which path an update took.
     logEvent('info', 'update-in-place', `${plan.name} ${plan.from} -> ${plan.to}: asking the host to update it in place`);
     progress.lastLine = UPDATE_STEP_LINES.checking;
@@ -582,7 +675,30 @@ async function updateInPlace(manager, plan, options, context) {
         return { ...asManaged(last), untouched: true };
     }
     if (outcome.step === 'remove') {
-        // The removal itself failed or was cancelled, so nothing was unloaded.
+        // A failed removal usually means nothing was unloaded — but not always.
+        // pnpm can drop the dependency from the profile and then fail while the
+        // host reloads the bundles that are left (a bystander that shared a
+        // hoisted dependency fails to import), and the host reports that as a
+        // failed `remove`. The disk, not the step name, says whether the old build
+        // is still there (#928 / #1354): if it is gone, keep the record, aimed at
+        // the old version, exactly as a failed restore does. Only the build and
+        // the dependency count here, not the bundle row: the host drops that row
+        // first, so a `bundle-in-use` refusal or a failed `pnpm remove` leaves it
+        // missing on a package that never left (#935 / #1323).
+        if (context !== undefined && !stillInstalledAndDeclared(context, plan)) {
+            if (record !== undefined) {
+                context.journal.begin({
+                    profile: context.profile,
+                    name: plan.name,
+                    from: plan.from,
+                    to: plan.from,
+                    spec: oldSource ?? `${plan.name}@${plan.from}`,
+                    ...(oldSource === undefined ? {} : { source: oldSource }),
+                });
+            }
+            logEvent('warn', 'update-in-place', `${plan.name}: the host's removal failed, but ${plan.from} is no longer installed and declared; kept for repair on the next start`);
+            return { ...asManaged(last), repairOnRestart: true, note: missingNote(plan.from) };
+        }
         settle();
         if (last.application === 'failed' && managementCode(last.error) === 'bundle-in-use' && restartPending()) {
             return { ...asManaged(last), needsRestart: true, untouched: true };
@@ -611,8 +727,7 @@ async function updateInPlace(manager, plan, options, context) {
         // its repair record is cleared.
         if (outcome.restore.stage === 'enable'
             && context !== undefined
-            && readInstalledVersion(context.profile, plan.name, context.profileDirectory) === plan.from
-            && isPackageComposed(context.profile, context.profileDirectory, plan.name)) {
+            && stillComposed(context, plan)) {
             settle();
             return {
                 ...asManaged(last),
@@ -625,12 +740,19 @@ async function updateInPlace(manager, plan, options, context) {
         // at the OLD version: the target just failed to install, and the next
         // start's repair must put back what the user had, not retry what failed.
         if (record !== undefined && context !== undefined) {
-            context.journal.begin({ profile: context.profile, name: plan.name, from: plan.from, to: plan.from, spec: `${plan.name}@${plan.from}` });
+            context.journal.begin({
+                profile: context.profile,
+                name: plan.name,
+                from: plan.from,
+                to: plan.from,
+                spec: oldSource ?? `${plan.name}@${plan.from}`,
+                ...(oldSource === undefined ? {} : { source: oldSource }),
+            });
         }
         return {
             ...asManaged(last),
             repairOnRestart: true,
-            note: `旧版本也没能装回，这个插件现在是缺的。重新打开 DSH 后市场会自动装回 ${plan.from}；也可以现在从「设置 → 插件」重新安装它。 / The old version could not be put back either, so the plugin is missing right now. Reopen DSH and the market will reinstall ${plan.from}, or reinstall it from Settings → Plugins now.`,
+            note: missingNote(plan.from),
         };
     }
     // No restore ran: a host without HMR installs over the running version and
@@ -840,6 +962,7 @@ async function installOrReinstall(manager, spec, options, context) {
             from: readInstalledVersion(context.profile, name, context.profileDirectory) ?? '',
             to: targetVersionOf(spec),
             spec,
+            ...(declaredSourceOf(context, name) === undefined ? {} : { source: declaredSourceOf(context, name) }),
         });
     progress.lastLine = '先移除旧版本，桌面端才能装新版本 / Removing the old version so the desktop app can install the new one';
     let removed;
@@ -850,13 +973,13 @@ async function installOrReinstall(manager, spec, options, context) {
         if (error instanceof DeadlineExceeded)
             return interrupted();
         if (record !== undefined)
-            context?.journal.finish(record.id);
+            context?.journal.forget(context.profile, name);
         throw error;
     }
     if (removed.application === 'failed' || removed.application === 'cancelled') {
         // Nothing was unloaded, so there is nothing for a later start to repair.
         if (record !== undefined)
-            context?.journal.finish(record.id);
+            context?.journal.forget(context.profile, name);
         // An update already landed behind a restart in this process, and the
         // host now says `bundle-in-use` for a plugin it put back itself (#1253).
         // It is the same wait for a restart, not a plugin that is really in use.
@@ -876,7 +999,7 @@ async function installOrReinstall(manager, spec, options, context) {
             return installed;
         }
         if (record !== undefined)
-            context?.journal.finish(record.id);
+            context?.journal.forget(context.profile, name);
         if (installed.application === 'restart-required')
             markRestartPending();
         return installed;
@@ -1194,9 +1317,22 @@ hooks) {
             // A later success for this package outdates what start-up repair said
             // about it earlier in this process.
             if (ok && directory !== undefined) {
-                const settledName = registryNameOf(target);
+                // The name is the package's, not the target's: a Git target spells
+                // `github:owner/repo#<commit>`, and the record the repair keeps is
+                // filed under the package name. `registryNameOf` answers undefined
+                // for that shape, and the stale record then survived a successful
+                // update and kept showing a repair task for finished work.
+                const settledName = installedNameOf(target, updateContext) ?? registryNameOf(target);
                 if (settledName !== undefined)
                     clearStartupRepairEntry(profileName, directory, settledName);
+            }
+            // A settled install ends every pending repair for that package: the
+            // profile holds the build again, so an earlier failure's record
+            // describes work that is already done.
+            if (ok && updateContext !== undefined) {
+                const settledName = installedNameOf(target, updateContext) ?? registryNameOf(target);
+                if (settledName !== undefined)
+                    updateContext.journal.forget(profileName, settledName);
             }
             // The manager never settled: the profile may be half-updated, so this
             // is neither "nothing happened" nor something the route can restore

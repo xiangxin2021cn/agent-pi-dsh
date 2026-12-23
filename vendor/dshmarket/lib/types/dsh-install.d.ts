@@ -37,12 +37,24 @@ export interface DshHostInfo {
  */
 export declare function desktopApplicationRoots(dshInstallDir: string | null): string[];
 /**
+ * Optional bundle names declared in the host application's own manifest
+ * (`dsh.optionalBundles` in `app.asar/package.json`, #1439).
+ *
+ * DSH NEXT bundles optional packages like `dshmarket` inside the desktop
+ * installer and removes any profile-declared copy of those names on startup
+ * (`removeStaleOnDemandBundles`), regardless of version. Detecting them here
+ * keeps the market from offering a self-update that can never take effect.
+ */
+export declare function hostBundledOptionalBundles(dshInstallDir?: string | null, anchor?: string | null): Set<string>;
+/**
  * Point host detection at the install anchor the launcher published.
  * @param source - live source of `profileContext.installAnchor`, re-read on
  * every lookup; it answers null when the host publishes no anchor.
  * @returns the previous source, so a caller can restore it on teardown.
  */
 export declare function setLauncherInstallAnchorSource(source: () => string | null): () => string | null;
+/** The install anchor currently published by the launcher, or null. */
+export declare function currentLauncherInstallAnchor(): string | null;
 /**
  * Host info read from the anchor a launcher published.
  *

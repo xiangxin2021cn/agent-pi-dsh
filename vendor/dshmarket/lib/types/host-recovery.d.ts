@@ -42,15 +42,20 @@ export interface HostRecoveryView {
     /** The live patch's file name, for the wording. */
     patchName: string;
     currentBytes: number;
+    /** Integer epoch ms of the live patch's mtime (0 when missing/unreadable), for persistent dismissal (#1401). */
+    currentMtimeMs: number;
     currentRowIds: string[];
     /** Newest first, and only backups that carry rows — a stub is not a restore point. */
     backups: HostRecoveryBackup[];
     /** Row ids the newest backup carries and the live patch no longer does. */
     lostRowIds: string[];
     /**
-     * True only for the wipe shape: a backup with rows exists, the live patch is
-     * the smaller file, and rows it used to have are gone. Everything the UI
-     * says hangs off this, so it stays conservative.
+     * True only for the wipe shape: the live patch is an empty shell (missing,
+     * comment-only, or an empty YAML array `[]`) and a `.bak-<epoch ms>` sibling
+     * still holds rows that are now gone (#1401). Note that `sanitizeProfile`'s
+     * default `[]` stub with its 3-line header comment is 217 bytes, so a real
+     * wipe of a small 1-3 entry patch can be larger in bytes than the backup —
+     * emptiness of the live patch, not byte size, is the unambiguous wipe signal.
      */
     offerRestore: boolean;
 }

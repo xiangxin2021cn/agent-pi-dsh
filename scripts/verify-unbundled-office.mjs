@@ -7,7 +7,7 @@ export function isOnDemandOfficeRelease(product) {
   const manifest = join(product, 'package.json')
   if (!existsSync(manifest)) return false
   const { version, agentPiProduct } = JSON.parse(readFileSync(manifest, 'utf8'))
-  return agentPiProduct?.edition === 'mainline' && ['3.9.3', '3.9.4', '3.9.5', '3.9.6'].includes(version)
+  return agentPiProduct?.edition === 'mainline' && ['3.9.3', '3.9.4', '3.9.5', '3.9.6', '3.9.7'].includes(version)
 }
 
 // Inspect the distributed trees without following dependency links.

@@ -74,7 +74,7 @@ function describeFile(root, path) {
 function isArtifact(relativePath) {
   if (relativePath.endsWith('.map') || relativePath.endsWith('.tsbuildinfo')) return false
   if (relativePath.startsWith('apps/web/dist/')) return true
-  if (relativePath.startsWith('packages/experimental/cua-animations/native/bin/')) return true
+  if (relativePath.startsWith('packages/computer-use/cua-animations/native/bin/')) return true
   // Official alpha.4 builds replace this published CLI documentation tree.
   if (relativePath.startsWith('apps/cli/docs/')) return true
   if (relativePath.startsWith('lib/desktop-keyboard-test-types/')) return true

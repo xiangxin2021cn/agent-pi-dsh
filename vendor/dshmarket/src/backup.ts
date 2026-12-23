@@ -20,6 +20,23 @@ export const BACKUP_FORMAT = 'dsh-profile-backup'
 export const MAX_BACKUP_BYTES = 2 * 1024 * 1024
 const MAX_FILES = 256
 const SKIP_NAMES = new Set(['node_modules', '.dsh-market', '.git', 'pnpm-lock.yaml'])
+
+/** Executable pnpm hook files that must never be written by a backup restore. */
+const PNPMFILE_RE = /(?:^|\/)\.?pnpmfile\.(?:[cm]?js|ts)$/iu
+
+/** Whether a normalized backup path names `.npmrc` (at root or any subdirectory). */
+export function isNpmrcPath(path: string): boolean {
+  return /(?:^|\/)\.npmrc$/iu.test(path.replaceAll('\\', '/'))
+}
+
+/**
+ * Whether a normalized backup path names a package-manager config file
+ * (`.npmrc` or `pnpm-workspace.yaml`) that must not be overwritten during
+ * policy-controlled or remote restores.
+ */
+export function isProtectedPackageManagerFile(path: string): boolean {
+  return /(?:^|\/)(?:\.npmrc|pnpm-workspace\.yaml)$/iu.test(path.replaceAll('\\', '/'))
+}
 /**
  * Directories that are caches by name, wherever they sit.
  *
@@ -99,6 +116,39 @@ function profileFiles(root: string, dir = root): string[] {
   return files
 }
 
+function formatEntrySize(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${bytes} B`
+}
+
+/**
+ * The heaviest top-level entries the whole-profile exporter would read.
+ *
+ * Skipping a cache by name only helps the names we know. When a profile still
+ * exceeds the cap because something else lives there (a desktop extraction
+ * dir such as `_asar`), "too large" alone leaves the user guessing — and the
+ * largest entry is the only thing to give them that they can act on.
+ */
+function largestProfileEntries(root: string, limit = 3): string[] {
+  const totals = new Map<string, number>()
+  for (const path of profileFiles(root)) {
+    const [top = path] = path.split('/')
+    totals.set(top, (totals.get(top) ?? 0) + lstatSync(resolve(root, path)).size)
+  }
+  return [...totals.entries()]
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, limit)
+    .map(([name, bytes]) => `${name} (${formatEntrySize(bytes)})`)
+}
+
+/** Size cap with the heaviest entries named, so the user knows what to move. */
+function backupTooLargeError(root: string): Error {
+  const entries = largestProfileEntries(root)
+  if (entries.length === 0) return new Error(BACKUP_TOO_LARGE)
+  return new Error(`${BACKUP_TOO_LARGE} 占空间最多的是：${entries.join('、')}。要是这些不是你特意保存的配置，把它们移出 profile 文件夹后再试整份备份。 / The largest entries are: ${entries.join(', ')}. If these are not settings you put there on purpose, move them out of the profile folder and try the whole-profile backup again.`)
+}
+
 /** Serialize every profile file except dependencies, lock state, and market cache. */
 export interface BackupOptions {
   /** Partial export: only these plugins (dependency names) are kept. */
@@ -155,7 +205,7 @@ export function createProfileBackup(profile: string, explicitDir?: string, opts?
       }
     }
     const partial: ProfileBackup = { format: BACKUP_FORMAT, version: 0.2, createdAt: new Date().toISOString(), profile, files }
-    if (Buffer.byteLength(JSON.stringify(partial)) > MAX_BACKUP_BYTES) throw new Error(BACKUP_TOO_LARGE)
+    if (Buffer.byteLength(JSON.stringify(partial)) > MAX_BACKUP_BYTES) throw backupTooLargeError(root)
     return partial
   }
 
@@ -167,7 +217,7 @@ export function createProfileBackup(profile: string, explicitDir?: string, opts?
   })
   if (!files.some(file => file.path === 'package.json')) throw new Error('profile package.json is missing')
   const backup: ProfileBackup = { format: BACKUP_FORMAT, version: 0.2, createdAt: new Date().toISOString(), profile, files }
-  if (Buffer.byteLength(JSON.stringify(backup)) > MAX_BACKUP_BYTES) throw new Error(BACKUP_TOO_LARGE)
+  if (Buffer.byteLength(JSON.stringify(backup)) > MAX_BACKUP_BYTES) throw backupTooLargeError(root)
   return backup
 }
 
@@ -189,6 +239,7 @@ export function validatedBackup(value: unknown): ProfileBackup {
     const normalized = path.replaceAll('\\', '/')
     const parts = normalized.split('/')
     if (parts.some(part => SKIP_NAMES.has(part))) throw new Error(`excluded backup path: ${path}`)
+    if (PNPMFILE_RE.test(normalized)) throw new Error(`excluded backup path: ${path}`)
     // Official exports before #972 carried plugin cache/log dirs whenever
     // they still fit under 2 MB. Those files are not configuration; dropping
     // them keeps the rest of the backup restorable. Names this exporter has
@@ -209,8 +260,18 @@ export function validatedBackup(value: unknown): ProfileBackup {
   return { ...backup, files } as ProfileBackup
 }
 
+export interface RestoreProfileOptions {
+  /** Skip `.npmrc` and `pnpm-workspace.yaml` so policy/remote restores cannot overwrite them. */
+  skipProtectedPackageManagerFiles?: boolean
+}
+
 /** Atomically overwrite backed-up files and return a rollback for install failure. */
-export function restoreProfileBackup(profile: string, value: unknown, explicitDir?: string): { files: number; rollback(): void } {
+export function restoreProfileBackup(
+  profile: string,
+  value: unknown,
+  explicitDir?: string,
+  options?: RestoreProfileOptions,
+): { files: number; rollback(): void } {
   const backup = validatedBackup(value)
   const root = resolve(explicitDir ?? profileDir(profile))
   const previous = new Map<string, Buffer | null>()
@@ -224,6 +285,9 @@ export function restoreProfileBackup(profile: string, value: unknown, explicitDi
   try {
     for (const file of backup.files) {
       const { path } = file
+      if (options?.skipProtectedPackageManagerFiles === true && isProtectedPackageManagerFile(path)) {
+        continue
+      }
       const target = resolve(root, path)
       if (!target.startsWith(root + sep)) throw new Error(`unsafe backup path: ${path}`)
       ensureSafeParent(root, dirname(target), path)
@@ -675,6 +739,38 @@ export function mergeRestoreManifest(
   const profileMerged: Record<string, unknown> = { ...(backupProfile ?? {}), ...(currentProfile ?? {}), bundles: [...bundles] }
   const dshMerged: Record<string, unknown> = { ...(backupDsh ?? {}), ...(currentDsh ?? {}), profile: profileMerged }
   merged.dsh = dshMerged
+
+  // Never adopt lifecycle `scripts` from an untrusted backup manifest: keep
+  // whatever the target profile already declared, or omit `scripts` altogether.
+  if (Object.hasOwn(current, 'scripts')) merged.scripts = current.scripts
+  else delete merged.scripts
+
+  // Never adopt build-script approvals (`onlyBuiltDependencies`, `allowBuilds`)
+  // or pnpm hooks from a backup manifest: preserve the target profile's own
+  // approvals so a restored backup cannot silently authorize postinstall code.
+  const currentPnpm = current.pnpm !== null && typeof current.pnpm === 'object' && !Array.isArray(current.pnpm)
+    ? current.pnpm as Record<string, unknown>
+    : undefined
+  const backupPnpm = backupManifest.pnpm !== null && typeof backupManifest.pnpm === 'object' && !Array.isArray(backupManifest.pnpm)
+    ? backupManifest.pnpm as Record<string, unknown>
+    : undefined
+  if (backupPnpm !== undefined || currentPnpm !== undefined) {
+    const pnpmMerged: Record<string, unknown> = {}
+    if (backupPnpm !== undefined) {
+      for (const [key, val] of Object.entries(backupPnpm)) {
+        if (key === 'onlyBuiltDependencies' || key === 'allowBuilds' || key === 'hooks') continue
+        pnpmMerged[key] = val
+      }
+    }
+    if (currentPnpm !== undefined) {
+      if (Object.hasOwn(currentPnpm, 'onlyBuiltDependencies')) pnpmMerged.onlyBuiltDependencies = currentPnpm.onlyBuiltDependencies
+      if (Object.hasOwn(currentPnpm, 'allowBuilds')) pnpmMerged.allowBuilds = currentPnpm.allowBuilds
+      if (Object.hasOwn(currentPnpm, 'hooks')) pnpmMerged.hooks = currentPnpm.hooks
+    }
+    if (Object.keys(pnpmMerged).length > 0) merged.pnpm = pnpmMerged
+    else delete merged.pnpm
+  }
+
   return merged
 }
 

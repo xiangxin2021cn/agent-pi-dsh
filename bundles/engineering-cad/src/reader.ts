@@ -60,7 +60,10 @@ async function readCadSource(cwd: string, path: string, options: ReadOptions) {
   let dxfPath = sourcePath, conversionWarnings: number[] = [], conversion: Pick<Awaited<ReturnType<typeof convertDwgToDxf>>, 'engine' | 'engineVersion' | 'warnings' | 'bundledModelQuality'> | undefined
   if (extension === '.dwg') {
     scopedCadPath(cwd, '.agent-pi/cad-converted', false)
-    const result = await (options.convert || convertDwgToDxf)(cwd, sourcePath)
+    // Match cad_prepare's workspace spelling in its conversion receipt.
+    // scopedCadPath already verified the physical file under this same root.
+    const namedSource = resolve(cwd, relative(realpathSync(cwd), sourcePath))
+    const result = await (options.convert || convertDwgToDxf)(cwd, namedSource)
     conversionWarnings = result.warnings || []
     conversion = { engine: result.engine, engineVersion: result.engineVersion, warnings: conversionWarnings, bundledModelQuality: result.bundledModelQuality }
     dxfPath = scopedCadPath(cwd, result.path)

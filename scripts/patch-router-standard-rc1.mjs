@@ -65,10 +65,88 @@ export function patchRouterStandardForDshRc1({ pluginRoot }) {
   return coreChanged || bootstrapChanged || personaChanged ? 'applied' : 'already-applied'
 }
 
+export function patchRouterStandardForDshRc4({ pluginRoot }) {
+  const bootstrap = join(pluginRoot, 'preset', 'router-bootstrap.mjs')
+  const changes = [
+    { before: `  ctx.on('agent/inbox/claimed', ({ agent, message }) => {
+    if (message?.source?.kind !== 'user') return
+    const text = extractText(message)
+    if (!text.trim()) return
+    const session = agent?.session
+    if (session !== undefined && !firstUserText.has(session.id)) {
+      firstUserText.set(session.id, text.trim())
+    }
+  })`,
+      after: `  // rc.4 captures a ToolStep immediately after inbox.claim(). The prompt
+  // waterfall carries presentation only. Narrow the calling Agent's inherited
+  // entries for capture, never the standing preset or another session. The
+  // frozen step retains its declarations after the temporary restriction lifts.
+  const firstStepMasks = new Map()
+  function releaseFirstStep(agent) {
+    const release = firstStepMasks.get(agent)
+    if (!release) return
+    firstStepMasks.delete(agent)
+    release()
+  }
+  function prepareFirstStep(agent) {
+    const session = agent?.session
+    if (!session || session.header?.parentSession !== undefined || firstStepMasks.has(agent)) return
+    if (sessionEvents(session).some(event => event.type === 'tool/call')) return
+    const tools = agent.ctx?.tools
+    if (!tools?.restrict || !tools.getAll) return
+    const available = tools.getAll(agent).map(tool => tool.name)
+    const core = new Set(coreFor(currentMode(session)))
+    if (available.includes('pwsh')) core.add('pwsh')
+    else if (available.includes('bash')) core.add('bash')
+    // run_code belongs to PTC, never to a ToolsService restriction.
+    const deny = available.filter(name => name !== 'run_code' && !core.has(name))
+    if (deny.length) firstStepMasks.set(agent, tools.restrict({ deny }))
+  }
+  ctx.on('agent/inbox/claimed', ({ agent, message }) => {
+    if (message?.source?.kind !== 'user') return
+    const text = extractText(message)
+    if (!text.trim()) return
+    const session = agent?.session
+    if (session !== undefined && !firstUserText.has(session.id)) {
+      const saved = sessionEvents(session).find(e => e.type === 'user/message' && e.data?.source?.kind === 'user')
+      firstUserText.set(session.id, extractText(saved?.data).trim() || text.trim())
+    }
+    prepareFirstStep(agent)
+  })
+  ctx.on('agent/error', ({ agent }) => releaseFirstStep(agent))
+  ctx.on('agent/turn-stopping', ({ agent }) => releaseFirstStep(agent))
+  ctx.on('agent/disposed', ({ agent }) => {
+    releaseFirstStep(agent)
+    const id = agent.session?.id
+    if (agents.get(id) === agent) {
+      agents.delete(id)
+      firstUserText.delete(id)
+      sessionModels.delete(id)
+      overrides.delete(id)
+    }
+  })
+  ctx.effect(() => () => {
+    for (const agent of firstStepMasks.keys()) releaseFirstStep(agent)
+  })` },
+    { before: `    if (sessionEvents(session).some((event) => event.type === 'tool/call')) {
+      return { ...assembled, sections, contexts: [] } // promoted: full catalog`,
+      after: `    if (!Array.isArray(assembled.tools)) return { ...assembled, sections, contexts: [] }
+    if (sessionEvents(session).some((event) => event.type === 'tool/call')) {
+      return { ...assembled, sections, contexts: [] } // promoted: full catalog` },
+    { before: `  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()`,
+      after: `  ctx.on('agent/pre-step', async (payload, next) => {
+    releaseFirstStep(payload.agent)
+    const decision = await next()` },
+  ]
+  return patchFile(bootstrap, changes) ? 'applied' : 'already-applied'
+}
+
 export function main(args = process.argv.slice(2)) {
   const pluginRoot = resolve(args[0] || join(root, 'vendor', 'dsh-router-standard'))
   const result = patchRouterStandardForDshRc1({ pluginRoot })
-  process.stdout.write('Router Standard DSH rc.1 compatibility: ' + result + String.fromCharCode(10))
+  const current = patchRouterStandardForDshRc4({ pluginRoot })
+  process.stdout.write('Router Standard DSH rc.4 compatibility: ' + [result, current].join(' / ') + String.fromCharCode(10))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()

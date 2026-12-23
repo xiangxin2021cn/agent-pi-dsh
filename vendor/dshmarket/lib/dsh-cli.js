@@ -11,8 +11,10 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { logEvent } from "./log.js";
+import { buildEnvFromUnknown } from "./hot.js";
 import { createProgressTracker } from "./ndjson.js";
 import { pluginArgsFor } from "./pnpm-compat.js";
+import { getPolicy } from "./policy.js";
 import { createOutputBuffer } from "./proc-text.js";
 import { isDshProfileName, profileDir } from "./profile.js";
 import { activeRegion, DEFAULT_NPM_REGISTRY, routesFor } from "./regions.js";
@@ -147,8 +149,15 @@ export function proxyEnvForPnpm(env = process.env, region = 'global') {
     // catalog reads as "this version was never published" (#862). npm's own
     // spelling stays because other things in the install path read it, and it
     // is the name the value has always had.
-    const mirror = routesFor(region).npmRegistry;
-    if (mirror !== DEFAULT_NPM_REGISTRY && !has('npm_config_registry') && !has('PNPM_CONFIG_REGISTRY')) {
+    const policyNpmMirror = getPolicy().mirrors.npm;
+    const mirror = policyNpmMirror ?? routesFor(region).npmRegistry;
+    if (policyNpmMirror !== undefined) {
+        // An organization policy's mirrors.npm takes precedence over caller env
+        // and buildEnv alike (ENTERPRISE.md).
+        out.npm_config_registry = `${policyNpmMirror}/`;
+        out.PNPM_CONFIG_REGISTRY = `${policyNpmMirror}/`;
+    }
+    else if (mirror !== DEFAULT_NPM_REGISTRY && !has('npm_config_registry') && !has('PNPM_CONFIG_REGISTRY')) {
         // npm's own config convention terminates the registry with a slash;
         // pnpm accepts either, but writing it the conventional way keeps the
         // value recognizable to anyone reading the spawned process's env.
@@ -384,7 +393,20 @@ function spawnEnv(invocation = hostPackageManager) {
     // a `GIT_SSH_COMMAND` pinned here is speech. Reading process.env would make
     // the market inject its own BatchMode command over the operator's, which is
     // the silent-overwrite shape #713 exists to end.
-    const withBuildEnv = { ...process.env, ...hostEnv, ...buildEnvSource() };
+    // Defense in depth: re-sanitize buildEnvSource() here so even an edited
+    // state.json or composition config cannot inject execution-altering env vars
+    // into spawned pnpm/dsh children.
+    const safeBuildEnv = buildEnvFromUnknown(buildEnvSource()) ?? {};
+    const withBuildEnv = { ...process.env, ...hostEnv, ...safeBuildEnv };
+    if (getPolicy().mirrors.npm !== undefined) {
+        // Strip any case-variant registry override so policy.mirrors.npm always wins.
+        for (const key of Object.keys(withBuildEnv)) {
+            const lower = key.toLowerCase();
+            if (lower === 'npm_config_registry' || lower === 'pnpm_config_registry') {
+                delete withBuildEnv[key];
+            }
+        }
+    }
     // hostEnv follows process.env. PATH is `parts` below: host entries, then
     // the inherited PATH. That PATH is never empty, so dropping the host
     // entries whenever it is already set would leave the bundled Node off
@@ -1134,6 +1156,11 @@ function makeProgressFeeder(tracker) {
  * whatever argv the caller names) against the bundled Node, with the
  * invocation's own env. Callers must not add `--config.minimum-release-age=0`
  * here — that is the #944 lockfile write.
+ *
+ * Like the `dsh plugin` path, the argv goes through {@link pluginArgsFor}: a
+ * profile that is a pnpm workspace root (it has pnpm-workspace.yaml) needs
+ * `-w` on pnpm 9, and every pnpm major rejects `-w` outside a workspace
+ * (#17, #20, #1422).
  */
 export function runHostPnpm(invocation, cwd, args) {
     if (invocation.command.trim() === '') {
@@ -1141,12 +1168,13 @@ export function runHostPnpm(invocation, cwd, args) {
             exitCode: 127, timedOut: false, stdout: '', stderr: 'host package manager has no command', cancelled: false,
         });
     }
-    const tracker = beginProgress(args[args.length - 1] ?? '');
+    const effectiveArgs = pluginArgsFor(cwd, [...args]);
+    const tracker = beginProgress(effectiveArgs[effectiveArgs.length - 1] ?? '');
     const feed = makeProgressFeeder(tracker);
     return new Promise((resolvePromise) => {
-        const child = spawnShim(invocation.command, [...invocation.args, ...args], {
+        const child = spawnShim(invocation.command, [...invocation.args, ...effectiveArgs], {
             cwd,
-            env: { ...spawnEnv(invocation), ...pnpmConfigEnvForArgs(args) },
+            env: { ...spawnEnv(invocation), ...pnpmConfigEnvForArgs(effectiveArgs) },
             stdio: ['ignore', 'pipe', 'pipe'],
             viaShell: winCmdShim && /\.cmd$/i.test(invocation.command),
             detached: process.platform !== 'win32',

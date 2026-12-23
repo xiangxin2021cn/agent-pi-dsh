@@ -1,17 +1,15 @@
 {
   "schema": "agent-pi-dsh/vendored-npm-adaptation/v1",
   "name": "dsh-unlimited-effort",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "upstream": {
-    "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.4.1.tgz",
-    "integrity": "sha512-FLfyGlRTXd0JKDz5LVAlb7/mzSAJ4tilbG597nq9WkpF6x7DmjHAx+bhE9PAcvPgJhwo5DiBDD2z7QHmYVIVnA==",
+    "tarball": "https://registry.npmjs.org/dsh-unlimited-effort/-/dsh-unlimited-effort-0.5.0.tgz",
+    "integrity": "sha512-7xmN56Z8pfyIguIzW238RjGET00uOB6Eo/IzyjS/WKJp2cFrHQRBiDq+sUfCeYSRPnypRxC3CRdA3DkPRsC2ew==",
     "publishedGitHead": "185ca4b3d334a94a78327b8b47fc52233aa9173a"
   },
   "changes": {
-    "src/gate.js": "Read the current agent and model selection from the official alpha.3 prompt context.",
-    "src/index.js": "Allow switch changes for an authenticated local owner, use the official request and prompt context, and keep the notice consistent with task completion and pause behavior.",
-    "package.json": "Include the exact 0.3.0-alpha.1 and 0.3.0-rc.1 hosts alongside the original range.",
-    "dsh.plugin.json": "Include the exact 0.3.0-alpha.1 and 0.3.0-rc.1 hosts alongside the original range."
+    "src/gate.js": "Read the current agent and model selection from the DSH prompt context.",
+    "src/index.js": "Allow switch changes for an authenticated local owner, use the official request and prompt context, and keep the notice consistent with task completion and pause behavior."
   },
   "files": [
     {
@@ -21,13 +19,13 @@
     },
     {
       "path": "README.en.md",
-      "sourceSha256": "f8ee46d33cd8e4dbf88008578c2953a6dac05efee1bc990b3ac419eed9039969",
-      "sha256": "f8ee46d33cd8e4dbf88008578c2953a6dac05efee1bc990b3ac419eed9039969"
+      "sourceSha256": "8ef43814f048eb25d97b584bee0d434e399d880d24fd2699dae782a7fb92e71e",
+      "sha256": "8ef43814f048eb25d97b584bee0d434e399d880d24fd2699dae782a7fb92e71e"
     },
     {
       "path": "README.md",
-      "sourceSha256": "feac8b2c54a10189c3dbc06a433c8f87507d027a84b1fc325768f1daee7863f6",
-      "sha256": "feac8b2c54a10189c3dbc06a433c8f87507d027a84b1fc325768f1daee7863f6"
+      "sourceSha256": "f464e200c73e696124f355a873cb282eb7c3c2b639af3bca7fab606069a96cb4",
+      "sha256": "f464e200c73e696124f355a873cb282eb7c3c2b639af3bca7fab606069a96cb4"
     },
     {
       "path": "cordis.patch.yml",
@@ -36,8 +34,8 @@
     },
     {
       "path": "dsh.plugin.json",
-      "sourceSha256": "59ada7e20fd68b4533914a70e85ddaae96f06a2c2e9ce76e666e91213430ab7f",
-      "sha256": "71e11a0ebf86ccde82b7dd99789996aea78780e1e3b7b2ec6866b95d58eee19f"
+      "sourceSha256": "0beef4e9292c91f3ff1d11dc22b95bd548997ecc11d6469d1883c2290098d7d5",
+      "sha256": "0beef4e9292c91f3ff1d11dc22b95bd548997ecc11d6469d1883c2290098d7d5"
     },
     {
       "path": "lib/client.js",
@@ -46,8 +44,8 @@
     },
     {
       "path": "package.json",
-      "sourceSha256": "3df9d138dbdcdf403867987890fbbaf7f7d028d243ad8153a287640b6dc173be",
-      "sha256": "d000c818b04949d65cdab7fa164410ada7ccbb4532b1b2fa1c69047da1c00ddf"
+      "sourceSha256": "57864dd7729d1c3bc46fc236ffa263b1ffcf570d03aee2c3b62cf8a3d796e404",
+      "sha256": "57864dd7729d1c3bc46fc236ffa263b1ffcf570d03aee2c3b62cf8a3d796e404"
     },
     {
       "path": "src/client/body.js",

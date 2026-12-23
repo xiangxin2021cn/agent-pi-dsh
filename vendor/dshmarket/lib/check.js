@@ -158,6 +158,8 @@ export function corePackageNames(dshInstallDir) {
         '@deepseek-ai/dsh-base',
         '@deepseek-ai/dsh-web-app',
         '@deepseek-ai/dsh-headless',
+        '@deepseek-ai/dsh-acp-app',
+        '@deepseek-ai/dsh-sdk-app',
         '@deepseek-ai/dsh-app-boot',
         '@deepseek-ai/dsh-home-paths',
         '@deepseek-ai/dsh-launch-environment',
@@ -991,6 +993,25 @@ export function buildBundleLayers(profileDirectory, bundleNames, specs, dshInsta
         const declaredList = typeof declared === 'string'
             ? [declared]
             : Array.isArray(declared) ? declared.filter((item) => typeof item === 'string') : [];
+        // A manifest with no `dsh` block at all is not a bundle — it is a component
+        // of the installation that a profile row happens to name.
+        // `@deepseek-ai/dsh-desktop-host` is the private Node-mode host process the
+        // Desktop shell spawns, and shipped Desktop profiles can list it beside the
+        // real bundles (#1402). The boot reaches the same conclusion and moves on:
+        // loadProfileDirectory throws "declares no dsh.bundle" for this manifest,
+        // catches its own throw PER BUNDLE, and reports it as a skipped bundle —
+        // the profile still starts. Turning that skip into "the profile will fail
+        // to boot" rolled back every install and update on such a profile, blaming
+        // whichever plugin the user was updating.
+        //
+        // Only names from the installation's own scope qualify, and only when `dsh`
+        // is absent entirely: a manifest that HAS `dsh` but no patch claims to be a
+        // bundle without saying how, which is a statement about the plugin, not a
+        // host component, and stays an error below.
+        if (bundleManifest.dsh === undefined && officialScope) {
+            layer.notABundle = true;
+            return layer;
+        }
         if (declaredList.length === 0) {
             layer.error = 'bundle declares no dsh.bundle.patch — the profile will fail to boot';
             return layer;
@@ -1394,6 +1415,9 @@ export function analyzeProfile(profileDirectory, options = {}) {
             errors.push(`bundle ${bundle.name}: ${bundle.error}`);
         if (bundle.parseError !== null)
             errors.push(`bundle ${bundle.name}: ${bundle.parseError}`);
+        if (bundle.notABundle === true) {
+            warnings.push(`bundle ${bundle.name}: not a bundle layer — the package carries no dsh section, so the boot skips this row and the profile still starts (#1402)`);
+        }
     }
     for (const layer of layers) {
         if (layer.parseError !== null && layer.kind !== 'bundle')

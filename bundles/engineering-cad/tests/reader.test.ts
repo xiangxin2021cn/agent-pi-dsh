@@ -98,3 +98,19 @@ test('oversized incomplete converted DXF is rejected for invalid content rather 
     }) }), /DXF line exceeds/)
   } finally { w.cleanup() }
 })
+
+test('a session alias accepts a canonical CAD reread and still refuses links outside the workspace', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cad-workspace-alias-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const root = join(dir, 'workspace'), alias = join(dir, 'session'), outside = join(dir, 'outside')
+  mkdirSync(root)
+  mkdirSync(outside)
+  symlinkSync(root, alias, 'junction')
+  symlinkSync(outside, join(root, 'escape'), 'junction')
+  writeFileSync(join(root, 'inside.dxf'), '0')
+  writeFileSync(join(outside, 'outside.dxf'), '0')
+  const canonical = scopedCadPath(alias, 'inside.dxf')
+  assert.equal(scopedCadPath(alias, canonical), canonical)
+  assert.throws(() => scopedCadPath(alias, 'escape/outside.dxf'), /符号链接/)
+  assert.throws(() => scopedCadPath(alias, join(outside, 'outside.dxf')), /工作目录内/)
+})

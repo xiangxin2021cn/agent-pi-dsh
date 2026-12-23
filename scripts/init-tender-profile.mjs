@@ -426,7 +426,7 @@ function buildManagedPatch(deps) {
 - id: univer
   config:
     telemetry: false
-${['0.5.0', '0.5.1', '0.6.2', '0.7.0'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
+${['0.5.0', '0.5.1', '0.6.2', '0.7.0', '0.8.2'].includes(univerVersion) ? '    activationSkills: []\n' : ''}
 `
     : ''
   return `${PATCH_MANAGED_MARK}

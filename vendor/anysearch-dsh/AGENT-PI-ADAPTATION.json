@@ -1,14 +1,14 @@
 {
   "upstream": "https://github.com/anysearch-team/anysearch-dsh",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "license": "MIT",
-  "dsh": "0.3.0-rc.1",
-  "cordis": "4.2.0",
-  "schemastery": "3.20.0",
-  "sourceManifestSha256": "1bec2d1e88cbd1c00a88b1086560aec539230ba5c2b2c9cc5753626a685e8aaf",
-  "adaptedManifestSha256": "e0d2ec04d2b28458f64672b90ec0469140ad5f7433aea3a07865f5a4d99f34d2",
+  "dsh": "0.4.0-alpha.1",
+  "cordis": "4.2.2-alpha.1",
+  "schemastery": "3.20.2-alpha.1",
+  "sourceManifestSha256": "4517bd80e7110915d22f28b58f7a877678058d3fa6fa93e14dbab828e6d30f4e",
+  "adaptedManifestSha256": "fa07194a658bc3383676886221904407cf1c5e74cb4ffb5754d82973fa18c5b9",
   "changes": [
-    "exact reviewed DSH 0.3.0-rc.1 and vendor versions",
+    "exact reviewed DSH 0.4.0-alpha.1 and vendor versions",
     "search count 1..10 and content format",
     "safe upstream diagnostics without credential-bearing messages",
     "per-request credential resolution retained",
@@ -17,24 +17,24 @@
   ],
   "files": {
     "lib/index.js": {
-      "originalSha256": "9b97ca96a2ef1149ac7273a37fc57bd1fe83f9fab430b9a1c7e34b05038f0c66",
-      "adaptedSha256": "6afec37fb7bb6a69d0baa569a0eedc28e7355d605326b8dad23c901ee5ac828e"
+      "originalSha256": "410f1f7bb2410c5e53dbaacebcd430f46b15c6935770c7eb5d3da388a80e76ac",
+      "adaptedSha256": "39823ae1e116a3dff0667643754b853dff6486da294dd39054327e7317cf979b"
     },
     "lib/provider.js": {
-      "originalSha256": "2c0bf8b79abbc7589abc19634e424c73ae1a407de09b6dda42c159a5d5d0c24d",
-      "adaptedSha256": "d208b5864e403695bab918b65a7fc163a247f795317dfbf596fed15ea26688f8"
+      "originalSha256": "e4e265fcd65752aa3c442638984154edc8c5ecfee4166369c7b71c7daea96340",
+      "adaptedSha256": "f85d3fd8e2e459b8a2cc5dbd38eacffea6f49a4a0df15e7e436225f993d6abca"
     },
     "lib/client.js": {
       "originalSha256": "2f32a1ea82a405213b0d98d16ede34e0140f897ac88891ccf55d8ba409b6af85",
       "adaptedSha256": "00d94529028081d5af53d3a55b0f4b2bff5bbfd7df5755850e9f4d56075a91d8"
     },
     "lib/tools/search.js": {
-      "originalSha256": "7f498adda8a55114759ee3953ac25a038757a7a346ecb9000627ec80f9ce9b6e",
-      "adaptedSha256": "d65f00f192500be75698a91ccb8677df9e873fd90055bc62e73ff9d7c6e7fd6b"
+      "originalSha256": "205ccc23202879a43ba6cea4cedd32dc1348c2db4fcf5456595724ae66343656",
+      "adaptedSha256": "0340e881138f47e06e8010144c60732412d9c7b389ee33fdc0daf6bf3d43c3bf"
     },
     "lib/tools/batch.js": {
-      "originalSha256": "b61cea693476af23ecd340d7f5f629ed02ce1ad7cecbcb2c6b50e1c38417cc8b",
-      "adaptedSha256": "63f6836e56a9dca9d2c326e2900431543e945767aaf6fff120ffb4ed097e3bfa"
+      "originalSha256": "26fce22053682f46e952387b3919369d0a7dcf7f17de759f05d1c7fe8acb07ad",
+      "adaptedSha256": "3f961ae3880a0ed82c89500f552312fed5526c19c076a4acfa257aa89fd2f23b"
     },
     "lib/types.d.ts": {
       "originalSha256": "6d01fb2ec9452bf23db4531a0bffc27b5f4782176e025ad07dc28e3df20fad70",

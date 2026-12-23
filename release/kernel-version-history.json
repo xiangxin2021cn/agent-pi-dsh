@@ -332,5 +332,18 @@
     "reason": "Same-version RC1 kernel and bundled plugin update.",
     "buildRevision": "hotfix.1",
     "previousDshPin": "8d5a8f0d760f4f799db2c823c334bed8444dcf05"
+  },
+  {
+    "version": "3.9.7",
+    "edition": "mainline",
+    "releaseTag": "v3.9.7",
+    "dshVersion": "0.4.0-alpha.1",
+    "dshPin": "c6539ebc8944965a06ebcc78df817f79feaea9fb",
+    "previousDshPin": "140960b16adc6c80927c1805077e182efd3b1db7",
+    "sourceChannel": "official master sync commit",
+    "upstream": "https://github.com/deepseek-ai/deepseek-harness/commit/c6539ebc8944965a06ebcc78df817f79feaea9fb",
+    "upstreamReleaseTag": "dsh-v0.3.0-rc.5",
+    "upstreamReleaseCommit": "42235f1263a2e7bd2e07617d27f498dcbb77a261",
+    "reason": "Keep local Apple Silicon 3.9.7 version while advancing DSH core from 0.3.0-rc.4 (140960b1) to 0.4.0-alpha.1 master synced with 0.3.0-rc.5 (c6539ebc), migrating compaction to agent/request-finish and new quote-mode config, rebuilding the macOS CUA helper, and updating reviewed plugin peers. On-demand dsh-univer-office 0.8.2 declares ^0.3.0-rc.1 and awaits an upstream 0.4.0-compatible release."
   }
 ]

@@ -12,26 +12,19 @@
  *
  * Pure functions plus one manifest write-back; no processes, no network.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { writeFileAtomicSync } from "./atomic-write.js";
 import { findDshInstallDir } from "./dsh-install.js";
 /** Profile bundles that ship with the dsh host and must stay put (#98). */
 export const INBOX_BUNDLES = new Set([
     '@deepseek-ai/dsh-base',
     '@deepseek-ai/dsh-web-app',
     '@deepseek-ai/dsh-headless',
+    '@deepseek-ai/dsh-acp-app',
+    '@deepseek-ai/dsh-sdk-app',
 ]);
-/**
- * Atomic same-directory replace (write temp + rename): a crash mid-write can
- * never leave the profile manifest truncated, which would break every later
- * pnpm run. Used for every package.json write this module makes.
- */
-function writeFileAtomic(file, content) {
-    const temp = `${file}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    writeFileSync(temp, content);
-    renameSync(temp, file);
-}
 /** Read the profile's bundle stack (empty when the manifest is unreadable). */
 export function readBundleStack(profileDir) {
     try {
@@ -275,7 +268,7 @@ export function applyBundleOrder(profileDir, newOrder) {
         manifest.dsh ??= {};
         manifest.dsh.profile ??= {};
         manifest.dsh.profile.bundles = merged.bundles;
-        writeFileAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+        writeFileAtomicSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
         return merged;
     }
     catch (error) {

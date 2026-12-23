@@ -33,7 +33,7 @@ export const engineeringRunOperation = (run: Pick<EngineeringRun, 'providerId' |
 /** Snapshot directory N is the commit; atomic rename cannot replace an occupied revision. */
 export function createEngineeringStore(cwd: string, key: string, title: string, access: { sourceRoots?: string[]; sourcePaths?: string[] } = {}) {
   if (!key?.trim()) throw new Error('工程存储需要项目标识。')
-  const root = realpathSync(cwd), directory = join(root, '.agent-pi', 'engineering', hash(key).slice(0, 32))
+  const namedRoot = resolve(cwd), root = realpathSync(cwd), directory = join(root, '.agent-pi', 'engineering', hash(key).slice(0, 32))
   const path = join(directory, 'project.json'), historyDirectory = join(directory, 'history')
   const assertInside = (target: string) => { if (existsSync(target) && !within(root, realpathSync(target))) throw new Error('工程存储路径超出当前工作目录。') }
   const prepare = () => {
@@ -100,7 +100,9 @@ export function createEngineeringStore(cwd: string, key: string, title: string, 
     if (!source.path) return { sourceId: source.id, status: 'unverified', message: '来源未提供可核验本地文件，仅保留已登记依据，不能证明原文件覆盖。' }
     const candidate = resolve(root, source.path), roots = [root, ...(access.sourceRoots || []).map(value => resolve(root, value))], selected = (access.sourcePaths || []).map(value => resolve(root, value))
     try {
-      const allowed = roots.some(value => within(value, candidate)) || selected.some(value => candidate === value || existsSync(value) && statSync(value).isDirectory() && within(value, candidate))
+      // Sources can be recorded with the user-facing spelling of the workspace.
+      // The actual target must still stay under the original canonical roots.
+      const allowed = within(namedRoot, candidate) || roots.some(value => within(value, candidate)) || selected.some(value => candidate === value || existsSync(value) && statSync(value).isDirectory() && within(value, candidate))
       if (!allowed) return { sourceId: source.id, status: 'outside_scope', message: '来源路径不在当前工作目录或该项目已登记的输入范围内。' }
       const actualPath = realpathSync(candidate), realRoots = roots.filter(existsSync).map(value => realpathSync(value)), realSelected = selected.filter(existsSync).map(value => realpathSync(value))
       if (!realRoots.some(value => within(value, actualPath)) && !realSelected.some(value => value === actualPath || statSync(value).isDirectory() && within(value, actualPath))) return { sourceId: source.id, status: 'outside_scope', message: '来源实际路径超出已登记项目范围。' }

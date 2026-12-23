@@ -19,15 +19,23 @@ export declare function isDshProfileName(profile: string): boolean;
  */
 export declare function profileDir(profile: string, explicitDir?: string): string;
 /**
- * The in-box bundles dsh's profile templates install themselves — the ONLY
- * names the market hides from the installed list. Community plugins may
- * legitimately publish under the official scope (#28), so a whole-scope
- * filter would make them invisible and fail install validation.
+ * The in-box bundles dsh's profile templates install themselves. Community
+ * plugins may legitimately publish under the official scope (#28), so a
+ * whole-scope filter would make them invisible and fail install validation.
  * (Diagnosis and fix proposed in #28 by @Lograthmic.)
  */
 export declare const INBOX_BUNDLES: Set<string>;
+export declare function isDesktopBuiltinPlugin(name: string, spec: string | undefined): boolean;
 /** Community dependencies of the profile (in-box bundles filtered out). */
 export declare function readInstalled(profile: string, explicitDir?: string): Record<string, string>;
+/**
+ * Community dependencies and `dsh.profile.bundles` parsed from one read of the
+ * profile manifest (#1463).
+ */
+export declare function readInstalledAndBundles(profile: string, explicitDir?: string): {
+    installed: Record<string, string>;
+    bundles: string[];
+};
 /**
  * Packages this profile's desktop host manages as generations (#874).
  *
@@ -233,6 +241,11 @@ export interface InstalledRepoEvidence {
  * hint (there is no checkout to read for a registry install) and the local
  * source directory walk.
  */
+/**
+ * Files whose stat changes can alter a `file:` / `link:` package's manifest or
+ * Git-origin evidence without touching the profile manifest (#1463).
+ */
+export declare function localPackageWatchPaths(profile: string, name: string, spec: string, explicitDir?: string): string[];
 export declare function readInstalledRepoEvidence(profile: string, name: string, spec: string, explicitDir?: string): InstalledRepoEvidence;
 /**
  * Pinned commit per `host/owner/repo` from the archive tarball URLs in the
@@ -245,6 +258,8 @@ export declare function readInstalledRepoEvidence(profile: string, name: string,
  * the user never installed. `hostedRepoKey` builds the same key from a
  * spec, and is how callers should look one up.
  */
+/** Parse archive-tarball commits from an already-read `pnpm-lock.yaml` (#1463). */
+export declare function lockCommitsFromText(lock: string): Map<string, string>;
 export declare function readLockCommits(profile: string, explicitDir?: string): Map<string, string>;
 /**
  * Commit recorded for a non-codeload git resolution (`type: git` in pnpm's
@@ -277,6 +292,8 @@ export declare function readLockCommits(profile: string, explicitDir?: string): 
  * refuses to roll back — the market reports "cannot confirm the commit before
  * the update" for a lockfile that states it plainly.
  */
+/** Resolve one spec's git commit from an already-read `pnpm-lock.yaml` (#1463). */
+export declare function gitResolutionCommitFromText(lock: string, spec: string): string | null;
 export declare function readGitResolutionCommit(profile: string, spec: string, explicitDir?: string): string | null;
 /** True when the installed package's manifest declares a dsh plugin surface. */
 export declare function hasDshManifest(dir: string): boolean;

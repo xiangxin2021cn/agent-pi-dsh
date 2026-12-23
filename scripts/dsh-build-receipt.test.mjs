@@ -46,7 +46,7 @@ function fixture() {
     'apps/cli/lib/bin.js',
     'apps/web/dist/index.html',
     'packages/core/example/lib/index.js',
-    'packages/experimental/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe',
+    'packages/computer-use/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe',
     'packages/preset/agent-presets/presets/standard/agent.cordis.yml',
   ]) mkdirSync(dirname(join(dsh, file)), { recursive: true })
   mkdirSync(product, { recursive: true })
@@ -58,7 +58,7 @@ function fixture() {
   writeFileSync(join(dsh, 'apps/cli/lib/bin.js'), 'cli\n')
   writeFileSync(join(dsh, 'apps/web/dist/index.html'), 'web\n')
   writeFileSync(join(dsh, 'packages/core/example/lib/index.js'), 'core\n')
-  writeFileSync(join(dsh, 'packages/experimental/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe'), 'animator\n')
+  writeFileSync(join(dsh, 'packages/computer-use/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe'), 'animator\n')
   writeFileSync(join(dsh, 'packages/preset/agent-presets/presets/standard/agent.cordis.yml'), 'plugins: []\n')
   writeFileSync(join(product, 'DSH_PIN'), `${expectedDshCommit}\n`)
   const receiptPath = join(root, 'DSH-BUILD-RECEIPT.json')
@@ -80,8 +80,8 @@ function fixture() {
       'apps/cli/docs/guide.md',
       'apps/cli/lib/bin.js',
       'apps/web/dist/index.html',
+      'packages/computer-use/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe',
       'packages/core/example/lib/index.js',
-      'packages/experimental/cua-animations/native/bin/win32-x64/dsh-cua-animator.exe',
     ].map((path) => entry(dsh, path)),
   }
   writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
